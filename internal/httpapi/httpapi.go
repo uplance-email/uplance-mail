@@ -598,7 +598,7 @@ func (s *Server) WriteError(w http.ResponseWriter, r *http.Request, err error) {
 		if errors.Is(err, context.Canceled) && r.Context().Err() != nil {
 			return // client went away
 		}
-		s.log.Error("request failed", "method", r.Method, "path", r.URL.Path, "err", err)
+		s.log.Error("request failed", "method", r.Method, "path", LogPath(r.URL.Path), "err", err)
 		e = &Error{Status: http.StatusInternalServerError, Code: "internal", Message: "Internal server error"}
 	}
 	if e.RetryAfter > 0 {
@@ -865,7 +865,7 @@ func (s *Server) accessLog(next http.Handler) http.Handler {
 		if sw.status >= 500 {
 			lvl = slog.LevelWarn
 		}
-		s.log.Log(r.Context(), lvl, "http", "method", r.Method, "path", r.URL.Path, "status", sw.status,
+		s.log.Log(r.Context(), lvl, "http", "method", r.Method, "path", LogPath(r.URL.Path), "status", sw.status,
 			"ms", time.Since(start).Milliseconds(), logip.Attr("ip", s.ClientIP(r))) // no client address unless the dev switch is on
 	})
 }
@@ -877,7 +877,7 @@ func (s *Server) recoverer(next http.Handler) http.Handler {
 				if v == http.ErrAbortHandler {
 					panic(v)
 				}
-				s.log.Error("handler panicked", "path", r.URL.Path, "panic", fmt.Sprint(v), "stack", string(debug.Stack()))
+				s.log.Error("handler panicked", "path", LogPath(r.URL.Path), "panic", fmt.Sprint(v), "stack", string(debug.Stack()))
 				JSON(w, http.StatusInternalServerError, map[string]any{
 					"error": &Error{Code: "internal", Message: "Internal server error"}})
 			}
