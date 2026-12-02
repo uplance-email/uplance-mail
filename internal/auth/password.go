@@ -100,7 +100,9 @@ func ValidatePassword(pw string, avoid ...string) error {
 
 // ---------------------------------------------------------------- hashing concurrency
 
-// Every password hash or verification costs ~19 MiB and tens of ms of CPU.
+// Every password hash or verification costs 64 MiB (argonMemoryKiB) and tens
+// of ms of CPU; with the default 2 × NumCPU slots a 2-vCPU host holds at most
+// 4 × 64 MiB for it.
 // A process-wide limiter bounds how many run at once so that a flood of
 // unauthenticated logins cannot exhaust memory; callers beyond the wait
 // queue fail fast with ErrBusy instead of piling up.

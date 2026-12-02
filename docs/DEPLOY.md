@@ -78,6 +78,12 @@ of its own` (development falls back to the old inline mode). Before you set it:
 
 The captcha host must not be the web app's host, the mail host or a `UPLANCEMAIL_WEB_REDIRECT_FROM` host (refused).
 
+HSTS: every HTTPS answer carries `Strict-Transport-Security: max-age=31536000`. `UPLANCEMAIL_HSTS_INCLUDE_SUBDOMAINS=1`
+adds `includeSubDomains` on the public URL's host only (never on the mail host or the redirect hosts). Set it only
+when that host's domain belongs to the web app alone and every subdomain of it serves HTTPS (pay, captcha, mta-sts,
+openpgpkey, autoconfig, …): browsers then refuse plain HTTP on all of them for a year. Leave it off for a domain that
+other services share. No `preload`.
+
 ## 3. Certificates for the mail ports (`tls-mode acme`)
 
 `internal/acme` obtains **one** certificate for `UPLANCEMAIL_HOSTNAME` + `UPLANCEMAIL_ACME_DOMAINS` from

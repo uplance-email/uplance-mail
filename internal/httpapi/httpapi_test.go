@@ -89,6 +89,23 @@ func TestHSTS(t *testing.T) {
 	if rec := do(New(Options{Config: cfg}), "GET", "/api/health", ""); rec.Header().Get("Strict-Transport-Security") != "max-age=31536000" {
 		t.Fatalf("HSTS = %q", rec.Header().Get("Strict-Transport-Security"))
 	}
+
+	// includeSubDomains only when switched on, and only on the public web host.
+	cfg = config.ForTest(t.TempDir(), map[string]string{EnvHSTSIncludeSubdomains: "1"})
+	cfg.CookieSecure, cfg.PublicURL = true, "https://web.example.test"
+	s := New(Options{Config: cfg})
+	for host, want := range map[string]string{
+		"web.example.test":  "max-age=31536000; includeSubDomains",
+		"mail.example.test": "max-age=31536000",
+	} {
+		req := httptest.NewRequest("GET", "/api/health", nil)
+		req.Host = host
+		rec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, req)
+		if got := rec.Header().Get("Strict-Transport-Security"); got != want {
+			t.Errorf("HSTS on %s = %q, want %q", host, got, want)
+		}
+	}
 }
 
 func TestSPAAndSecurityHeaders(t *testing.T) {

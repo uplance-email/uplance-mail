@@ -809,8 +809,19 @@ func (s *Server) build() {
 // else (e.g. an inline PDF) may replace the header on their response.
 const apiCSP = "default-src 'none'; sandbox; frame-ancestors 'none'"
 
+// EnvHSTSIncludeSubdomains ("1") adds includeSubDomains to HSTS on the
+// public web host (the host of UPLANCEMAIL_PUBLIC_URL) only. Off by
+// default: it binds every subdomain of that host's domain to HTTPS, which is
+// only right when that domain is the web app's own and all its subdomains
+// serve HTTPS. Never on a host whose domain other services share.
+const EnvHSTSIncludeSubdomains = "UPLANCEMAIL_HSTS_INCLUDE_SUBDOMAINS"
+
 func (s *Server) securityHeaders(next http.Handler) http.Handler {
 	appCSP := s.appCSP()
+	subHost := ""
+	if s.cfg != nil && strings.TrimSpace(s.cfg.Getenv(EnvHSTSIncludeSubdomains)) == "1" {
+		subHost = config.PublicHost(s.cfg.PublicURL)
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
@@ -820,7 +831,11 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 		if s.cfg.CookieSecure {
 			// Secure cookies mean the site is only served over HTTPS (TLS ends
 			// at the reverse proxy); never let a browser fall back to HTTP.
-			h.Set("Strict-Transport-Security", "max-age=31536000")
+			hsts := "max-age=31536000"
+			if subHost != "" && hostOf(r) == subHost {
+				hsts += "; includeSubDomains"
+			}
+			h.Set("Strict-Transport-Security", hsts)
 		}
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			h.Set("Content-Security-Policy", apiCSP)
