@@ -658,8 +658,14 @@ handler its slot (nobody needs it yet).
   `account_signed_in` whose header `X-Uplance-Account-Signed-In` names the slot that holds the account (the error body
   keeps its usual shape): the web app switches to that slot. So an account is in one slot at most.
 - **Sign-out:** `POST /api/auth/logout` ends the selected slot's session only; `POST /api/auth/logout-all` ends
-  every slot's session and deletes every slot cookie. Neither needs a CSRF token (as before: cross-site posts are
+  every slot's session and deletes every slot cookie; a failure to end one session does not stop the others (every
+  cookie goes, the failures are reported together). Neither needs a CSRF token (as before: cross-site posts are
   refused, the worst a forged one does is sign out).
+- **Sign-in order:** the duplicate check (an account another slot holds, 409 `account_signed_in`) runs in
+  `SignIn` and `MFASignIn` before the switch to v2, the unlock and a new key generation, so a refused duplicate
+  never makes a key whose recovery key would go unseen.
+- **Callbacks a third party redirects to** cannot name a slot (the Discord link): they remember the slot when they
+  start and check that slot's session with `Server.SlotSession(r, slot)` (same rules as the router).
 - **Account list:** `GET /api/auth/accounts` (Public) answers `{accounts: [{slot, id, email, displayName, unread,
   staff, passwordChangeRequired?, pushTag?}], max: 5}` for the slot cookies the request carries. It reads, never acts: the
   sessions are looked at with `auth.Service.Peek`, which does not slide their expiry, so polling the badges keeps
@@ -668,12 +674,14 @@ handler its slot (nobody needs it yet).
 - **Per account, unchanged:** session limits, "sign out other sessions"/revocation, password changes and resets
   (they end that account's sessions, the other slots stay), the session list in the settings and the admin panel,
   the audit log, push subscriptions (bound to the session that made them). Each slot is an ordinary session row.
-- **Team routes** (`Server.Staff`): while the request carries more than one slot cookie, the slot must be named
-  (header or `_acct`); a request that names none is a 400 `account_not_selected`, never slot 0 by default. A staff
-  account in a background slot therefore never acts: a page acts only as the slot it names, and every admin page
-  says which account it acts as while others are signed in (`ActingAccount`, `features/admin/AdminFrame.tsx`).
+- **Staff** while the request carries more than one slot cookie and names no slot (header or `_acct`): team routes
+  (`Server.Staff`) answer 400 `account_not_selected`, and on every other route a staff account is an ordinary user
+  (no administrator powers on User routes such as the diagnostics of any domain), never slot 0's staff by default.
+  A staff account in a background slot therefore never acts: a page acts only as the slot it names, and every admin
+  page says which account it acts as while others are signed in (`ActingAccount`, `features/admin/AdminFrame.tsx`).
 - Tests: `internal/e2e/multiaccount_test.go` (selection, bad selections, CSRF per slot, sign-out one/all, a revoked
-  slot, the list and that it does not touch sessions, duplicates and replacement, team routes).
+  slot, the list and that it does not touch sessions, duplicates and replacement, a duplicate that makes no key,
+  team routes and staff powers without a named slot), `internal/discord` (a link from slot 1).
 
 **Web app.** A page acts as **one slot for its whole life** (`api/account.ts`): the slot is chosen before the first
 request and never changes in a running page; switching accounts loads the page again in the other slot. So nothing
@@ -683,7 +691,9 @@ in-memory structure has to be namespaced. The workers never talk to the API. Wha
 
 - this tab's slot in `sessionStorage` (`uplance.account`: a reload stays in its account, two tabs can show two
   accounts), the slot used last in `localStorage` (`uplance.account.last`: a new tab, a `mailto:` link start there),
-  and `?account=<n>` in a URL (the menu's "open in a new tab"; removed from the address bar at once);
+  and `?account=<n>.<nonce>` in a URL (the menu's "open in a new tab"): honoured once and only with a nonce the app
+  put into `localStorage` (`uplance.account.open`, one minute) right before, so a link from elsewhere cannot choose
+  the account, and never written as the browser's default; removed from the address bar at once;
 - the reload key K per user id (`sessionStorage uplance.k.<userId>`, crypto/unlock.ts): signing one account out
   removes only its K (`forgetKeys(server, allAccounts)`), signing out of all removes every K. A page refuses key
   material of any user id but its session's (`fetchMaterial`), so another account's K in the same tab opens nothing
@@ -716,12 +726,18 @@ can never make a page act on, or show, another account.
   signing one account out unsubscribes that account on the server and keeps the browser's subscription while other
   accounts are signed in; signing out of all ends it. Every push names its account by an opaque tag (`acct`: HMAC-SHA256 of the user id under a key derived from the
   VAPID private key, 96 bits; `internal/notify accountTag`), which `GET /api/auth/accounts` gives each slot as
-  `pushTag`. A click (`web/public/sw.js`) opens the page in the slot holding that account, or the sign-in page in a
-  free slot (then the page) when this browser is not signed in to it. The payload is encrypted for the browser
-  (RFC 8291 aes128gcm), so the push service sees neither the tag nor anything else.
+  `pushTag`. A click (`web/public/sw.js`) opens the page with `?for=<tag>`; the page (`followAccountTag`, session.tsx)
+  goes to the slot holding that account, or to the sign-in page in a free slot (then the page) when this browser is
+  not signed in to it. The tag is unguessable, so `?for=` from elsewhere selects nothing. The payload is encrypted for
+  the browser (RFC 8291 aes128gcm), so the push service sees neither the tag nor anything else. A rotated
+  subscription (`pushsubscriptionchange`) is registered again only for the account that owns it: the app keeps that
+  account's push tag in Cache Storage (`uplance-push`), the worker finds its slot in `GET /api/auth/accounts` and
+  names it (`X-Uplance-Account`, answer checked); unknown owner, nothing is registered.
 - **Desktop app** (uplance-email/desktop, its docs/ARCHITECTURE.md): the same accounts. Its Rust jar keeps a cookie
   per slot, the proxy forwards `X-Uplance-Account`, `POST /api/auth/logout` forgets only the named slot's cookie and
-  `logout-all` wipes the jar, and `sse_open` takes the page's slot (`/api/events?_acct=<n>`). It has one window, so
+  `logout-all` wipes the jar, and `sse_open` takes the page's slot (`/api/events?_acct=<n>`). The proxy reads the
+  slot exactly as the server does (`jar.rs request_slot`): a request the server refuses (two values, out of range,
+  header and query disagreeing) forgets no cookie. It has one window, so
   the menu has no "open in a new tab" and switching reloads the window. Notifications, `mailto:` links and the tray
   follow the **active** account (the one the window shows: only its event stream is open); the tray lock forgets
   every account's reload key.

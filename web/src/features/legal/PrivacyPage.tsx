@@ -184,7 +184,9 @@ function German({ info }: { info: LegalInfo }) {
       <p>
         Wenn Sie Benachrichtigungen aktivieren, speichern wir die Push-Adresse (Endpunkt und Schlüssel), die Ihr Browser dafür erzeugt. Die
         Benachrichtigung wird verschlüsselt über den Push-Dienst Ihres Browser-Herstellers (z. B. Google, Mozilla, Apple, Microsoft)
-        übermittelt. Sie können Benachrichtigungen jederzeit in Browser oder Einstellungen abschalten; die Push-Adresse wird dann gelöscht
+        übermittelt. Sie enthält neben ihrem Text und dem Link nur ein zufällig wirkendes Kennzeichen Ihres Kontos (weder Kontonummer noch
+        Adresse), damit ein Klick das richtige Konto öffnet, wenn in Ihrem Browser mehrere angemeldet sind; der Push-Dienst kann es nicht
+        lesen. Sie können Benachrichtigungen jederzeit in Browser oder Einstellungen abschalten; die Push-Adresse wird dann gelöscht
         (Art. 6 Abs. 1 lit. b DSGVO).
       </p>
       <h3>Telegram-Bot (optional)</h3>
@@ -468,7 +470,10 @@ function German({ info }: { info: LegalInfo }) {
         <li><b>Sitzungs-Cookie</b> (<code>__Host-um_session</code>, unser eigenes, HttpOnly): hält Sie nach der Anmeldung angemeldet; gesetzt
           erst beim Anmelden, gelöscht beim Abmelden oder nach 30 Tagen ohne Aktivität. Für jedes weitere Konto im selben Browser ein
           eigenes (<code>__Host-um_session_1</code> bis <code>_4</code>), dazu im Sitzungsspeicher <code>uplance.account</code>, <code>uplance.account.prev</code> und im lokalen
-          Speicher <code>uplance.account.last</code>: welches Konto dieser Tab zeigt, von welchem aus Sie ein Konto hinzufügen und welches zuletzt ein Tab gezeigt hat (nur Nummern von 0 bis 4).</li>
+          Speicher <code>uplance.account.last</code>: welches Konto dieser Tab zeigt, von welchem aus Sie ein Konto hinzufügen und welches zuletzt ein Tab gezeigt hat (nur Nummern von 0 bis 4);
+          für „In neuem Tab öffnen“ kurz eine Einmal-Nummer (<code>uplance.account.open</code>, höchstens eine Minute). Mit
+          Push-Benachrichtigungen im Cache-Speicher <code>uplance-push</code> das Kennzeichen des Kontos, dem die Benachrichtigungen dieses
+          Browsers gehören (kein Name, keine Adresse), gelöscht beim Abschalten.</li>
         <li><b>Sprache und Anzeige</b> (lokaler Speicher <code>uplance-lang</code>, <code>uplance-effects</code>, Kalenderansicht
           <code>calendar.view</code>, ausgeblendete Kalender <code>calendar.hidden</code>): Ihre gewählten Einstellungen; erst gespeichert,
           wenn Sie sie wählen, ohne Bezug zu Ihrer Person, bis Sie sie ändern oder den Browserspeicher leeren.</li>
@@ -591,7 +596,7 @@ function English({ info }: { info: LegalInfo }) {
         <li><b>Mail content and metadata</b> (messages, attachments, sender, recipients, subject, times, delivery status) – to deliver and store your mail (Art. 6(1)(b)). We do not use your mail for ads or profiling.</li>
         <li><b>Contacts and calendars</b> – only to provide them to you, also via CardDAV/CalDAV (Art. 6(1)(b)).</li>
         <li><b>Logs, without IP addresses</b> (Art. 6(1)(f): protecting the service against abuse) – delivery logs are deleted after <b>7 days</b>; activity logs (sign-ins and failed attempts via web, IMAP, SMTP and CalDAV/CardDAV with time, method and browser or app identifier; security changes) after <b>90 days</b>; the audit log of security-relevant and administrative changes after <b>12 months</b>, also after an account is deleted.</li>
-        <li><b>Push notifications</b> (optional) – the push endpoint your browser creates; delivered encrypted through your browser vendor's push service; removed when you turn notifications off.</li>
+        <li><b>Push notifications</b> (optional) – the push endpoint your browser creates; delivered encrypted through your browser vendor's push service; removed when you turn notifications off. Besides its text and link a notification carries only a random-looking tag of your account (neither account number nor address), so that a click opens the right account when several are signed in; the push service cannot read it.</li>
         <li><b>Telegram bot</b> (optional) – after /subscribe only your Telegram chat id and language, to send you news and incident notices; no names, no messages; /unsubscribe or /stop deletes both at once (Art. 6(1)(a)).</li>
         <li><b>Discord link</b> (optional) – only your Discord user ID, to give you roles on our Discord server (such as “Verified”); Discord learns only that you have an Uplance account (the visible role), and no email address is shared; we keep no Discord name, and the access token only in memory while linking; “Disconnect” or deleting your account removes the roles and the ID (Art. 6(1)(a)).</li>
       </ul>
@@ -778,7 +783,7 @@ function English({ info }: { info: LegalInfo }) {
         banner: there is nothing to consent to.
       </p>
       <ul>
-        <li><b>Session cookie</b> (<code>__Host-um_session</code>, first-party, HttpOnly): keeps you signed in; set at sign-in, removed at sign-out or after 30 days without activity. One more for each further account in the same browser (<code>__Host-um_session_1</code> to <code>_4</code>), plus session storage <code>uplance.account</code>, <code>uplance.account.prev</code> and local storage <code>uplance.account.last</code>: which account this tab shows, which one you added an account from, and which one a tab showed last (only numbers from 0 to 4).</li>
+        <li><b>Session cookie</b> (<code>__Host-um_session</code>, first-party, HttpOnly): keeps you signed in; set at sign-in, removed at sign-out or after 30 days without activity. One more for each further account in the same browser (<code>__Host-um_session_1</code> to <code>_4</code>), plus session storage <code>uplance.account</code>, <code>uplance.account.prev</code> and local storage <code>uplance.account.last</code>: which account this tab shows, which one you added an account from, and which one a tab showed last (only numbers from 0 to 4); for "Open in a new tab" briefly a one-time number (<code>uplance.account.open</code>, one minute at most). With push notifications, Cache Storage <code>uplance-push</code> holds the tag of the account this browser's notifications belong to (no name, no address), deleted when you turn them off.</li>
         <li><b>Language and display</b> (local storage <code>uplance-lang</code>, <code>uplance-effects</code>, calendar view <code>calendar.view</code>, hidden calendars <code>calendar.hidden</code>): your chosen settings, stored only once you choose them.</li>
         <li><b>Decryption in the browser</b> (local storage <code>uplance.v2.*</code>, session storage <code>uplance.k.*</code>): the sign-in scheme of your account and a random key that keeps your unlocked mailbox open across a reload; session storage ends with the tab or when you lock.</li>
         <li><b>This tab only</b> (session storage <code>uplance-chunk-reload</code>, <code>uplance.accountNumberLater</code>, <code>uplance.recoveryKeyLater</code>): when the page last reloaded itself after an update (prevents loops) and that you chose "Later" on a reminder; ends with the tab. Likewise <code>uplance.termsNoticeHidden</code>: that you closed the notice about changed terms for this tab.</li>
