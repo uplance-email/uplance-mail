@@ -7,6 +7,7 @@
 //	uplancemail user list
 //	uplancemail user passwd <email> [-password ..]
 //	uplancemail user 2fa-reset <email>             turn a user's two-factor authentication off
+//	uplancemail user delete <email> -yes           delete an account (refuses the owner and the last admin)
 //	uplancemail alias add <address> <target>...    alias, forward or catch-all (*@domain)
 //	uplancemail alias list [<domain>]              list aliases and catch-alls
 //	uplancemail alias set <address> <target>...    replace the targets of an existing alias
@@ -79,6 +80,9 @@ Commands:
   user passwd <email> [-password P]   set a user's password
   user 2fa-reset <email>              turn a user's 2FA off (authenticator app, passkeys, recovery
                                       codes) and end their sessions, like the admin page does
+  user delete <email> -yes            delete an account like the admin page does (mail, sessions, keys,
+                                      addresses); without -yes only lists what would go; refuses the
+                                      owner and the last administrator; audited
   setting list|get <key>|set <key> <value>
                                       instance settings root may change (Discord role ids, the staff
                                       two-factor rule, ...); each checked like its admin page, audited
@@ -168,6 +172,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, out, errOut io.Wri
 		err = c.settingSet(rest)
 	case "user 2fa-reset":
 		err = c.userTwoFAReset(rest)
+	case "user delete":
+		err = c.userDelete(rest)
 	case "document add":
 		err = c.documentAdd(rest)
 	case "document list":
@@ -751,6 +757,69 @@ func (c *cli) userTwoFAReset(args []string) error {
 	} else {
 		fmt.Fprintf(c.out, "%s had no two-factor authentication; sessions ended anyway.\n", u.Email)
 	}
+	return nil
+}
+
+// userDelete is the admin route DELETE /api/admin/users/{id} from the command
+// line: the same store.DeleteUser (the account, its addresses, mail, sessions
+// and keys go; it refuses while the user owns domains with other people's
+// mailboxes), audited as admin.user.delete with actor "cli". The route's rank
+// rule has no actor here, so the owner and the last administrator are
+// refused explicitly. Without -yes it only lists what would be deleted.
+func (c *cli) userDelete(args []string) error {
+	yes := false
+	if err := c.open("user delete", args, 1, "<email> -yes", func(fs *flag.FlagSet) {
+		fs.BoolVar(&yes, "yes", false, "really delete the account")
+	}); err != nil {
+		return err
+	}
+	ctx := context.Background()
+	u, err := c.st.UserByEmail(ctx, c.args[0])
+	if err != nil {
+		return fmt.Errorf("user %s: %w", c.args[0], err)
+	}
+	if o, err := c.st.Owner(ctx); err == nil && o.ID == u.ID {
+		return fmt.Errorf("%s is the owner; hand ownership over first (user role)", u.Email)
+	}
+	isAdmin := func(x *store.User) bool { return x.IsAdmin || x.StaffRole == store.RoleAdmin }
+	if isAdmin(u) {
+		others := 0
+		if o, err := c.st.Owner(ctx); err == nil && o.ID != u.ID {
+			others++
+		}
+		all, err := c.st.ListUsers(ctx)
+		if err != nil {
+			return err
+		}
+		for _, x := range all {
+			if x.ID != u.ID && isAdmin(x) {
+				others++
+			}
+		}
+		if others == 0 {
+			return fmt.Errorf("%s is the last administrator", u.Email)
+		}
+	}
+	addrs, err := c.st.ListAddresses(ctx, store.AddressFilter{UserID: u.ID})
+	if err != nil {
+		return err
+	}
+	if !yes {
+		fmt.Fprintf(c.out, "Would delete %s with its mail, sessions and keys, and %d address(es):\n", u.Email, len(addrs))
+		for _, a := range addrs {
+			fmt.Fprintf(c.out, "  %s (%s)\n", a.Email(), a.Kind)
+		}
+		fmt.Fprintln(c.out, "Nothing deleted; repeat with -yes to delete.")
+		return errUsage
+	}
+	if err := c.st.DeleteUser(ctx, u.ID); err != nil {
+		if errors.Is(err, store.ErrInvalid) {
+			return fmt.Errorf("%s owns domains with other people's mailboxes; delete those mailboxes first", u.Email)
+		}
+		return err
+	}
+	c.audit("admin.user.delete", u.Email, nil)
+	fmt.Fprintf(c.out, "Deleted %s.\n", u.Email)
 	return nil
 }
 
