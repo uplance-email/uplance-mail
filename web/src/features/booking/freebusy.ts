@@ -2,7 +2,8 @@
 // Calendars are sealed, so the server cannot see when the owner is busy. For
 // each page with free/busy switched on, this tab reads the events of the
 // page's calendars for the bookable window and sends only start and end of
-// the busy times (merged, no titles or anything else):
+// the busy times that fall within the page's weekly hours (widened by its
+// buffers), merged, no titles or anything else:
 // PUT /api/booking/pages/{id}/busy.
 //
 // Callers: the booking settings page (on load, after saving a page), the
@@ -14,7 +15,7 @@
 import { api, isApiError } from "@/api";
 import { getKeyring } from "@/crypto/keys";
 import { calendarBackend } from "@/features/calendar/backend";
-import { clipIntervals, localZone, mergeIntervals, type Span } from "./time";
+import { clipIntervals, intersectIntervals, localZone, mergeIntervals, windowSpans, type Span } from "./time";
 import { PAGE_LIMITS, type PageDTO, type PageList } from "./types";
 
 const DAY = 86_400_000;
@@ -26,8 +27,18 @@ let running: Promise<void> | null = null;
 let again = false;
 let againForce = false;
 
-/** The busy intervals of one page out of the events read for the longest window. */
-export function busyOf(page: Pick<PageDTO, "calendarIds">, items: Array<{ calendarId: number; allDay: boolean; status?: string; start: string; end: string }>, from: number, until: number): Span[] {
+/**
+ * The busy intervals of one page out of the events read for the longest
+ * window: merged, and cut to what can affect a slot, i.e. the page's weekly
+ * windows (in its zone) widened by both buffers. Busy times outside never
+ * leave the browser.
+ */
+export function busyOf(
+  page: Pick<PageDTO, "calendarIds" | "availability" | "timeZone" | "bufferBeforeMin" | "bufferAfterMin">,
+  items: Array<{ calendarId: number; allDay: boolean; status?: string; start: string; end: string }>,
+  from: number,
+  until: number,
+): Span[] {
   const ids = new Set(page.calendarIds);
   const spans: Span[] = [];
   for (const o of items) {
@@ -36,7 +47,9 @@ export function busyOf(page: Pick<PageDTO, "calendarIds">, items: Array<{ calend
     const e = Date.parse(o.end);
     if (Number.isFinite(s) && Number.isFinite(e)) spans.push({ start: s, end: e });
   }
-  return mergeIntervals(clipIntervals(spans, from, until)).slice(0, PAGE_LIMITS.busyIntervals);
+  const pad = (page.bufferBeforeMin + page.bufferAfterMin) * 60_000;
+  const open = windowSpans(page.availability, page.timeZone, from, until, pad);
+  return intersectIntervals(mergeIntervals(clipIntervals(spans, from, until)), open).slice(0, PAGE_LIMITS.busyIntervals);
 }
 
 async function run(force: boolean, known?: PageDTO[]): Promise<void> {

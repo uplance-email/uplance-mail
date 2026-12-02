@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -42,12 +43,76 @@ var slugRe = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
 // reservedSlugs are path words of the web app and names that could pass
 // for the service itself.
-var reservedSlugs = map[string]bool{
-	"cancel": true, "book": true, "booking": true, "bookings": true, "new": true, "edit": true, "admin": true,
-	"api": true, "app": true, "settings": true, "login": true, "signup": true, "help": true, "support": true,
-	"abuse": true, "postmaster": true, "security": true, "billing": true, "pay": true, "status": true,
-	"uplance": true, "uplance-mail": true, "uplancemail": true, "official": true, "team": true, "staff": true,
-	"noreply": true, "no-reply": true, "root": true, "www": true, "mail": true, "calendar": true, "test": true,
+var reservedSlugs = func() map[string]bool {
+	m := map[string]bool{}
+	for _, w := range strings.Fields(`
+		cancel confirm optout opt-out unsubscribe book booking bookings new edit create delete page pages
+		admin administrator api app apps settings account accounts login logout signin sign-in signup sign-up
+		register password reset recover recovery verify verification setup auth oauth sso 2fa
+		help support contact abuse report melden postmaster hostmaster webmaster security privacy datenschutz
+		legal impressum imprint terms agb billing pay payment payments invoice invoices checkout pricing preise
+		plan plans status news blog jobs about team staff official owner moderator mod system service
+		noreply no-reply donotreply root www mail email webmail inbox calendar contacts domains notices
+		dav caldav carddav imap smtp pop3 mx dkim dmarc spf autoconfig autodiscover test demo example
+		uplance uplance-mail uplancemail uplance-email uplancecloud uplance-cloud casacloner
+		google gmail microsoft outlook apple icloud paypal amazon stripe meta facebook instagram whatsapp
+		telegram discord bank sparkasse volksbank dhl post zoom teams`) {
+		m[w] = true
+	}
+	return m
+}()
+
+// slugHold is how long a deleted or renamed page's slug stays blocked for
+// other accounts.
+const slugHold = 30 * 24 * time.Hour
+
+// slugBlocked reports whether a slug is held for another account.
+func slugBlocked(ctx context.Context, tx *store.Tx, slug string, userID int64, now int64) (bool, error) {
+	var n int
+	err := tx.QueryRowContext(ctx, `SELECT count(*) FROM booking_slug_holds WHERE slug = ? AND until > ?
+		AND (user_id IS NULL OR user_id != ?)`, slug, now, userID).Scan(&n)
+	return n > 0, err
+}
+
+func holdSlug(ctx context.Context, tx *store.Tx, slug string, userID int64) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO booking_slug_holds (slug, user_id, until) VALUES (?, ?, ?)
+		ON CONFLICT (slug) DO UPDATE SET user_id = excluded.user_id, until = excluded.until`,
+		slug, userID, time.UnixMilli(tx.Now()).Add(slugHold).UnixMilli())
+	return err
+}
+
+func pageChangeBucket(userID int64) string {
+	return "booking:pagechange:" + strconv.FormatInt(userID, 10)
+}
+
+// pageChange counts creating or deleting a page against the account's
+// daily number (stored rate events): deleting and recreating pages does
+// not reset the per-page caps faster than this.
+func (s *service) pageChange(ctx context.Context, tx *store.Tx, userID int64) error {
+	n, err := tx.CountRateEvents(ctx, pageChangeBucket(userID), time.UnixMilli(tx.Now()).Add(-24*time.Hour))
+	if err != nil {
+		return err
+	}
+	if n >= s.setting(ctx, SettingPageChanges, defaultPageChanges) {
+		return &httpapi.Error{Status: http.StatusTooManyRequests, Code: "page_changes", Message: "Too many booking pages created or deleted today. Try again tomorrow."}
+	}
+	return tx.RecordRateEvents(ctx, pageChangeBucket(userID), 1)
+}
+
+// checkContent runs the page's public text through the outbound spam
+// checks (submit.TextScanner): it goes out in mails from our system
+// address, so obvious phishing or spam is refused.
+func (s *service) checkContent(ctx context.Context, userID int64, in *PageInput) error {
+	refuse, reasons, err := s.a.Outbound.ScanText(ctx, userID, in.Title, in.Title+"\n\n"+in.Description+"\n\n"+in.Location)
+	if err != nil {
+		return err
+	}
+	if refuse {
+		s.log.Info("booking: page text refused by the spam check", "user", userID, "reasons", reasons)
+		return &httpapi.Error{Status: http.StatusUnprocessableEntity, Code: "content_refused",
+			Message: "The title, description or location look like spam or phishing. Please change them."}
+	}
+	return nil
 }
 
 // ValidSlug reports whether s may be a page's slug (3 to 40 of a-z, 0-9 and
@@ -436,6 +501,9 @@ func (s *service) createPage(w http.ResponseWriter, r *http.Request) error {
 		return invalid(f)
 	}
 	ctx := r.Context()
+	if err := s.checkContent(ctx, u.ID, &in); err != nil {
+		return err
+	}
 	if _, err := s.st.ActivePublicKey(ctx, u.ID); errors.Is(err, store.ErrNotFound) {
 		return errNoKey
 	} else if err != nil {
@@ -459,6 +527,14 @@ func (s *service) createPage(w http.ResponseWriter, r *http.Request) error {
 			}
 		}
 		now := tx.Now()
+		if blocked, err := slugBlocked(ctx, tx, in.Slug, u.ID, now); err != nil {
+			return err
+		} else if blocked {
+			return errSlugTaken
+		}
+		if err := s.pageChange(ctx, tx, u.ID); err != nil {
+			return err
+		}
 		res, err := tx.ExecContext(ctx, `INSERT INTO booking_pages (user_id, slug, title, description, duration_min, time_zone,
 			availability, buffer_before_min, buffer_after_min, min_notice_hours, horizon_days, max_per_day, location,
 			calendar_ids, freebusy, paused, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -508,12 +584,25 @@ func (s *service) updatePage(w http.ResponseWriter, r *http.Request) error {
 			return invalid(f)
 		}
 	}
+	if err := s.checkContent(ctx, u.ID, &in); err != nil {
+		return err
+	}
 	avail, _ := json.Marshal(in.Availability)
 	cals, _ := json.Marshal(in.CalendarIDs)
 	err = s.st.Write(ctx, func(tx *store.Tx) error {
 		old, err := ownPage(ctx, tx, u.ID, id)
 		if err != nil {
 			return err
+		}
+		if old.Slug != in.Slug {
+			if blocked, err := slugBlocked(ctx, tx, in.Slug, u.ID, tx.Now()); err != nil {
+				return err
+			} else if blocked {
+				return errSlugTaken
+			}
+			if err := holdSlug(ctx, tx, old.Slug, u.ID); err != nil {
+				return err
+			}
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE booking_pages SET slug = ?, title = ?, description = ?, duration_min = ?,
 			time_zone = ?, availability = ?, buffer_before_min = ?, buffer_after_min = ?, min_notice_hours = ?,
@@ -567,6 +656,10 @@ func (s *service) deletePage(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	// Counted first: a refused delete mails nobody.
+	if err := s.st.Write(ctx, func(tx *store.Tx) error { return s.pageChange(ctx, tx, u.ID) }); err != nil {
+		return err
+	}
 	rows, err := s.st.Reader().QueryContext(ctx, `SELECT id FROM booking_bookings WHERE page_id = ? AND status = 'confirmed' AND end_at > ?`,
 		id, s.now().UnixMilli())
 	if err != nil {
@@ -586,8 +679,10 @@ func (s *service) deletePage(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	err = s.st.Write(ctx, func(tx *store.Tx) error {
-		_, err := tx.ExecContext(ctx, `DELETE FROM booking_pages WHERE id = ? AND user_id = ?`, id, u.ID)
-		return err
+		if _, err := tx.ExecContext(ctx, `DELETE FROM booking_pages WHERE id = ? AND user_id = ?`, id, u.ID); err != nil {
+			return err
+		}
+		return holdSlug(ctx, tx, p.Slug, u.ID)
 	})
 	if err != nil {
 		return err

@@ -68,6 +68,42 @@ func TestTurnstileLogsWhyItRefused(t *testing.T) {
 	}
 }
 
+// A token is bound to its form (Turnstile action) and to the captcha
+// origin: one solved for sign-up does not book, and one solved elsewhere
+// is refused.
+func TestTurnstileActionAndHostname(t *testing.T) {
+	var answer string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, answer)
+	}))
+	defer srv.Close()
+	v := &turnstile{secret: "s3cret", client: srv.Client(), url: srv.URL}
+	bindCaptcha(v, CaptchaActionBooking, "Captcha.Uplance.Test")
+	for _, tc := range []struct {
+		answer string
+		ok     bool
+	}{
+		{`{"success":true,"action":"booking","hostname":"captcha.uplance.test"}`, true},
+		{`{"success":true,"action":"signup","hostname":"captcha.uplance.test"}`, false},
+		{`{"success":true,"hostname":"captcha.uplance.test"}`, false},
+		{`{"success":true,"action":"booking","hostname":"evil.test"}`, false},
+		{`{"success":false,"action":"booking","hostname":"captcha.uplance.test"}`, false},
+	} {
+		answer = tc.answer
+		if ok, err := v.Verify(context.Background(), "tok"); err != nil || ok != tc.ok {
+			t.Errorf("%s: %v %v, want %v", tc.answer, ok, err, tc.ok)
+		}
+	}
+	// Without a captcha origin (development) the host name is not checked.
+	inline := &turnstile{secret: "s3cret", client: srv.Client(), url: srv.URL}
+	bindCaptcha(inline, CaptchaActionSignup, "")
+	answer = `{"success":true,"action":"signup","hostname":"localhost"}`
+	if ok, _ := inline.Verify(context.Background(), "tok"); !ok {
+		t.Error("inline token refused")
+	}
+}
+
 func dropTime(_ []string, a slog.Attr) slog.Attr {
 	if a.Key == slog.TimeKey {
 		return slog.Attr{}

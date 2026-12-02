@@ -97,6 +97,10 @@ export type PublicPage = {
   captchaSiteKey: string;
   /** The captcha origin's page to frame; absent = Turnstile inline (development). */
   captchaUrl?: string;
+  /** Where to report the page ("" = none). */
+  reportAddress: string;
+  /** How long an unconfirmed request holds the time. */
+  holdMinutes: number;
 };
 
 export type SlotsResponse = { slots: string[]; durationMin: number };
@@ -112,14 +116,18 @@ export type BookInput = {
   website: string;
 };
 
-export type BookedDTO = { start: string; end: string; title: string; location: string; durationMin: number; mailed: boolean };
+/** 201 of POST .../book: the time is held until the visitor confirms with the mailed link (double opt-in). */
+export type HeldDTO = { held: true; start: string; end: string; durationMin: number; holdUntil: string };
 
-/** POST /api/public/booking/cancel(/info). */
-export type CancelInfo = {
+/** POST /api/public/booking/confirm(/info) and /api/public/booking/cancel(/info). */
+export type ConfirmInfo = {
   title: string;
+  location: string;
   start: string;
   end: string;
   timeZone: string;
-  status: "confirmed" | "cancelled";
+  status: "held" | "confirmed" | "cancelled" | "expired";
   cancellable: boolean;
+  /** The confirmation with the cancel link went out. */
+  mailed: boolean;
 };

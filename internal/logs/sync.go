@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"uplancemail/internal/store"
+	"uplancemail/internal/submit"
 )
 
 // sync mirrors new outbound queue activity and audit_log entries.
@@ -103,6 +104,11 @@ func scanRcpt(sc interface{ Scan(...any) error }, r *outRcpt) error {
 // of mail an alias received is logged without the user id, the alias and
 // the Message-ID, which would tie it to the inbound row of the alias.
 func (o *outMsg) mask(e *entry, ac *aliasCheck) *entry {
+	if o.source == submit.SourceBooking {
+		// Booking visitors are people outside who typed their address on a
+		// booking page: the log keeps their domain only.
+		e.Rcpts = maskRcpts(e.Rcpts)
+	}
 	if o.hidden || ac.is(o.mailFrom) || ac.is(o.headerFrom) {
 		e.UserID = 0
 	}
@@ -328,16 +334,20 @@ func setQueuedRcpts(ctx context.Context, tx *store.Tx, queueID int64, rcpts []st
 
 // queueRcpts lists a queue message's recipients.
 func (m *module) queueRcpts(ctx context.Context, queueID int64) ([]string, error) {
-	rows, err := m.st.Reader().QueryContext(ctx, `SELECT rcpt FROM outbound_rcpts WHERE message_id = ? ORDER BY id`, queueID)
+	rows, err := m.st.Reader().QueryContext(ctx, `SELECT r.rcpt, coalesce(o.source, '') FROM outbound_rcpts r
+		LEFT JOIN outbound_messages o ON o.id = r.message_id WHERE r.message_id = ? ORDER BY r.id`, queueID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []string
 	for rows.Next() {
-		var r string
-		if err := rows.Scan(&r); err != nil {
+		var r, source string
+		if err := rows.Scan(&r, &source); err != nil {
 			return nil, err
+		}
+		if source == submit.SourceBooking {
+			r = store.MaskRecipient(r)
 		}
 		out = append(out, r)
 	}

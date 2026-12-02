@@ -8,6 +8,10 @@
   var parentOrigin = root.getAttribute("data-parent") || "";
   var siteKey = root.getAttribute("data-sitekey") || "";
   var theme = root.getAttribute("data-theme") === "light" ? "light" : "dark";
+  // The form's action (signup, booking): the server accepts a token only
+  // for the form it was solved for.
+  var action = new URLSearchParams(window.location.search).get("action") || "";
+  if (!/^(signup|booking)$/.test(action)) action = "";
   var widget = null;
 
   function send(msg) {
@@ -23,6 +27,7 @@
     }
     widget = window.turnstile.render("#box", {
       sitekey: siteKey,
+      action: action || undefined,
       theme: theme,
       language: root.lang || "de",
       callback: function (token) { send({ token: String(token) }); },

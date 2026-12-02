@@ -227,6 +227,16 @@ func (q *Queue) submitTx(ctx context.Context, tx *store.Tx, sub submit.Submissio
 	case submit.KindSystem:
 		// Mail on behalf of a user (vacation replies) is charged to that
 		// user's send limits; DSNs are never refused.
+		if submit.OnBehalf(sub.Kind, sub.Source, sub.UserID) {
+			// Booking mail goes to people outside: the account's own
+			// checks apply (submit.SourceBooking).
+			if err := q.checkOnBehalf(ctx, tx, sub.UserID); err != nil {
+				return submit.Receipt{}, err
+			}
+			if billTo <= 0 {
+				billTo = sub.UserID
+			}
+		}
 		if billTo > 0 && sub.Source != "dsn" {
 			if err := q.checkSendLimits(ctx, tx, billTo, int64(len(rcpts))); err != nil {
 				return submit.Receipt{}, err
@@ -306,6 +316,30 @@ func (q *Queue) submitTx(ctx context.Context, tx *store.Tx, sub submit.Submissio
 			Data: map[string]any{"queueId": id, "skipped": skip.unsubscribed, "undeliverable": skip.undeliverable}})
 	}
 	return submit.Receipt{ID: id, Skipped: skip.unsubscribed, Undeliverable: skip.undeliverable}, nil
+}
+
+// checkOnBehalf refuses system mail on behalf of a user (booking pages)
+// like the user's own: the account must be active, its sending neither
+// suspended nor held for review (outbound_flags).
+func (q *Queue) checkOnBehalf(ctx context.Context, tx *store.Tx, userID int64) error {
+	var status string
+	err := tx.QueryRowContext(ctx, `SELECT status FROM users WHERE id = ?`, userID).Scan(&status)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && status != store.UserActive) {
+		return submit.ErrSenderRefused
+	} else if err != nil {
+		return err
+	}
+	if err := checkSuspended(ctx, tx, userID); err != nil {
+		return err
+	}
+	var held int
+	err = tx.QueryRowContext(ctx, `SELECT 1 FROM outbound_flags WHERE user_id = ? AND cleared_at = 0`, userID).Scan(&held)
+	if err == nil {
+		return &submit.LimitError{Limit: "day", Max: 0}
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	return nil
 }
 
 // hiddenSubmission reports whether a submission must not be tied to its

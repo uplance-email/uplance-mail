@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"uplancemail/internal/store"
-	"uplancemail/internal/submit"
 )
 
 // workerEvery is how often reminders and retention run.
@@ -14,8 +13,11 @@ const workerEvery = time.Minute
 
 // runWorker sends the reminders that are due and applies the retention:
 //
+//   - a request the visitor did not confirm in time is deleted with
+//     everything it held (address, sealed details and notice);
 //   - the visitor's address (and their language and time zone) is deleted
 //     once the slot is over; a cancellation deletes it at once;
+//   - recipient counts (HMACs) after 48 hours, slug holds when they end;
 //   - a booking row (time, status and the sealed details) is deleted 90
 //     days after the slot; the owner's sealed notice stays in their mailbox;
 //   - uploaded busy times are deleted a day after they ended.
@@ -71,7 +73,7 @@ func (s *service) remindOne(ctx context.Context, id int64, now time.Time) error 
 	}
 	var vm *store.Prepared
 	if b.status == statusConfirmed && b.start.After(now) {
-		if vm, err = s.visitorMessage(ctx, b, "remind", "", false); err != nil {
+		if vm, err = s.visitorMessage(ctx, b, mailRemind, s.links(ctx, b), false); err != nil {
 			return err
 		}
 		if vm != nil {
@@ -88,14 +90,10 @@ func (s *service) remindOne(ctx context.Context, id int64, now time.Time) error 
 			return nil
 		}
 		if err := s.submitVisitor(ctx, tx, b, vm); err != nil {
-			// A reminder is a courtesy: over the owner's limit (or any
-			// refusal) it is dropped, never retried forever.
-			var le *submit.LimitError
-			if errors.As(err, &le) || errors.Is(err, submit.ErrUnavailable) {
-				s.log.Info("booking: reminder not sent", "booking", id, "err", err)
-				return nil
-			}
-			return err
+			// A reminder is a courtesy: when the owner may not send
+			// (limit, suspension, flag, account) it is dropped. The
+			// refusals come before the queue writes anything.
+			s.log.Info("booking: reminder not sent", "booking", id, "err", err)
 		}
 		return nil
 	})
@@ -103,7 +101,7 @@ func (s *service) remindOne(ctx context.Context, id int64, now time.Time) error 
 
 // purgeCounts says what a retention round removed.
 type purgeCounts struct {
-	Addresses, Bookings, Busy int64
+	Addresses, Bookings, Busy, Expired int64
 }
 
 func (s *service) purge(ctx context.Context, now time.Time) (purgeCounts, error) {
@@ -123,10 +121,18 @@ func (s *service) purge(ctx context.Context, now time.Time) (purgeCounts, error)
 			return err
 		}
 		c.Busy, _ = res.RowsAffected()
-		return nil
+		if res, err = tx.ExecContext(ctx, `DELETE FROM booking_bookings WHERE status = 'held' AND hold_until <= ?`, now.UnixMilli()); err != nil {
+			return err
+		}
+		c.Expired, _ = res.RowsAffected()
+		if _, err = tx.ExecContext(ctx, `DELETE FROM booking_rcpt_events WHERE at < ?`, now.Add(-48*time.Hour).UnixMilli()); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `DELETE FROM booking_slug_holds WHERE until <= ?`, now.UnixMilli())
+		return err
 	})
-	if c.Addresses+c.Bookings > 0 {
-		s.log.Info("booking: retention", "addresses", c.Addresses, "bookings", c.Bookings)
+	if c.Addresses+c.Bookings+c.Expired > 0 {
+		s.log.Info("booking: retention", "addresses", c.Addresses, "bookings", c.Bookings, "expired", c.Expired)
 	}
 	return c, err
 }

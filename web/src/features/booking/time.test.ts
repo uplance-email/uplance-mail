@@ -1,5 +1,32 @@
 import { describe, expect, it } from "vitest";
-import { clipIntervals, dayKey, hmToMinutes, mergeIntervals, minutesToHm, slugify, slugShapeOk, wallTime } from "./time";
+import {
+  clipIntervals, dayKey, hmToMinutes, intersectIntervals, mergeIntervals, minutesToHm, slugify, slugShapeOk, wallTime, windowSpans, zonedTime,
+} from "./time";
+
+describe("availability windows", () => {
+  const H = 3_600_000;
+  it("follows the DST switch in Europe/Berlin", () => {
+    // Summer time starts on Sunday 2026-03-29: 09:00 is 08:00Z on Saturday, 07:00Z on Sunday.
+    const from = Date.parse("2026-03-28T00:00:00Z");
+    const until = Date.parse("2026-03-30T00:00:00Z");
+    const ws = [{ day: 6, start: 540, end: 1020 }, { day: 0, start: 540, end: 1020 }];
+    expect(windowSpans(ws, "Europe/Berlin", from, until)).toEqual([
+      { start: Date.parse("2026-03-28T08:00:00Z"), end: Date.parse("2026-03-28T16:00:00Z") },
+      { start: Date.parse("2026-03-29T07:00:00Z"), end: Date.parse("2026-03-29T15:00:00Z") },
+    ]);
+    expect(zonedTime(2026, 3, 29, 0, "Europe/Berlin")).toBe(Date.parse("2026-03-28T23:00:00Z"));
+    expect(zonedTime(2026, 3, 29, 1440, "Europe/Berlin")).toBe(Date.parse("2026-03-29T22:00:00Z"));
+    expect(zonedTime(2026, 10, 25, 1440, "Europe/Berlin")).toBe(Date.parse("2026-10-25T23:00:00Z"));
+  });
+  it("widens by the padding and keeps only busy times inside", () => {
+    const from = Date.parse("2026-07-06T00:00:00Z"); // a Monday
+    const until = from + 24 * H;
+    const win = windowSpans([{ day: 1, start: 540, end: 600 }], "UTC", from, until, 15 * 60_000);
+    expect(win).toEqual([{ start: from + 8.75 * H, end: from + 10.25 * H }]);
+    const busy = [{ start: from, end: from + 9 * H }, { start: from + 12 * H, end: from + 13 * H }];
+    expect(intersectIntervals(busy, win)).toEqual([{ start: from + 8.75 * H, end: from + 9 * H }]);
+  });
+});
 
 describe("mergeIntervals", () => {
   it("merges overlapping and touching intervals and sorts them", () => {

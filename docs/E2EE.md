@@ -225,7 +225,8 @@ see when the owner is busy, and it never asks for the key.
 
 * **Free/busy is the owner's choice, per page.** Switched on, the owner's
   browser decrypts the chosen calendars locally and uploads only the start
-  and end of their busy times within the bookable window (merged, no title,
+  and end of their busy times within the bookable window, clipped to the
+  page's weekly hours widened by its buffers (merged, no title,
   location, attendees, calendar name or anything else; all-day events left
   out), when the calendar or the booking settings open, after changes and
   after unlocking. The server then knows when the owner is busy during that
@@ -240,15 +241,25 @@ see when the owner is busy, and it never asks for the key.
   the time it was made.
 * **What a visitor types** (name, address, note) is sealed to the owner's
   key on arrival, before anything is written, like mail; the owner's browser
-  opens it. The address is also kept readable, with the visitor's language
-  and time zone, until the slot is over (at once on cancellation), because
-  the server must send the confirmation, the reminder and a cancellation.
-  The confirmation and the reminder sit in the outbound queue in plaintext
-  until delivered, like any outgoing mail. The owner's notices (with the
-  visitor's details and an .ics) are sealed into their inbox.
+  opens it. The owner's notice (with these details and an .ics) is made and
+  sealed at the same moment and kept sealed until the visitor confirms by
+  mail (double opt-in); then it is filed into the owner's inbox. A request
+  nobody confirms is deleted after 30 minutes with everything it held.
+* **The visitor's address in plaintext:** in `booking_bookings.email`,
+  with the visitor's language and time zone, until the slot is over (at
+  once on cancellation, 30 minutes for an unconfirmed request), because the
+  server must send the confirmation request, the confirmation, the reminder
+  and a cancellation. Each of these mails sits in the outbound queue in
+  plaintext until delivered (at most the queue's 5 days); after delivery the
+  queue row, the delivery log (7 days), bus events and the process log show
+  only the domain (submit.SourceBooking). Encrypted backups may hold it for
+  their rotation (up to six months).
+* **Recipient limits and opt-outs** store an HMAC of the normalised address
+  (key: instance setting `booking.mac_key`), not the address: one row per
+  request for 48 hours, and opt-outs for good.
 * **Not stored:** the visitor's IP address or user agent (limits are in
-  memory), and the cancel token (only its hash; the link carries it in the
-  URL fragment).
+  memory), and the confirm and cancel tokens (only their hashes; the links
+  carry them in the URL fragment).
 
 ## Sessions and unlock
 

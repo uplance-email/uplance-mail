@@ -1,38 +1,28 @@
 // /book/cancel#<token>: a visitor cancels their appointment with the link
-// from the confirmation mail. The token sits in the URL fragment, so it is
-// never sent to the server as part of a URL (logs, referrers); it is read
-// once and removed from the address bar, then sent in the request body.
+// from the confirmation mail (the token: hashToken.ts).
 
 import { useEffect, useState } from "react";
 import { api, errorMessage, isApiError } from "@/api";
 import { Alert, Button, EmptyState, Spinner } from "@/components/ui";
 import { BookLayout } from "./BookPage";
+import { useHashToken } from "./hashToken";
 import { useT } from "./i18n";
 import { localZone } from "./time";
-import type { CancelInfo } from "./types";
+import type { ConfirmInfo } from "./types";
 import "./booking.css";
-
-function readToken(): string {
-  try { return decodeURIComponent(window.location.hash.replace(/^#/, "")).trim(); } catch { return ""; }
-}
 
 export function CancelPage() {
   const t = useT();
-  const [token] = useState(readToken);
-  const [info, setInfo] = useState<CancelInfo | null>(null);
+  const token = useHashToken();
+  const [info, setInfo] = useState<ConfirmInfo | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "missing" | "notFound" | "done" | "tooLate">(token ? "loading" : "missing");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // The token leaves the address bar (history, bookmarks, screen sharing).
-  useEffect(() => {
-    if (window.location.hash) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
-  }, []);
-
   useEffect(() => {
     if (!token) return;
     let gone = false;
-    api.post<CancelInfo>("/api/public/booking/cancel/info", { token })
+    api.post<ConfirmInfo>("/api/public/booking/cancel/info", { token })
       .then(r => { if (!gone) { setInfo(r); setState("ready"); } }, e => {
         if (gone) return;
         if (isApiError(e) && e.status === 404) setState("notFound");
@@ -45,7 +35,7 @@ export function CancelPage() {
     setBusy(true);
     setError(null);
     try {
-      setInfo(await api.post<CancelInfo>("/api/public/booking/cancel", { token }));
+      setInfo(await api.post<ConfirmInfo>("/api/public/booking/cancel", { token }));
       setState("done");
     } catch (e) {
       if (isApiError(e, "too_late")) setState("tooLate");

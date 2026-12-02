@@ -44,6 +44,8 @@ type Props = {
   /** The captcha origin's page; without it Turnstile runs inline (development). */
   frameUrl?: string;
   lang?: "de" | "en";
+  /** The form's Turnstile action; the server accepts a token only for its own form. */
+  action: "signup" | "booking";
   onToken: (token: string) => void;
   resetKey?: number;
   onError?: () => void;
@@ -69,7 +71,7 @@ function captchaOrigin(frameUrl: string): string | null {
   }
 }
 
-function TurnstileFrame({ frameUrl, lang = "de", onToken, resetKey = 0, onError }: Props & { frameUrl: string }) {
+function TurnstileFrame({ frameUrl, lang = "de", action, onToken, resetKey = 0, onError }: Props & { frameUrl: string }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const cb = useRef(onToken);
   cb.current = onToken;
@@ -109,6 +111,7 @@ function TurnstileFrame({ frameUrl, lang = "de", onToken, resetKey = 0, onError 
   // Where the token goes (the public URL or the onion service): the captcha
   // page takes it only when it is one of the mail app's origins.
   src.searchParams.set("parent", window.location.origin);
+  src.searchParams.set("action", action);
   return (
     <iframe
       ref={frame}
@@ -123,7 +126,7 @@ function TurnstileFrame({ frameUrl, lang = "de", onToken, resetKey = 0, onError 
   );
 }
 
-function TurnstileInline({ siteKey, onToken, resetKey = 0, onError }: Props) {
+function TurnstileInline({ siteKey, action, onToken, resetKey = 0, onError }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const id = useRef<string | null>(null);
   const cb = useRef(onToken);
@@ -136,6 +139,7 @@ function TurnstileInline({ siteKey, onToken, resetKey = 0, onError }: Props) {
         if (gone || !box.current) return;
         id.current = t.render(box.current, {
           sitekey: siteKey,
+          action,
           theme: "dark",
           callback: (tok: string) => cb.current(tok),
           "expired-callback": () => cb.current(""),

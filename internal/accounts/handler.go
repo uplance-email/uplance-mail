@@ -16,6 +16,7 @@ import (
 	"mime/quotedprintable"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -61,6 +62,7 @@ func newHandler(a *app.App) *handler {
 	if h.captcha != nil {
 		site, problem := captchaSiteOf(a, a.Cfg.Getenv(EnvCaptchaHost))
 		h.captchaSite = site
+		bindCaptcha(h.captcha, CaptchaActionSignup, site.hostname)
 		switch {
 		case problem != "" && a.Cfg.IsDev():
 			h.log.Warn("captcha origin not used, Turnstile runs inline (development only): " + problem)
@@ -362,6 +364,30 @@ type turnstile struct {
 	client *http.Client
 	url    string       // "" = turnstileVerifyURL (tests use their own)
 	log    *slog.Logger // nil = no log
+	// action binds a token to its form: the widget is rendered with this
+	// action (signup, booking) and siteverify must answer it ("" = any).
+	action string
+	// hostnames the widget may have run on (the captcha origin); empty =
+	// not checked (development, Turnstile inline).
+	hostnames []string
+}
+
+// Turnstile actions of the forms (the web app and the captcha origin's
+// page render the widget with them).
+const (
+	CaptchaActionSignup  = "signup"
+	CaptchaActionBooking = "booking"
+)
+
+// bindCaptcha binds a Turnstile verifier to a form's action and the
+// captcha origin's host name.
+func bindCaptcha(v captchaVerifier, action, hostname string) {
+	if t, ok := v.(*turnstile); ok {
+		t.action = action
+		if hostname != "" {
+			t.hostnames = []string{strings.ToLower(hostname)}
+		}
+	}
 }
 
 const turnstileVerifyURL = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
@@ -390,9 +416,24 @@ func (t *turnstile) Verify(ctx context.Context, token string) (bool, error) {
 	var out struct {
 		Success    bool     `json:"success"`
 		ErrorCodes []string `json:"error-codes"`
+		Action     string   `json:"action"`
+		Hostname   string   `json:"hostname"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(nil, resp.Body, 64<<10)).Decode(&out); err != nil {
 		return false, err
+	}
+	if out.Success && t.action != "" && out.Action != t.action {
+		// A token solved for another form (or none) is not accepted here.
+		if t.log != nil {
+			t.log.Info("turnstile token for another form refused", "want", t.action, "got", out.Action)
+		}
+		return false, nil
+	}
+	if out.Success && len(t.hostnames) > 0 && !slices.Contains(t.hostnames, strings.ToLower(out.Hostname)) {
+		if t.log != nil {
+			t.log.Info("turnstile token from another host refused", "host", out.Hostname)
+		}
+		return false, nil
 	}
 	if !out.Success && t.log != nil {
 		// Cloudflare's reason was dropped before, so a refused sign-up left

@@ -21,11 +21,13 @@ import (
 
 const pw = "correct horse battery staple"
 
-// fakeOutbound records queued mail; fail makes SubmitTx refuse.
+// fakeOutbound records queued mail; fail makes SubmitTx refuse; refuse
+// makes ScanText refuse texts containing it.
 type fakeOutbound struct {
-	mu   sync.Mutex
-	msgs []sent
-	fail error
+	mu     sync.Mutex
+	msgs   []sent
+	fail   error
+	refuse string
 }
 
 type sent struct {
@@ -51,10 +53,28 @@ func (f *fakeOutbound) SubmitTx(ctx context.Context, tx *store.Tx, sub submit.Su
 	return f.Submit(ctx, sub)
 }
 
+func (f *fakeOutbound) ScanText(ctx context.Context, userID int64, subject, text string) (bool, []string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.refuse != "" && strings.Contains(subject+text, f.refuse) {
+		return true, []string{"phish=test"}, nil
+	}
+	return false, nil, nil
+}
+
 func (f *fakeOutbound) all() []sent {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]sent(nil), f.msgs...)
+}
+
+func (f *fakeOutbound) last(t *testing.T) sent {
+	t.Helper()
+	all := f.all()
+	if len(all) == 0 {
+		t.Fatal("no mail")
+	}
+	return all[len(all)-1]
 }
 
 // textPart decodes the quoted-printable text part of a generated mail.
@@ -72,15 +92,14 @@ func textPart(raw string) string {
 }
 
 type fixture struct {
-	env        *apptest.Env
-	out        *fakeOutbound
-	owner      *store.User
-	anon       *apptest.Client
-	ownerC     *apptest.Client
-	otherC     *apptest.Client
-	otherUser  *store.User
-	ctx        context.Context
-	pageCursor int
+	env       *apptest.Env
+	out       *fakeOutbound
+	owner     *store.User
+	anon      *apptest.Client
+	ownerC    *apptest.Client
+	otherC    *apptest.Client
+	otherUser *store.User
+	ctx       context.Context
 }
 
 func setup(t *testing.T, opts ...apptest.Option) *fixture {
@@ -137,12 +156,29 @@ func (f *fixture) slots(t *testing.T, slug string, from, to time.Time) []time.Ti
 	return out.Slots
 }
 
-type booked struct {
-	Start    time.Time `json:"start"`
-	End      time.Time `json:"end"`
-	Title    string    `json:"title"`
-	Location string    `json:"location"`
-	Mailed   bool      `json:"mailed"`
+func has(list []time.Time, t time.Time) bool {
+	for _, s := range list {
+		if s.Equal(t) {
+			return true
+		}
+	}
+	return false
+}
+
+type held struct {
+	Held      bool      `json:"held"`
+	Start     time.Time `json:"start"`
+	End       time.Time `json:"end"`
+	HoldUntil time.Time `json:"holdUntil"`
+}
+
+type info struct {
+	Title       string    `json:"title"`
+	Location    string    `json:"location"`
+	Start       time.Time `json:"start"`
+	Status      string    `json:"status"`
+	Cancellable bool      `json:"cancellable"`
+	Mailed      bool      `json:"mailed"`
 }
 
 func bookBody(start time.Time, email string) map[string]any {
@@ -150,12 +186,49 @@ func bookBody(start time.Time, email string) map[string]any {
 		"timeZone": "Europe/Berlin", "lang": "de", "captchaToken": "", "website": ""}
 }
 
-func (f *fixture) book(t *testing.T, slug string, body map[string]any) (int, booked, apptest.APIError) {
+func (f *fixture) book(t *testing.T, slug string, body map[string]any) (int, held, apptest.APIError) {
 	t.Helper()
-	var b booked
+	var b held
 	var e apptest.APIError
 	st := f.anon.Do(http.MethodPost, "/api/public/booking/"+slug+"/book", body, &b, &e)
 	return st, b, e
+}
+
+var (
+	confirmLinkRe = regexp.MustCompile(`/book/confirm#([A-Za-z0-9_-]+)`)
+	cancelLinkRe  = regexp.MustCompile(`/book/cancel#([A-Za-z0-9_-]+)`)
+	optoutLinkRe  = regexp.MustCompile(`/book/optout#([A-Za-z0-9_-]+)`)
+)
+
+func token(t *testing.T, re *regexp.Regexp, text string) string {
+	t.Helper()
+	m := re.FindStringSubmatch(text)
+	if m == nil {
+		t.Fatalf("no link %s in:\n%s", re, text)
+	}
+	return m[1]
+}
+
+// confirm confirms the request whose mail was sent last and answers the
+// cancel token of the confirmation.
+func (f *fixture) confirm(t *testing.T) string {
+	t.Helper()
+	tok := token(t, confirmLinkRe, f.out.last(t).text)
+	var in info
+	var e apptest.APIError
+	if st := f.anon.Do(http.MethodPost, "/api/public/booking/confirm", map[string]string{"token": tok}, &in, &e); st != http.StatusOK || in.Status != "confirmed" {
+		t.Fatalf("confirm: %d %+v %+v", st, in, e)
+	}
+	return token(t, cancelLinkRe, f.out.last(t).text)
+}
+
+// bookAndConfirm books start and confirms it; it answers the cancel token.
+func (f *fixture) bookAndConfirm(t *testing.T, slug string, start time.Time, email string) string {
+	t.Helper()
+	if st, _, e := f.book(t, slug, bookBody(start, email)); st != http.StatusCreated {
+		t.Fatalf("book: %d %+v", st, e)
+	}
+	return f.confirm(t)
 }
 
 type bookingDTO struct {
@@ -178,11 +251,19 @@ func (f *fixture) inboxCount(t *testing.T, userID int64) int {
 	return n
 }
 
-var cancelLinkRe = regexp.MustCompile(`/book/cancel#([A-Za-z0-9_-]+)`)
+func (f *fixture) count(t *testing.T, q string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := f.env.App.Store.Reader().QueryRowContext(f.ctx, q, args...).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func itoa(n int64) string { b, _ := json.Marshal(n); return string(b) }
 
 func TestPagesCRUDAndAuthz(t *testing.T) {
 	f := setup(t)
-	// Signed out: no owner API.
 	if st := f.anon.Get("/api/booking/pages", nil); st != http.StatusUnauthorized {
 		t.Fatalf("anonymous list: %d", st)
 	}
@@ -197,7 +278,6 @@ func TestPagesCRUDAndAuthz(t *testing.T) {
 	if f.ownerC.Get("/api/booking/pages", &list); len(list.Items) != 1 || list.Limit.Max != 1 || list.Limit.Used != 1 {
 		t.Fatalf("list = %+v", list)
 	}
-	// Another account sees nothing of it and cannot change it.
 	if f.otherC.Get("/api/booking/pages", &list); len(list.Items) != 0 {
 		t.Fatalf("other sees %+v", list.Items)
 	}
@@ -216,7 +296,6 @@ func TestPagesCRUDAndAuthz(t *testing.T) {
 			t.Errorf("other %s %s: %d", c.method, c.path, st)
 		}
 	}
-	// Validation, reserved and taken slugs.
 	var e apptest.APIError
 	bad := pageInput("admin")
 	bad["durationMin"] = 20
@@ -224,10 +303,14 @@ func TestPagesCRUDAndAuthz(t *testing.T) {
 		e.Error.Fields["slug"] != "reserved" || e.Error.Fields["durationMin"] != "invalid" {
 		t.Fatalf("invalid page: %d %+v", st, e)
 	}
+	for _, s := range []string{"paypal", "support", "datenschutz", "confirm"} {
+		if st := f.otherC.Do(http.MethodPost, "/api/booking/pages", pageInput(s), nil, &e); st != http.StatusUnprocessableEntity {
+			t.Errorf("reserved %s: %d", s, st)
+		}
+	}
 	if st := f.otherC.Do(http.MethodPost, "/api/booking/pages", pageInput("anna-beratung"), nil, &e); st != http.StatusConflict || e.Error.Code != "slug_taken" {
 		t.Fatalf("taken slug: %d %+v", st, e)
 	}
-	// Edit, pause.
 	in := pageInput("anna-beratung")
 	in["title"], in["paused"] = "Neu", true
 	var got pageDTO
@@ -235,12 +318,14 @@ func TestPagesCRUDAndAuthz(t *testing.T) {
 		t.Fatalf("update: %d %+v", st, got)
 	}
 	var pub struct {
-		Title       string
-		Open        bool
-		HasLocation bool
-		Location    string
+		Title         string
+		Open          bool
+		HasLocation   bool
+		Location      string
+		ReportAddress string
 	}
-	if st := f.anon.Get("/api/public/booking/anna-beratung", &pub); st != http.StatusOK || pub.Open || pub.Title != "Neu" || !pub.HasLocation || pub.Location != "" {
+	if st := f.anon.Get("/api/public/booking/anna-beratung", &pub); st != http.StatusOK || pub.Open || pub.Title != "Neu" ||
+		!pub.HasLocation || pub.Location != "" || pub.ReportAddress != "abuse@uplance.test" {
 		t.Fatalf("public paused: %d %+v", st, pub)
 	}
 	if s := f.slots(t, "anna-beratung", time.Now(), time.Now().Add(48*time.Hour)); len(s) != 0 {
@@ -255,9 +340,28 @@ func TestPagesCRUDAndAuthz(t *testing.T) {
 	if st := f.anon.Get("/api/public/booking/anna-beratung", nil); st != http.StatusNotFound {
 		t.Fatalf("deleted page: %d", st)
 	}
+	// The freed slug stays blocked for others for 30 days; its owner may
+	// take it again.
+	if st := f.otherC.Do(http.MethodPost, "/api/booking/pages", pageInput("anna-beratung"), nil, &e); st != http.StatusConflict || e.Error.Code != "slug_taken" {
+		t.Fatalf("held slug for another account: %d %+v", st, e)
+	}
+	f.createPage(t, f.ownerC, pageInput("anna-beratung"))
 }
 
-func itoa(n int64) string { b, _ := json.Marshal(n); return string(b) }
+func TestPageContentScan(t *testing.T) {
+	f := setup(t)
+	f.out.refuse = "verify your account"
+	in := pageInput("anna")
+	in["description"] = "Please verify your account at http://198.51.100.7/login"
+	var e apptest.APIError
+	if st := f.ownerC.Do(http.MethodPost, "/api/booking/pages", in, nil, &e); st != http.StatusUnprocessableEntity || e.Error.Code != "content_refused" {
+		t.Fatalf("phishing page: %d %+v", st, e)
+	}
+	p := f.createPage(t, f.ownerC, pageInput("anna"))
+	if st := f.ownerC.Do(http.MethodPut, "/api/booking/pages/"+itoa(p.ID), in, nil, &e); st != http.StatusUnprocessableEntity || e.Error.Code != "content_refused" {
+		t.Fatalf("phishing edit: %d %+v", st, e)
+	}
+}
 
 func TestPageLimitPerTier(t *testing.T) {
 	f := setup(t)
@@ -266,7 +370,6 @@ func TestPageLimitPerTier(t *testing.T) {
 	if st := f.ownerC.Do(http.MethodPost, "/api/booking/pages", pageInput("second"), nil, &e); st != http.StatusConflict || e.Error.Code != "page_limit" {
 		t.Fatalf("second page on free: %d %+v", st, e)
 	}
-	// The tier's own limit (as /admin/tiers sets it).
 	if err := booking.SetMaxPages(f.ctx, f.env.App.Store, f.owner.TierID, 2); err != nil {
 		t.Fatal(err)
 	}
@@ -275,7 +378,6 @@ func TestPageLimitPerTier(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.createPage(t, f.ownerC, pageInput("third"))
-	// A downgrade: the newest pages take no bookings.
 	if err := booking.SetMaxPages(f.ctx, f.env.App.Store, f.owner.TierID, 1); err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +393,6 @@ func TestPageLimitPerTier(t *testing.T) {
 	if max, err := booking.MaxPages(f.ctx, f.env.App.Store, f.owner.TierID); err != nil || max != 1 {
 		t.Fatalf("MaxPages = %d %v", max, err)
 	}
-	// The seeded paid tiers.
 	all, def, err := booking.AllMaxPages(f.ctx, f.env.App.Store)
 	if err != nil || def != booking.DefaultMaxPages {
 		t.Fatalf("AllMaxPages: %v %d", err, def)
@@ -305,7 +406,24 @@ func TestPageLimitPerTier(t *testing.T) {
 	}
 }
 
-func TestBookAndCancelByVisitor(t *testing.T) {
+func TestPageChangesAreLimited(t *testing.T) {
+	f := setup(t)
+	f.env.App.Store.SetSetting(f.ctx, booking.SettingPageChanges, "3")
+	p := f.createPage(t, f.ownerC, pageInput("anna"))   // 1
+	f.ownerC.Delete("/api/booking/pages/" + itoa(p.ID)) // 2
+	f.createPage(t, f.ownerC, pageInput("anna"))        // 3
+	var e apptest.APIError
+	if st := f.ownerC.Do(http.MethodPost, "/api/booking/pages", pageInput("anna-2"), nil, &e); st != http.StatusTooManyRequests && st != http.StatusConflict {
+		t.Fatalf("fourth change: %d %+v", st, e)
+	}
+	var list struct{ Items []pageDTO }
+	f.ownerC.Get("/api/booking/pages", &list)
+	if st := f.ownerC.Do(http.MethodDelete, "/api/booking/pages/"+itoa(list.Items[0].ID), nil, nil, &e); st != http.StatusTooManyRequests || e.Error.Code != "page_changes" {
+		t.Fatalf("delete over the limit: %d %+v", st, e)
+	}
+}
+
+func TestDoubleOptInBookAndCancel(t *testing.T) {
 	f := setup(t)
 	p := f.createPage(t, f.ownerC, pageInput("anna"))
 	now := time.Now()
@@ -314,51 +432,65 @@ func TestBookAndCancelByVisitor(t *testing.T) {
 		t.Fatalf("slots = %d", len(slots))
 	}
 	start := slots[3]
-	st, b, e := f.book(t, "anna", bookBody(start, "grace@example.org"))
-	if st != http.StatusCreated || !b.Start.Equal(start) || b.End.Sub(b.Start) != 30*time.Minute || b.Location != "https://video.example/room" || !b.Mailed {
-		t.Fatalf("book: %d %+v %+v", st, b, e)
+	st, h, e := f.book(t, "anna", bookBody(start, "grace@example.org"))
+	if st != http.StatusCreated || !h.Held || !h.Start.Equal(start) || h.End.Sub(h.Start) != 30*time.Minute || h.HoldUntil.Sub(now) < 29*time.Minute {
+		t.Fatalf("book: %d %+v %+v", st, h, e)
 	}
-	// The slot is gone, also for a second visitor.
-	for _, s := range f.slots(t, "anna", now, now.Add(72*time.Hour)) {
-		if s.Equal(start) {
-			t.Fatal("booked slot still offered")
+	// The request: fixed text, no page text, no visitor text, charged to
+	// the owner as booking mail.
+	m := f.out.last(t)
+	if m.sub.Kind != submit.KindSystem || m.sub.Source != submit.SourceBooking || m.sub.UserID != f.owner.ID || m.sub.MailFrom != "" ||
+		len(m.sub.Rcpts) != 1 || m.sub.Rcpts[0] != "grace@example.org" {
+		t.Fatalf("submission = %+v", m.sub)
+	}
+	for _, bad := range []string{"Grace", "spam.example", "Erstgespräch", "video.example", "Kurz kennenlernen", "text/calendar"} {
+		if strings.Contains(m.raw, bad) {
+			t.Fatalf("%q in the request mail:\n%s", bad, m.raw)
 		}
+	}
+	if !strings.Contains(m.raw, "Subject: =?utf-8?q?Bitte_best=C3=A4tigen_Sie_Ihre_Terminanfrage?=") ||
+		!strings.Contains(m.text, "Uhr (Europe/Berlin)") || !optoutLinkRe.MatchString(m.text) {
+		t.Fatalf("request mail:\n%s", m.raw)
+	}
+	// Held: the slot is taken, the owner knows nothing yet.
+	if has(f.slots(t, "anna", now, now.Add(72*time.Hour)), start) {
+		t.Fatal("held slot still offered")
 	}
 	if st, _, e := f.book(t, "anna", bookBody(start, "ada@example.org")); st != http.StatusConflict || e.Error.Code != "slot_taken" {
 		t.Fatalf("double booking: %d %+v", st, e)
 	}
-	// Not a slot at all.
-	if st, _, e := f.book(t, "anna", bookBody(start.Add(7*time.Minute), "ada@example.org")); st != http.StatusConflict || e.Error.Code != "slot_taken" {
-		t.Fatalf("odd start: %d %+v", st, e)
+	if n := f.inboxCount(t, f.owner.ID); n != 0 {
+		t.Fatalf("owner told before the confirmation: %d", n)
+	}
+	var lst struct{ Items []bookingDTO }
+	if f.ownerC.Get("/api/booking/bookings", &lst); len(lst.Items) != 0 {
+		t.Fatal("unconfirmed request listed for the owner")
+	}
+	ctok := token(t, confirmLinkRe, m.text)
+	var in info
+	if f.anon.Post("/api/public/booking/confirm/info", map[string]string{"token": ctok}, &in); in.Status != "held" || in.Title != "" {
+		t.Fatalf("confirm info: %+v", in)
+	}
+	var stored int
+	f.env.App.Store.Reader().QueryRowContext(f.ctx, `SELECT count(*) FROM booking_bookings WHERE notice IS NOT NULL AND instr(notice, 'Grace') = 0`).Scan(&stored)
+	if stored != 1 {
+		t.Fatal("the owner's notice is not stored sealed")
 	}
 
-	// The confirmation: system sender, charged to the owner, null sender,
-	// nothing the visitor typed.
-	msgs := f.out.all()
-	if len(msgs) != 1 {
-		t.Fatalf("mails = %d", len(msgs))
+	// Confirm: the owner's notice, the full confirmation.
+	if st := f.anon.Post("/api/public/booking/confirm", map[string]string{"token": ctok}, &in); st != http.StatusOK ||
+		in.Status != "confirmed" || in.Title != "Erstgespräch" || in.Location != "https://video.example/room" || !in.Mailed {
+		t.Fatalf("confirm: %d %+v", st, in)
 	}
-	m := msgs[0]
-	if m.sub.Kind != submit.KindSystem || m.sub.UserID != f.owner.ID || m.sub.MailFrom != "" || len(m.sub.Rcpts) != 1 || m.sub.Rcpts[0] != "grace@example.org" {
-		t.Fatalf("submission = %+v", m.sub)
+	m = f.out.last(t)
+	if strings.Contains(m.raw, "Subject: Termin") && strings.Contains(m.raw, "Erstgespr") && strings.Index(m.raw, "Erstgespr") < strings.Index(m.raw, "\r\n\r\n") {
+		t.Fatal("page title in the subject")
 	}
-	if !strings.Contains(m.raw, "From: Uplance Mail <noreply@uplance.test>") || !strings.Contains(m.raw, "text/calendar") {
-		t.Fatalf("headers:\n%s", m.raw[:400])
+	if !strings.Contains(m.text, "Erstgespräch") || !strings.Contains(m.text, "https://video.example/room") || !strings.Contains(m.raw, "text/calendar") ||
+		strings.Contains(m.raw, "Grace") {
+		t.Fatalf("confirmation:\n%s", m.text)
 	}
-	for _, bad := range []string{"Grace", "spam.example"} {
-		if strings.Contains(m.raw, bad) {
-			t.Fatalf("visitor text %q in the confirmation", bad)
-		}
-	}
-	if !strings.Contains(m.text, "Erstgespräch") || !strings.Contains(m.text, "https://video.example/room") || !strings.Contains(m.text, "Uhr (Europe/Berlin)") {
-		t.Fatalf("text:\n%s", m.text)
-	}
-	tok := cancelLinkRe.FindStringSubmatch(m.text)
-	if tok == nil {
-		t.Fatalf("no cancel link:\n%s", m.text)
-	}
-
-	// The owner's notice is sealed in their inbox.
+	cancelTok := token(t, cancelLinkRe, m.text)
 	if n := f.inboxCount(t, f.owner.ID); n != 1 {
 		t.Fatalf("owner inbox = %d", n)
 	}
@@ -367,13 +499,22 @@ func TestBookAndCancelByVisitor(t *testing.T) {
 	if !sealed {
 		t.Fatal("owner notice not sealed")
 	}
+	if n := f.count(t, `SELECT count(*) FROM booking_bookings WHERE notice IS NOT NULL OR confirm_hash IS NOT NULL`); n != 0 {
+		t.Fatal("notice or confirm hash kept after the confirmation")
+	}
+	// Confirming again answers the same and sends nothing.
+	n := len(f.out.all())
+	if st := f.anon.Post("/api/public/booking/confirm", map[string]string{"token": ctok}, &in); st != http.StatusNotFound && in.Status != "confirmed" {
+		t.Fatalf("confirm again: %d %+v", st, in)
+	}
+	if len(f.out.all()) != n {
+		t.Fatal("second confirmation mail")
+	}
 
-	// Stored: the details sealed to the owner's key, the address readable
-	// until the slot is over.
-	var list struct{ Items []bookingDTO }
-	f.ownerC.Get("/api/booking/bookings", &list)
-	if len(list.Items) != 1 || list.Items[0].PageID != p.ID || list.Items[0].Status != "confirmed" {
-		t.Fatalf("bookings = %+v", list.Items)
+	// The owner opens the sealed details.
+	f.ownerC.Get("/api/booking/bookings", &lst)
+	if len(lst.Items) != 1 || lst.Items[0].PageID != p.ID || lst.Items[0].Status != "confirmed" {
+		t.Fatalf("bookings = %+v", lst.Items)
 	}
 	un, err := f.env.App.Keys.UnlockPassword(f.ctx, f.owner.ID, pw)
 	if err != nil {
@@ -383,7 +524,7 @@ func TestBookAndCancelByVisitor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plain, err := kr.Open(bytes.NewReader(list.Items[0].Details), 1<<20)
+	plain, err := kr.Open(bytes.NewReader(lst.Items[0].Details), 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -391,68 +532,111 @@ func TestBookAndCancelByVisitor(t *testing.T) {
 	if json.Unmarshal(plain, &d); d.Name != "Grace Hopper" || d.Email != "grace@example.org" || !strings.Contains(d.Note, "Grace") {
 		t.Fatalf("details = %+v", d)
 	}
-	var email *string
-	var details []byte
-	f.env.App.Store.Reader().QueryRowContext(f.ctx, `SELECT email, details FROM booking_bookings`).Scan(&email, &details)
-	if email == nil || *email != "grace@example.org" || bytes.Contains(details, []byte("Grace")) {
-		t.Fatalf("stored email %v", email)
-	}
-	if f.otherC.Get("/api/booking/bookings", &list); len(list.Items) != 0 {
+	if f.otherC.Get("/api/booking/bookings", &lst); len(lst.Items) != 0 {
 		t.Fatal("other account sees the booking")
 	}
 
+	// Later page edits do not change the booking's texts.
+	in2 := pageInput("anna")
+	in2["title"], in2["location"] = "Neuer Titel", "Anderswo"
+	f.ownerC.Put("/api/booking/pages/"+itoa(p.ID), in2, nil)
+
 	// The cancel link.
-	var info struct {
-		Title       string
-		Status      string
-		Cancellable bool
+	if st := f.anon.Post("/api/public/booking/cancel/info", map[string]string{"token": cancelTok}, &in); st != http.StatusOK || !in.Cancellable || in.Title != "Erstgespräch" {
+		t.Fatalf("cancel info: %d %+v", st, in)
 	}
-	if st := f.anon.Post("/api/public/booking/cancel/info", map[string]string{"token": tok[1]}, &info); st != http.StatusOK || !info.Cancellable || info.Status != "confirmed" {
-		t.Fatalf("info: %d %+v", st, info)
+	if st := f.anon.Post("/api/public/booking/cancel/info", map[string]string{"token": ctok}, nil); st != http.StatusNotFound {
+		t.Fatalf("confirm token as cancel token: %d", st)
 	}
-	if st := f.anon.Post("/api/public/booking/cancel/info", map[string]string{"token": "nope"}, nil); st != http.StatusNotFound {
-		t.Fatalf("bad token: %d", st)
+	if st := f.anon.Post("/api/public/booking/cancel", map[string]string{"token": cancelTok}, &in); st != http.StatusOK || in.Status != "cancelled" {
+		t.Fatalf("cancel: %d %+v", st, in)
 	}
-	if st := f.anon.Post("/api/public/booking/cancel", map[string]string{"token": tok[1]}, &info); st != http.StatusOK || info.Status != "cancelled" {
-		t.Fatalf("cancel: %d %+v", st, info)
+	if st := f.anon.Post("/api/public/booking/cancel", map[string]string{"token": cancelTok}, &in); st != http.StatusOK || in.Cancellable {
+		t.Fatalf("cancel again: %d %+v", st, in)
 	}
-	// Again: the same answer, nothing more sent.
-	if st := f.anon.Post("/api/public/booking/cancel", map[string]string{"token": tok[1]}, &info); st != http.StatusOK || info.Cancellable {
-		t.Fatalf("cancel again: %d %+v", st, info)
-	}
-	msgs = f.out.all()
-	if len(msgs) != 2 || !strings.Contains(msgs[1].text, "abgesagt") || !strings.Contains(msgs[1].raw, "method=CANCEL") {
-		t.Fatalf("cancel mails = %d", len(msgs))
+	m = f.out.last(t)
+	if !strings.Contains(m.text, "abgesagt") || !strings.Contains(m.text, "Erstgespräch") || strings.Contains(m.text, "Neuer Titel") ||
+		!strings.Contains(m.raw, "method=CANCEL") {
+		t.Fatalf("cancel mail:\n%s", m.text)
 	}
 	if n := f.inboxCount(t, f.owner.ID); n != 2 {
 		t.Fatalf("owner inbox after cancel = %d", n)
 	}
-	email = nil
-	f.env.App.Store.Reader().QueryRowContext(f.ctx, `SELECT email FROM booking_bookings`).Scan(&email)
-	if email != nil {
+	if n := f.count(t, `SELECT count(*) FROM booking_bookings WHERE email IS NOT NULL`); n != 0 {
 		t.Fatal("address kept after the cancellation")
 	}
-	// The slot is free again.
 	if st, _, e := f.book(t, "anna", bookBody(start, "ada@example.org")); st != http.StatusCreated {
 		t.Fatalf("rebook: %d %+v", st, e)
+	}
+}
+
+func TestUnconfirmedRequestExpires(t *testing.T) {
+	f := setup(t)
+	f.createPage(t, f.ownerC, pageInput("anna"))
+	now := time.Now()
+	start := f.slots(t, "anna", now, now.Add(48*time.Hour))[0]
+	f.book(t, "anna", bookBody(start, "grace@example.org"))
+	tok := token(t, confirmLinkRe, f.out.last(t).text)
+	if _, _, err := booking.Purge(now.Add(10 * time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if n := f.count(t, `SELECT count(*) FROM booking_bookings`); n != 1 {
+		t.Fatal("hold dropped early")
+	}
+	booking.Purge(now.Add(31 * time.Minute))
+	if n := f.count(t, `SELECT count(*) FROM booking_bookings`); n != 0 {
+		t.Fatal("expired hold kept")
+	}
+	if st := f.anon.Post("/api/public/booking/confirm", map[string]string{"token": tok}, nil); st != http.StatusNotFound {
+		t.Fatalf("confirm after expiry: %d", st)
+	}
+	if !has(f.slots(t, "anna", now, now.Add(48*time.Hour)), start) {
+		t.Fatal("slot not free again")
+	}
+	if n := f.inboxCount(t, f.owner.ID); n != 0 {
+		t.Fatal("owner told of an expired request")
+	}
+}
+
+func TestOptOut(t *testing.T) {
+	f := setup(t)
+	f.createPage(t, f.ownerC, pageInput("anna"))
+	slots := f.slots(t, "anna", time.Now(), time.Now().Add(48*time.Hour))
+	f.book(t, "anna", bookBody(slots[0], "Grace.Hopper+x@googlemail.com"))
+	tok := token(t, optoutLinkRe, f.out.last(t).text)
+	if st := f.anon.Post("/api/public/booking/optout", map[string]string{"token": tok}, nil); st != http.StatusNoContent {
+		t.Fatalf("opt-out: %d", st)
+	}
+	if n := f.count(t, `SELECT count(*) FROM booking_optout`); n != 1 {
+		t.Fatal("opt-out not stored")
+	}
+	if n := f.count(t, `SELECT count(*) FROM booking_optout WHERE instr(mac, 'grace') > 0`); n != 0 {
+		t.Fatal("address stored")
+	}
+	// Another spelling of the same mailbox: the same answer, nothing sent or held.
+	sent := len(f.out.all())
+	if st, h, _ := f.book(t, "anna", bookBody(slots[2], "gracehopper@gmail.com")); st != http.StatusCreated || !h.Held {
+		t.Fatalf("opted-out address: %d", st)
+	}
+	if len(f.out.all()) != sent || f.count(t, `SELECT count(*) FROM booking_bookings`) != 1 {
+		t.Fatal("mail or hold for an opted-out address")
+	}
+	if st := f.anon.Post("/api/public/booking/optout", map[string]string{"token": "short"}, nil); st != http.StatusNotFound {
+		t.Fatalf("bad token: %d", st)
 	}
 }
 
 func TestOwnerCancelAndAdded(t *testing.T) {
 	f := setup(t)
 	f.createPage(t, f.ownerC, pageInput("anna"))
-	now := time.Now()
-	slots := f.slots(t, "anna", now, now.Add(48*time.Hour))
-	if st, _, e := f.book(t, "anna", bookBody(slots[0], "grace@example.org")); st != http.StatusCreated {
-		t.Fatalf("book: %d %+v", st, e)
-	}
+	slots := f.slots(t, "anna", time.Now(), time.Now().Add(48*time.Hour))
+	f.bookAndConfirm(t, "anna", slots[0], "grace@example.org")
 	var pending struct{ Items []bookingDTO }
 	f.ownerC.Get("/api/booking/bookings?pending=1", &pending)
 	if len(pending.Items) != 1 {
 		t.Fatalf("pending = %d", len(pending.Items))
 	}
 	id := itoa(pending.Items[0].ID)
-	// Not someone else's.
 	for _, path := range []string{"/cancel", "/added"} {
 		if st := f.otherC.Post("/api/booking/bookings/"+id+path, nil, nil); st != http.StatusNotFound {
 			t.Fatalf("other %s: %d", path, st)
@@ -471,9 +655,8 @@ func TestOwnerCancelAndAdded(t *testing.T) {
 	if st := f.ownerC.Do(http.MethodPost, "/api/booking/bookings/"+id+"/cancel", nil, nil, &e); st != http.StatusConflict || e.Error.Code != "already_cancelled" {
 		t.Fatalf("cancel twice: %d %+v", st, e)
 	}
-	msgs := f.out.all()
-	if len(msgs) != 2 || !strings.Contains(msgs[1].text, "vom Gastgeber abgesagt") {
-		t.Fatalf("visitor cancel mail missing (%d)", len(msgs))
+	if m := f.out.last(t); !strings.Contains(m.text, "vom Gastgeber abgesagt") {
+		t.Fatalf("visitor cancel mail missing:\n%s", m.text)
 	}
 	var all struct{ Items []bookingDTO }
 	if f.ownerC.Get("/api/booking/bookings", &all); len(all.Items) != 1 || all.Items[0].Status != "cancelled" || all.Items[0].CancelledBy != "owner" {
@@ -481,25 +664,25 @@ func TestOwnerCancelAndAdded(t *testing.T) {
 	}
 }
 
-func TestDeletingAPageCancelsItsBookings(t *testing.T) {
+func TestDeletingAPageCancelsItsBookingsOnce(t *testing.T) {
 	f := setup(t)
 	p := f.createPage(t, f.ownerC, pageInput("anna"))
 	slots := f.slots(t, "anna", time.Now(), time.Now().Add(48*time.Hour))
-	f.book(t, "anna", bookBody(slots[0], "grace@example.org"))
-	f.book(t, "anna", bookBody(slots[1], "ada@example.org"))
+	f.bookAndConfirm(t, "anna", slots[0], "grace@example.org")
+	f.bookAndConfirm(t, "anna", slots[1], "ada@example.org")
+	f.book(t, "anna", bookBody(slots[2], "linus@example.org")) // held only
 	var got pageDTO
 	if f.ownerC.Get("/api/booking/pages/"+itoa(p.ID), &got); got.Upcoming != 2 {
 		t.Fatalf("upcoming = %d", got.Upcoming)
 	}
+	before := len(f.out.all())
 	if st := f.ownerC.Delete("/api/booking/pages/" + itoa(p.ID)); st != http.StatusNoContent {
 		t.Fatalf("delete: %d", st)
 	}
-	if n := len(f.out.all()); n != 4 {
-		t.Fatalf("mails = %d, want 2 confirmations and 2 cancellations", n)
+	if n := len(f.out.all()) - before; n != 2 {
+		t.Fatalf("cancellation mails = %d, want one per confirmed booking", n)
 	}
-	var n int
-	f.env.App.Store.Reader().QueryRowContext(f.ctx, `SELECT count(*) FROM booking_bookings`).Scan(&n)
-	if n != 0 {
+	if n := f.count(t, `SELECT count(*) FROM booking_bookings`); n != 0 {
 		t.Fatalf("%d bookings left", n)
 	}
 }
@@ -510,7 +693,7 @@ func TestBookingLimits(t *testing.T) {
 	st := f.env.App.Store
 	slots := f.slots(t, "anna", time.Now(), time.Now().Add(72*time.Hour))
 
-	// Per recipient address (+tags and case do not help).
+	// Per recipient address, stored (+tags and case do not help).
 	st.SetSetting(f.ctx, booking.SettingRcptPerDay, "1")
 	if code, _, e := f.book(t, "anna", bookBody(slots[0], "grace@example.org")); code != http.StatusCreated {
 		t.Fatalf("first: %d %+v", code, e)
@@ -518,23 +701,46 @@ func TestBookingLimits(t *testing.T) {
 	if code, _, _ := f.book(t, "anna", bookBody(slots[1], "Grace+x@Example.org")); code != http.StatusTooManyRequests {
 		t.Fatalf("same recipient: %d", code)
 	}
-	// Per page and day (stored bookings).
+	if n := f.count(t, `SELECT count(*) FROM booking_rcpt_events`); n != 1 {
+		t.Fatalf("recipient events = %d", n)
+	}
+	// The page cap counts confirmed bookings only: the request above does not.
 	st.SetSetting(f.ctx, booking.SettingPagePerDay, "1")
-	if code, _, _ := f.book(t, "anna", bookBody(slots[2], "ada@example.org")); code != http.StatusTooManyRequests {
-		t.Fatalf("page cap: %d", code)
+	f.bookAndConfirm(t, "anna", slots[2], "ada@example.org")
+	if code, _, e := f.book(t, "anna", bookBody(slots[3], "linus@example.org")); code != http.StatusTooManyRequests || e.Error.Code != "page_busy" {
+		t.Fatalf("page cap: %d %+v", code, e)
 	}
 	st.SetSetting(f.ctx, booking.SettingPagePerDay, "50")
-	// Per client network: every attempt counts (3 so far).
-	st.SetSetting(f.ctx, booking.SettingClientPerHour, "4")
-	if code, _, e := f.book(t, "anna", bookBody(slots[3], "linus@example.org")); code != http.StatusCreated {
-		t.Fatalf("fourth attempt: %d %+v", code, e)
+	// Per client network: every attempt counts (4 so far).
+	st.SetSetting(f.ctx, booking.SettingClientPerHour, "5")
+	if code, _, e := f.book(t, "anna", bookBody(slots[4], "ken@example.org")); code != http.StatusCreated {
+		t.Fatalf("fifth attempt: %d %+v", code, e)
 	}
-	if code, _, _ := f.book(t, "anna", bookBody(slots[4], "ken@example.org")); code != http.StatusTooManyRequests {
+	if code, _, _ := f.book(t, "anna", bookBody(slots[5], "dennis@example.org")); code != http.StatusTooManyRequests {
 		t.Fatalf("client limit: %d", code)
 	}
 }
 
-func TestOwnerSendingLimitRefusesTheBooking(t *testing.T) {
+func TestOwnerShareAndDailyCap(t *testing.T) {
+	f := setup(t)
+	f.createPage(t, f.ownerC, pageInput("anna"))
+	slots := f.slots(t, "anna", time.Now(), time.Now().Add(72*time.Hour))
+	f.env.App.Store.SetSetting(f.ctx, booking.SettingOwnerPerDay, "1")
+	f.bookAndConfirm(t, "anna", slots[0], "grace@example.org")
+	// The owner's daily cap survives deleting the page.
+	booking.SetMaxPages(f.ctx, f.env.App.Store, f.owner.TierID, 2)
+	f.createPage(t, f.ownerC, pageInput("anna-2"))
+	if code, _, e := f.book(t, "anna-2", bookBody(slots[1], "ada@example.org")); code != http.StatusTooManyRequests || e.Error.Code != "page_busy" {
+		t.Fatalf("owner cap: %d %+v", code, e)
+	}
+	f.env.App.Store.SetSetting(f.ctx, booking.SettingOwnerPerDay, "50")
+	f.env.App.Store.SetSetting(f.ctx, booking.SettingOwnerPerHour, "2") // 2 requests so far
+	if code, _, _ := f.book(t, "anna", bookBody(slots[2], "linus@example.org")); code != http.StatusTooManyRequests {
+		t.Fatalf("owner share of the hourly limit: %d", code)
+	}
+}
+
+func TestOwnerSendingLimitRefusesTheRequest(t *testing.T) {
 	f := setup(t)
 	f.createPage(t, f.ownerC, pageInput("anna"))
 	slots := f.slots(t, "anna", time.Now(), time.Now().Add(48*time.Hour))
@@ -542,9 +748,11 @@ func TestOwnerSendingLimitRefusesTheBooking(t *testing.T) {
 	if code, _, e := f.book(t, "anna", bookBody(slots[0], "grace@example.org")); code != http.StatusServiceUnavailable || e.Error.Code != "booking_unavailable" {
 		t.Fatalf("over the owner's limit: %d %+v", code, e)
 	}
-	var n int
-	f.env.App.Store.Reader().QueryRowContext(f.ctx, `SELECT count(*) FROM booking_bookings`).Scan(&n)
-	if n != 0 || f.inboxCount(t, f.owner.ID) != 0 {
+	f.out.fail = submit.ErrSenderRefused // suspended, flagged, inactive
+	if code, _, _ := f.book(t, "anna", bookBody(slots[1], "ada@example.org")); code != http.StatusServiceUnavailable {
+		t.Fatalf("refused sender: %d", code)
+	}
+	if n := f.count(t, `SELECT count(*) FROM booking_bookings`); n != 0 || f.inboxCount(t, f.owner.ID) != 0 {
 		t.Fatalf("stored despite the refusal: %d", n)
 	}
 }
@@ -558,11 +766,11 @@ func TestSuspendedOwnerAndHoneypot(t *testing.T) {
 	if code, _, _ := f.book(t, "anna", body); code != http.StatusCreated {
 		t.Fatalf("honeypot: %d", code)
 	}
-	var n int
-	f.env.App.Store.Reader().QueryRowContext(f.ctx, `SELECT count(*) FROM booking_bookings`).Scan(&n)
-	if n != 0 || len(f.out.all()) != 0 {
+	if n := f.count(t, `SELECT count(*) FROM booking_bookings`); n != 0 || len(f.out.all()) != 0 {
 		t.Fatal("honeypot booking stored or mailed")
 	}
+	cancelTok := f.bookAndConfirm(t, "anna", slots[1], "grace@example.org")
+	sent := len(f.out.all())
 	suspended := store.UserSuspended
 	if err := f.env.App.Store.UpdateUser(f.ctx, f.owner.ID, store.UserUpdate{Status: &suspended}); err != nil {
 		t.Fatal(err)
@@ -570,8 +778,16 @@ func TestSuspendedOwnerAndHoneypot(t *testing.T) {
 	if st := f.anon.Get("/api/public/booking/anna", nil); st != http.StatusNotFound {
 		t.Fatalf("suspended owner's page: %d", st)
 	}
-	if code, _, _ := f.book(t, "anna", bookBody(slots[0], "grace@example.org")); code != http.StatusNotFound {
+	if code, _, _ := f.book(t, "anna", bookBody(slots[2], "ada@example.org")); code != http.StatusNotFound {
 		t.Fatalf("book at a suspended owner: %d", code)
+	}
+	// The visitor may still cancel, but no mail goes out on the owner's behalf.
+	var in info
+	if st := f.anon.Post("/api/public/booking/cancel", map[string]string{"token": cancelTok}, &in); st != http.StatusOK || in.Status != "cancelled" {
+		t.Fatalf("cancel at a suspended owner: %d %+v", st, in)
+	}
+	if len(f.out.all()) != sent {
+		t.Fatal("visitor mail on behalf of a suspended owner")
 	}
 }
 
@@ -595,15 +811,9 @@ func TestFreeBusyUpload(t *testing.T) {
 		t.Fatalf("upload: %d %+v", st, res)
 	}
 	got := f.slots(t, "anna", now, now.Add(48*time.Hour))
-	if !got[0].Equal(slots[2]) {
+	if !got[0].Equal(slots[2]) || has(got, slots[0]) || has(got, slots[1]) {
 		t.Fatalf("first free slot %s, want %s", got[0], slots[2])
 	}
-	for _, s := range got {
-		if s.Equal(slots[0]) || s.Equal(slots[1]) {
-			t.Fatalf("busy slot %s offered", s)
-		}
-	}
-	// Bad input.
 	for name, body := range map[string]map[string]any{
 		"reverse":   {"from": now, "until": now.Add(time.Hour), "intervals": []map[string]time.Time{{"start": now.Add(time.Hour), "end": now}}},
 		"too long":  {"from": now, "until": now.Add(500 * 24 * time.Hour), "intervals": []any{}},
@@ -613,13 +823,10 @@ func TestFreeBusyUpload(t *testing.T) {
 			t.Errorf("%s: %d", name, st)
 		}
 	}
-	// Switching free/busy off forgets the times.
 	in["freeBusy"] = false
 	var pg pageDTO
 	f.ownerC.Put("/api/booking/pages/"+itoa(p.ID), in, &pg)
-	var n int
-	f.env.App.Store.Reader().QueryRowContext(f.ctx, `SELECT count(*) FROM booking_busy`).Scan(&n)
-	if n != 0 || pg.BusyUpdatedAt != nil {
+	if n := f.count(t, `SELECT count(*) FROM booking_busy`); n != 0 || pg.BusyUpdatedAt != nil {
 		t.Fatalf("busy rows after switching off: %d", n)
 	}
 	if got := f.slots(t, "anna", now, now.Add(48*time.Hour)); !got[0].Equal(slots[0]) {
@@ -633,13 +840,9 @@ func TestBookingsAcrossPagesConflict(t *testing.T) {
 	f.createPage(t, f.ownerC, pageInput("anna"))
 	f.createPage(t, f.ownerC, pageInput("anna-lang"))
 	slots := f.slots(t, "anna", time.Now(), time.Now().Add(48*time.Hour))
-	if code, _, _ := f.book(t, "anna", bookBody(slots[0], "grace@example.org")); code != http.StatusCreated {
-		t.Fatal("book")
-	}
-	for _, s := range f.slots(t, "anna-lang", time.Now(), time.Now().Add(48*time.Hour)) {
-		if s.Equal(slots[0]) {
-			t.Fatal("a booking on one page leaves the time free on the other")
-		}
+	f.book(t, "anna", bookBody(slots[0], "grace@example.org"))
+	if has(f.slots(t, "anna-lang", time.Now(), time.Now().Add(48*time.Hour)), slots[0]) {
+		t.Fatal("a held request on one page leaves the time free on the other")
 	}
 }
 
@@ -672,37 +875,30 @@ func TestReminderAndRetention(t *testing.T) {
 	f := setup(t)
 	f.createPage(t, f.ownerC, pageInput("anna"))
 	now := time.Now()
-	slots := f.slots(t, "anna", now.Add(3*24*time.Hour), now.Add(4*24*time.Hour))
-	start := slots[0]
-	if code, _, e := f.book(t, "anna", bookBody(start, "grace@example.org")); code != http.StatusCreated {
-		t.Fatalf("book: %d %+v", code, e)
-	}
-	// Not yet due.
-	if err := booking.Remind(start.Add(-25 * time.Hour)); err != nil || len(f.out.all()) != 1 {
-		t.Fatalf("early reminder: %v %d", err, len(f.out.all()))
+	start := f.slots(t, "anna", now.Add(3*24*time.Hour), now.Add(4*24*time.Hour))[0]
+	f.bookAndConfirm(t, "anna", start, "grace@example.org")
+	sent := len(f.out.all())
+	if err := booking.Remind(start.Add(-25 * time.Hour)); err != nil || len(f.out.all()) != sent {
+		t.Fatalf("early reminder: %v", err)
 	}
 	if err := booking.Remind(start.Add(-23 * time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	msgs := f.out.all()
-	if len(msgs) != 2 || !strings.Contains(msgs[1].text, "erinnern") || cancelLinkRe.MatchString(msgs[1].text) {
-		t.Fatalf("reminder: %d", len(msgs))
+	m := f.out.last(t)
+	if len(f.out.all()) != sent+1 || !strings.Contains(m.text, "erinnern") || cancelLinkRe.MatchString(m.text) || !optoutLinkRe.MatchString(m.text) {
+		t.Fatalf("reminder:\n%s", m.text)
 	}
-	// Once only.
 	booking.Remind(start.Add(-22 * time.Hour))
-	if len(f.out.all()) != 2 {
+	if len(f.out.all()) != sent+1 {
 		t.Fatal("second reminder")
 	}
-	// The address goes when the slot is over; the row 90 days later.
 	if a, _, err := booking.Purge(start); err != nil || a != 0 {
 		t.Fatalf("purged too early: %d %v", a, err)
 	}
 	if a, b, err := booking.Purge(start.Add(31 * time.Minute)); err != nil || a != 1 || b != 0 {
 		t.Fatalf("purge at the end: %d %d %v", a, b, err)
 	}
-	var email *string
-	f.env.App.Store.Reader().QueryRowContext(f.ctx, `SELECT email FROM booking_bookings`).Scan(&email)
-	if email != nil {
+	if n := f.count(t, `SELECT count(*) FROM booking_bookings WHERE email IS NOT NULL OR tz IS NOT NULL`); n != 0 {
 		t.Fatal("address kept")
 	}
 	if _, b, err := booking.Purge(start.Add(91 * 24 * time.Hour)); err != nil || b != 1 {

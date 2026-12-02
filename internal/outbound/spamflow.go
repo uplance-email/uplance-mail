@@ -242,8 +242,9 @@ func (q *Queue) spamAfterInsert(ctx context.Context, tx *store.Tx, id int64, sub
 	if scanned {
 		return nil
 	}
-	switch sub.Kind {
-	case submit.KindUser, submit.KindForward:
+	switch {
+	case sub.Kind == submit.KindUser, sub.Kind == submit.KindForward:
+	case submit.OnBehalf(sub.Kind, sub.Source, sub.UserID): // booking mail: scanned like the user's own
 	default:
 		return nil
 	}
@@ -501,7 +502,8 @@ func (q *Queue) scanQueued(ctx context.Context, id int64) error {
 	rows.Close()
 	now := q.now()
 	in := scanInput{Kind: m.Kind, Meta: meta, Rcpts: len(rcpts), Size: m.Size, Open: open, Now: now}
-	if m.Kind == submit.KindUser && m.UserID > 0 {
+	onBehalf := submit.OnBehalf(m.Kind, m.Source, m.UserID)
+	if (m.Kind == submit.KindUser || onBehalf) && m.UserID > 0 {
 		in.User, _ = q.st.UserByID(ctx, m.UserID)
 		in.HashCounts = q.hashCounts(ctx, m.UserID, now)
 		in.Trusted = q.trustedPoolMail(ctx, m.UserID, m.Pool) // pool mail only
@@ -522,7 +524,7 @@ func (q *Queue) scanQueued(ctx context.Context, id int64) error {
 			defer dsn.Close()
 		}
 	}
-	isUser := m.Kind == submit.KindUser
+	isUser := m.Kind == submit.KindUser || onBehalf
 	alias := q.queuedAlias(ctx, m)
 	return q.st.Write(ctx, func(tx *store.Tx) error {
 		var hold string

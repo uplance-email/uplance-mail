@@ -17,18 +17,19 @@ import { useLocale } from "@/i18n";
 import { BRAND } from "@/lib/brand";
 import { useT } from "./i18n";
 import { dayKey, localZone } from "./time";
-import { BOOK_LIMITS, type BookedDTO, type BookInput, type PublicPage, type SlotsResponse } from "./types";
+import { BOOK_LIMITS, type BookInput, type HeldDTO, type PublicPage, type SlotsResponse } from "./types";
 import "./booking.css";
 
 const DAY = 86_400_000;
 const CHUNK = 42 * DAY;
 
 /** The public card: brand, one card, the quiet links under it (as /jobs). */
-export function BookLayout({ title, children }: { title: string; children: ReactNode }) {
+export function BookLayout({ title, after, children }: { title: string; after?: ReactNode; children: ReactNode }) {
   return (
     <AuthLayout>
       <title>{`${title} · ${BRAND}`}</title>
       <article className="panel auth-card bk-card">{children}</article>
+      {after}
       <LegalLinks />
     </AuthLayout>
   );
@@ -41,7 +42,7 @@ export function BookPage() {
   const [missing, setMissing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
-  const [booked, setBooked] = useState<BookedDTO | null>(null);
+  const [held, setHeld] = useState<{ held: HeldDTO; email: string } | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -73,16 +74,16 @@ export function BookPage() {
   }
 
   return (
-    <BookLayout title={page.title}>
+    <BookLayout title={page.title} after={<ReportLink address={page.reportAddress} slug={slug} />}>
       <header className="bk-head">
         <h1>{page.title}</h1>
         <p className="bk-sub">{t("pub.duration", { count: page.durationMin })}</p>
       </header>
       {page.description && <p className="bk-desc">{page.description}</p>}
-      {booked ? <Done booked={booked} />
+      {held ? <Held held={held.held} email={held.email} minutes={page.holdMinutes} />
         : !page.open ? <EmptyState icon="clock" title={t("pub.closed")}>{t("pub.closedText")}</EmptyState>
           : chosen ? (
-            <BookForm page={page} slug={slug} start={chosen} onBack={() => setChosen(null)} onBooked={setBooked}
+            <BookForm page={page} slug={slug} start={chosen} onBack={() => setChosen(null)} onHeld={(h, email) => setHeld({ held: h, email })}
               onSlotGone={m => { setNotice(m); setChosen(null); setReloadKey(k => k + 1); }} />
           ) : (
             <>
@@ -231,8 +232,8 @@ function SlotPicker({ page, slug, onPick }: { page: PublicPage; slug: string; on
 
 type FieldKey = "name" | "email" | "note";
 
-function BookForm({ page, slug, start, onBack, onBooked, onSlotGone }: {
-  page: PublicPage; slug: string; start: string; onBack: () => void; onBooked: (b: BookedDTO) => void; onSlotGone: (msg: string) => void;
+function BookForm({ page, slug, start, onBack, onHeld, onSlotGone }: {
+  page: PublicPage; slug: string; start: string; onBack: () => void; onHeld: (h: HeldDTO, email: string) => void; onSlotGone: (msg: string) => void;
 }) {
   const t = useT();
   const locale = useLocale();
@@ -268,7 +269,7 @@ function BookForm({ page, slug, start, onBack, onBooked, onSlotGone }: {
     };
     setBusy(true);
     try {
-      onBooked(await api.post<BookedDTO>(`/api/public/booking/${encodeURIComponent(slug)}/book`, body));
+      onHeld(await api.post<HeldDTO>(`/api/public/booking/${encodeURIComponent(slug)}/book`, body), body.email);
       return;
     } catch (err) {
       if (isApiError(err, "slot_taken")) { onSlotGone(t("pub.err.slotTaken")); return; }
@@ -280,6 +281,7 @@ function BookForm({ page, slug, start, onBack, onBooked, onSlotGone }: {
       } else if (isApiError(err, "closed")) setError(t("pub.err.closed"));
       else if (isApiError(err, "captcha_required")) setError(t("pub.err.captcha"));
       else if (isApiError(err, "captcha_failed")) setError(t("pub.err.captchaFailed"));
+      else if (isApiError(err, "page_busy")) setError(t("pub.err.pageBusy"));
       else if (isApiError(err) && err.status === 429) setError(t("pub.err.rateLimited"));
       else if (isApiError(err, "booking_unavailable") || isApiError(err, "captcha_unavailable") || isApiError(err, "captcha_missing")) setError(t("pub.err.unavailable"));
       else setError(errorMessage(err));
@@ -328,7 +330,7 @@ function BookForm({ page, slug, start, onBack, onBooked, onSlotGone }: {
 
         {siteKey && (
           <div className="stack bk-captcha">
-            {captchaStarted && <Turnstile siteKey={siteKey} frameUrl={page.captchaUrl} lang={locale === "en" ? "en" : "de"} onToken={setCaptcha} resetKey={captchaReset} onError={() => setCaptchaBroken(true)} />}
+            {captchaStarted && <Turnstile siteKey={siteKey} action="booking" frameUrl={page.captchaUrl} lang={locale === "en" ? "en" : "de"} onToken={setCaptcha} resetKey={captchaReset} onError={() => setCaptchaBroken(true)} />}
             <small className="hint">{t("pub.captchaNotice")}</small>
           </div>
         )}
@@ -344,29 +346,34 @@ function BookForm({ page, slug, start, onBack, onBooked, onSlotGone }: {
   );
 }
 
-function Done({ booked }: { booked: BookedDTO }) {
+/** After submitting: nothing is booked yet; the visitor confirms with the mailed link. */
+function Held({ held, email, minutes }: { held: HeldDTO; email: string; minutes: number }) {
   const t = useT();
   const zone = localZone();
   return (
     <section className="bk-done" role="status" aria-labelledby="bk-done">
-      <h2 id="bk-done">{t("pub.done.title")}</h2>
+      <h2 id="bk-done">{t("pub.held.title")}</h2>
       <dl className="bk-facts">
         <div>
           <dt>{t("cancel.when")}</dt>
           <dd>
-            {t.date(booked.start, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
+            {t.date(held.start, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
             <br />
-            {`${t.date(booked.start, "time")} – ${t.date(booked.end, "time")} (${zone.replace(/_/g, " ")})`}
+            {`${t.date(held.start, "time")} – ${t.date(held.end, "time")} (${zone.replace(/_/g, " ")})`}
           </dd>
         </div>
-        {booked.location && (
-          <div>
-            <dt>{t("pub.done.location")}</dt>
-            <dd className="bk-loc">{booked.location}</dd>
-          </div>
-        )}
       </dl>
-      <p>{booked.mailed ? t("pub.done.mailed") : t("pub.done.notMailed")}</p>
+      <p>{t("pub.held.text", { email, minutes: minutes > 0 ? minutes : 30 })}</p>
     </section>
   );
+}
+
+/** "Report this page": a mail to the instance's report address, the page's address as the subject. */
+function ReportLink({ address, slug }: { address: string; slug: string }) {
+  const t = useT();
+  // A plain address only: anything that could add mailto: fields is left out.
+  if (!address || !/^[^\s@?&#%]+@[^\s@?&#%]+$/.test(address)) return null;
+  const url = `${window.location.origin}/book/${encodeURIComponent(slug)}`;
+  const href = `mailto:${address}?subject=${encodeURIComponent(t("pub.reportSubject", { url }))}`;
+  return <p className="bk-report"><a href={href}>{t("pub.report")}</a></p>;
 }

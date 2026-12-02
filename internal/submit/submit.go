@@ -39,6 +39,29 @@ const (
 	KindSystem Kind = "system"
 )
 
+// SourceBooking marks KindSystem mail sent on behalf of UserID to someone
+// outside the server (booking pages, internal/booking). The implementation
+// treats it like the user's own mail: it refuses it while the account is
+// not active, its sending is suspended or flagged, charges the user's
+// sending limits, scans it for spam and counts its bounces against the
+// user; once a recipient is done, its address is masked in the queue, the
+// delivery log and the process log.
+const SourceBooking = "booking"
+
+// OnBehalf reports whether a submission is system mail on behalf of a user
+// (SourceBooking).
+func OnBehalf(kind Kind, source string, userID int64) bool {
+	return kind == KindSystem && source == SourceBooking && userID > 0
+}
+
+// TextScanner is implemented by a Submitter that can scan text a user
+// wants sent in system mail on their behalf (a booking page's title,
+// location and description) with its spam checks before it is used.
+// refuse: the text would be rejected or held as spam or phishing.
+type TextScanner interface {
+	ScanText(ctx context.Context, userID int64, subject, text string) (refuse bool, reasons []string, err error)
+}
+
 // SenderAuth is how the envelope sender of an inbound message authenticated
 // at our MX. Results use the RFC 8601 vocabulary ("pass", "fail", "softfail",
 // "neutral", "none", "temperror", "permerror"); "" means not checked (local
@@ -182,6 +205,15 @@ func (s *Switch) Submit(ctx context.Context, sub Submission) (Receipt, error) {
 	}
 	sub.ClientIP = "" // never stored (privacy)
 	return impl.Submit(ctx, sub)
+}
+
+// ScanText runs the implementation's TextScanner; without one (or before
+// one is installed) nothing is refused.
+func (s *Switch) ScanText(ctx context.Context, userID int64, subject, text string) (bool, []string, error) {
+	if ts, ok := s.get().(TextScanner); ok {
+		return ts.ScanText(ctx, userID, subject, text)
+	}
+	return false, nil, nil
 }
 
 func (s *Switch) SubmitTx(ctx context.Context, tx *store.Tx, sub Submission) (Receipt, error) {
