@@ -651,6 +651,9 @@ func (h *handler) adminTwoFAReset(w http.ResponseWriter, r *http.Request) error 
 		if err := domains.GuardReset(ctx, h.st, actor, u.ID); err != nil {
 			return err
 		}
+		if err := domains.GuardResetPair(ctx, h.st, actor, u.Email, domains.AuditStaffPasswordReset); err != nil {
+			return err
+		}
 	}
 	if _, err := h.a.Auth.AdminResetMFA(ctx, actor, u.ID); err != nil {
 		return twoFAError(err)

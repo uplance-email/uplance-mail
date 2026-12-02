@@ -283,6 +283,10 @@ until they turn it on (`auth.StaffAccessSQL` keeps the SQL checks in step
 with `auth.Service.AdminAccess`). The app shows them only where to turn it
 on.
 
+Support resets a customer's password or two-factor sign-in, not both: once
+the team reset one of them, the other needs an administrator for 7 days
+(403 `reset_needs_admin`, docs/TWO_FACTOR.md).
+
 ## Discord
 
 With Discord linking set up (`/admin/discord`), linked team members get the

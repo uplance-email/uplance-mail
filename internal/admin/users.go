@@ -804,6 +804,10 @@ func (h *handlers) userPassword(w http.ResponseWriter, r *http.Request) error {
 	if err := domains.GuardReset(r.Context(), h.st, httpapi.UserFrom(r.Context()), id); err != nil {
 		return err
 	}
+	// Not both factors by the team below administrator (domains.GuardResetPair).
+	if err := domains.GuardResetPair(r.Context(), h.st, httpapi.UserFrom(r.Context()), u.Email, domains.AuditStaffMFAReset); err != nil {
+		return err
+	}
 	var in struct {
 		Password string `json:"password"`
 	}
@@ -821,7 +825,7 @@ func (h *handlers) userPassword(w http.ResponseWriter, r *http.Request) error {
 	if err := h.a.Keys.ResetByOther(r.Context(), u, in.Password, ""); err != nil {
 		return err
 	}
-	h.audit(r, "admin.user.password", u.Email, nil)
+	h.audit(r, domains.AuditStaffPasswordReset, u.Email, nil)
 	httpapi.NoContent(w)
 	return nil
 }

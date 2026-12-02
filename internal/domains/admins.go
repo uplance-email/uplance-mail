@@ -169,6 +169,44 @@ func GuardReset(ctx context.Context, st *store.Store, actor *store.User, targetI
 	return nil
 }
 
+// Staff resets of another account's sign-in (audit actions). Together they
+// take the account over: a new password and no second factor.
+const (
+	AuditStaffPasswordReset = "admin.user.password"
+	AuditStaffMFAReset      = "admin.user.2fa_reset"
+)
+
+// ResetPairWindow is how long after a staff reset of one factor the reset of
+// the other needs an administrator (GuardResetPair).
+const ResetPairWindow = 7 * 24 * time.Hour
+
+// ErrResetPair refuses the second of the two resets to someone below
+// administrator.
+var ErrResetPair = httpapi.Forbidden("reset_needs_admin",
+	"The team reset this account's other sign-in factor in the last 7 days. Only an administrator can reset this one too.")
+
+// GuardResetPair: below administrator (support, moderators), a team member
+// may reset the password or the two-factor sign-in of an account, but not
+// both: when the other one (other: AuditStaffPasswordReset or
+// AuditStaffMFAReset) was reset by the team, by anyone, within
+// ResetPairWindow, this one needs an administrator. So one phished support
+// account cannot take a customer account over on its own (docs/TEAM.md).
+func GuardResetPair(ctx context.Context, st *store.Store, actor *store.User, targetEmail, other string) error {
+	if actor.Can(store.PermAdmin) {
+		return nil
+	}
+	var n int
+	since := time.Now().Add(-ResetPairWindow).UnixMilli()
+	if err := st.Reader().QueryRowContext(ctx, `SELECT COUNT(*) FROM audit_log WHERE action = ? AND target = ? COLLATE NOCASE AND at >= ?`,
+		other, targetEmail, since).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return ErrResetPair
+	}
+	return nil
+}
+
 // GrantAdmin makes userID an administrator of domainID (addedBy 0 = CLI or
 // import). It reports whether the grant is new. Callers check who may grant.
 func GrantAdmin(ctx context.Context, st *store.Store, domainID, userID, addedBy int64) (bool, error) {

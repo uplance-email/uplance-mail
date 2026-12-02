@@ -72,6 +72,11 @@ on a restart. Nothing in the 2FA tables or audit entries contains an IP address.
 
 - User page: 2FA state, passkeys, recovery codes left; **Reset two-factor authentication** removes everything, ends the
   user's sessions and bumps the epoch (`POST /api/admin/users/{id}/2fa/reset`). Not for one's own account.
+- **Not both factors below administrator.** Support (and moderators) may reset a customer's password *or* 2FA. When the
+  team reset the other one (by anyone, audit actions `admin.user.password` / `admin.user.2fa_reset`) within the last
+  7 days, the second reset needs an administrator: `403 reset_needs_admin` (`domains.GuardResetPair`). One phished
+  support account then cannot take an account over alone (new password and no second factor). Administrators and the
+  owner are not limited; the CLI's `user 2fa-reset` counts as a reset of the 2FA.
 - Instance setting `auth.require_2fa_admins`, **on by default** for every staff role (owner, admin, moderator,
   support: support can reset a customer's password and 2FA, so a staff account without a second factor is one phished
   password away from customer accounts). Only an explicit `0` turns it off; the auth migration `0002` stores `1` on
