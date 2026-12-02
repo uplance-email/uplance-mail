@@ -409,7 +409,7 @@ func TestPageLimitPerTier(t *testing.T) {
 func TestPageChangesAreLimited(t *testing.T) {
 	f := setup(t)
 	f.env.App.Store.SetSetting(f.ctx, booking.SettingPageChanges, "3")
-	p := f.createPage(t, f.ownerC, pageInput("anna")) // 1
+	p := f.createPage(t, f.ownerC, pageInput("anna"))   // 1
 	f.ownerC.Delete("/api/booking/pages/" + itoa(p.ID)) // 2
 	f.createPage(t, f.ownerC, pageInput("anna"))        // 3
 	var e apptest.APIError
