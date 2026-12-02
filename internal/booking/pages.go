@@ -105,7 +105,7 @@ func (s *service) pageChange(ctx context.Context, tx *store.Tx, userID int64) er
 // checks (submit.TextScanner): it goes out in mails from our system
 // address, so obvious phishing or spam is refused.
 func (s *service) checkContent(ctx context.Context, userID int64, in *PageInput) error {
-	refuse, reasons, err := s.a.Outbound.ScanText(ctx, userID, in.Title, in.Title+"\n\n"+in.Description+"\n\n"+in.Location)
+	refuse, reasons, err := s.scan.ScanText(ctx, userID, in.Title, in.Title+"\n\n"+in.Description+"\n\n"+in.Location)
 	if err != nil {
 		return err
 	}
@@ -504,21 +504,39 @@ func (s *service) createPage(w http.ResponseWriter, r *http.Request) error {
 	if err := httpapi.Decode(w, r, &in); err != nil {
 		return err
 	}
-	if f := in.normalize(); f != nil {
-		return invalid(f)
-	}
 	ctx := r.Context()
-	if err := s.checkContent(ctx, u.ID, &in); err != nil {
+	id, err := s.addPage(ctx, u, &in)
+	if err != nil {
 		return err
+	}
+	s.audit(r, "booking.page.create", id, map[string]any{"slug": in.Slug})
+	p, err := s.onePage(ctx, u, id)
+	if err != nil {
+		return err
+	}
+	httpapi.JSON(w, http.StatusCreated, p)
+	return nil
+}
+
+// addPage creates a page of u after all the checks of POST
+// /api/booking/pages (the fields, the spam scan, the account key, the
+// plan's limit, slug holds and the daily page changes) and returns its id.
+// The route and the admin CLI (Operator) both create pages through it.
+func (s *service) addPage(ctx context.Context, u *store.User, in *PageInput) (int64, error) {
+	if f := in.normalize(); f != nil {
+		return 0, invalid(f)
+	}
+	if err := s.checkContent(ctx, u.ID, in); err != nil {
+		return 0, err
 	}
 	if _, err := s.st.ActivePublicKey(ctx, u.ID); errors.Is(err, store.ErrNotFound) {
-		return errNoKey
+		return 0, errNoKey
 	} else if err != nil {
-		return err
+		return 0, err
 	}
 	max, err := MaxPages(ctx, s.st, u.TierID)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	avail, _ := json.Marshal(in.Availability)
 	cals, _ := json.Marshal(in.CalendarIDs)
@@ -557,16 +575,7 @@ func (s *service) createPage(w http.ResponseWriter, r *http.Request) error {
 		id, err = res.LastInsertId()
 		return err
 	})
-	if err != nil {
-		return err
-	}
-	s.audit(r, "booking.page.create", id, map[string]any{"slug": in.Slug})
-	p, err := s.onePage(ctx, u, id)
-	if err != nil {
-		return err
-	}
-	httpapi.JSON(w, http.StatusCreated, p)
-	return nil
+	return id, err
 }
 
 func (s *service) updatePage(w http.ResponseWriter, r *http.Request) error {

@@ -258,7 +258,9 @@ With neither a booking page nor an address, the in-app line links to
 the owner's account can publish its own booking page under one of them, e.g.
 `https://<web domain>/book/beratung`, and set it as `sales.booking_url`.
 The first account to take a slug has it: create the page before
-announcing it.
+announcing it. It can also be made from the server, with the same checks
+as on the web: `uplancemail booking page add <owner-email> -slug beratung
+-title "..."` (`uplancemail booking page add -h` lists the flags).
 
 **Serving a custom customer.**
 

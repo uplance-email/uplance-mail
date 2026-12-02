@@ -27,6 +27,10 @@
 //	POST   /api/public/booking/optout            public: {token} → 204: no more booking mail to that address
 //	POST   /api/public/booking/optin             public: {token} → 204: booking mail to that address allowed again
 //
+// The admin CLI creates and lists pages for an account ("uplancemail booking
+// page add|list", Operator in operator.go) through the same checks as POST
+// /api/booking/pages; free/busy stays off for those.
+//
 // Double opt-in: a booking first holds its slot for 30 minutes and the
 // visitor gets one mail with fixed text (time, confirm link, opt-out link;
 // nothing the owner or the visitor wrote). Only the confirmation makes it a
@@ -101,6 +105,7 @@ import (
 	"uplancemail/internal/auth"
 	"uplancemail/internal/httpapi"
 	"uplancemail/internal/store"
+	"uplancemail/internal/submit"
 )
 
 //go:embed migrations/*.sql
@@ -168,6 +173,7 @@ type service struct {
 	st    *store.Store
 	log   *slog.Logger
 	human *accounts.HumanCheck
+	scan  submit.TextScanner // a.Outbound; the admin CLI's own scanner (Operator)
 	now   func() time.Time
 	keyMu sync.Mutex
 	key   []byte // the recipient HMAC key (recipients.go)
@@ -175,7 +181,8 @@ type service struct {
 
 func newService(a *app.App) *service {
 	log := a.Log.With("pkg", "booking")
-	return &service{a: a, st: a.Store, log: log, human: accounts.NewHumanCheck(a, log), now: time.Now}
+	return &service{a: a, st: a.Store, log: log, human: accounts.NewHumanCheck(a, log), scan: a.Outbound,
+		now: time.Now}
 }
 
 func (s *service) routes() {

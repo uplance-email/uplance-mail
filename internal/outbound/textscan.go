@@ -4,16 +4,26 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"log/slog"
 	"mime"
 	"mime/quotedprintable"
 	"strings"
 	"time"
 
+	"uplancemail/internal/config"
 	"uplancemail/internal/mailmsg"
+	"uplancemail/internal/store"
 	"uplancemail/internal/submit"
 )
 
 var _ submit.TextScanner = (*Queue)(nil)
+
+// NewTextScanner is ScanText without a running queue, for the admin CLI
+// (booking pages made from the command line, cmd/uplancemail): the same
+// stored spam settings and checks, nothing sent or recorded.
+func NewTextScanner(st *store.Store, cfg *config.Config, log *slog.Logger) submit.TextScanner {
+	return &Queue{st: st, spam: newSpamGuard(st, cfg, log)}
+}
 
 // ScanText scans text a user wants sent in system mail on their behalf (a
 // booking page's title, location and description, internal/booking) with

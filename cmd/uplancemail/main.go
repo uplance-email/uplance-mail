@@ -17,6 +17,8 @@
 //	uplancemail backup run|list|restore            encrypted off-site backups (internal/backup)
 //	uplancemail tamper watch|ctl|check|snapshot|probe device tamper watcher of the RAM-only host (internal/tamper)
 //	uplancemail billing setup-catalog              Stripe products and prices of the paid plans (internal/billing)
+//	uplancemail booking page add <email> -slug S -title T [...]  a booking page for an account (internal/booking)
+//	uplancemail booking page list [<email>]        booking pages of one or all accounts
 //	uplancemail version
 //
 // Every command takes the configuration flags of internal/config (-env,
@@ -110,6 +112,12 @@ Commands:
                                       create the Stripe products and prices of the paid plans
                                       (idempotent) and print UPLANCEMAIL_BILLING_PLANS; the key comes
                                       from UPLANCEMAIL_STRIPE_SETUP_KEY (else ..._STRIPE_API_KEY)
+  booking page add <owner-email> -slug S -title T [-description D] [-minutes 30]
+             [-hours "mon-fri 10:00-12:00,14:00-17:00"] [-tz Europe/Berlin] [-buffer 10]
+             [-notice-hours 24] [-horizon-days 30] [-daily 4] [-location L]
+                                      create a booking page for an account with the owner's checks
+                                      (slug, plan limit, spam scan, page changes); free/busy off; audited
+  booking page list [<owner-email>]   list the booking pages of one account or of all, read-only
   version                             print the version
 
 Run "uplancemail <command> -h" for the flags of a command.
@@ -137,12 +145,16 @@ func run(ctx context.Context, args []string, stdin io.Reader, out, errOut io.Wri
 	cmd, rest := args[0], args[1:]
 	sub := ""
 	switch cmd {
-	case "domain", "user", "alias", "import", "backup", "tamper", "setting", "billing", "document":
+	case "domain", "user", "alias", "import", "backup", "tamper", "setting", "billing", "document", "booking":
 		if len(rest) == 0 || strings.HasPrefix(rest[0], "-") {
 			fmt.Fprintf(errOut, "uplancemail %s: missing subcommand\n\n%s", cmd, usage)
 			return 2
 		}
 		sub, rest = rest[0], rest[1:]
+		// booking has one more level: booking page add|list.
+		if cmd == "booking" && sub == "page" && len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
+			sub, rest = "page "+rest[0], rest[1:]
+		}
 	}
 	var err error
 	switch cmd + " " + sub {
@@ -208,6 +220,10 @@ func run(ctx context.Context, args []string, stdin io.Reader, out, errOut io.Wri
 		fmt.Fprintln(out, "tamper ok")
 	case "billing setup-catalog":
 		err = c.billingSetupCatalog(rest)
+	case "booking page add":
+		err = c.bookingPageAdd(rest)
+	case "booking page list":
+		err = c.bookingPageList(rest)
 	case "version ":
 		fmt.Fprintln(out, "uplancemail", version())
 	case "help ", "-h ", "--help ":
