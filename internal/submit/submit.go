@@ -40,19 +40,40 @@ const (
 )
 
 // SourceBooking marks KindSystem mail sent on behalf of UserID to someone
-// outside the server (booking pages, internal/booking). The implementation
-// treats it like the user's own mail: it refuses it while the account is
-// not active, its sending is suspended or flagged, charges the user's
-// sending limits, scans it for spam and counts its bounces against the
-// user; once a recipient is done, its address is masked in the queue, the
-// delivery log and the process log.
+// outside the server (booking pages, internal/booking) whose address is
+// proven (they confirmed a booking). The implementation refuses it while
+// the account is not active, its sending is suspended or flagged, charges
+// the user's sending limits, scans it for spam and counts its bounces
+// against the user. The recipient's address is masked once the mail is
+// done (delivered, failed, rejected or expired) in the queue, in error
+// texts, the delivery log, events and the process log.
 const SourceBooking = "booking"
 
+// SourceBookingRequest is the first mail of a booking request (double
+// opt-in) to an address nobody has verified yet. It passes the same gate
+// (account active, not suspended or flagged) and the spam scan and is
+// masked like SourceBooking, but neither its volume nor its bounces count
+// against the user: its bounces go to BookingBounceBucket (the booking
+// module pauses the user's requests when they pile up), the user's send
+// limits and bounce flag are not touched, and the user gets no
+// failed/delayed events for it. Its volume is capped by the booking
+// module's own limits.
+const SourceBookingRequest = "booking-request"
+
 // OnBehalf reports whether a submission is system mail on behalf of a user
-// (SourceBooking).
+// to someone outside (SourceBooking or SourceBookingRequest).
 func OnBehalf(kind Kind, source string, userID int64) bool {
-	return kind == KindSystem && source == SourceBooking && userID > 0
+	return kind == KindSystem && IsBookingSource(source) && userID > 0
 }
+
+// IsBookingSource reports whether source is booking mail.
+func IsBookingSource(source string) bool {
+	return source == SourceBooking || source == SourceBookingRequest
+}
+
+// BookingBounceBucket is the rate-event bucket ("<owner>:<what>:<who>")
+// with the bounces of a user's booking request mails.
+func BookingBounceBucket(userID int64) string { return fmt.Sprintf("outbound:booking:%d", userID) }
 
 // TextScanner is implemented by a Submitter that can scan text a user
 // wants sent in system mail on their behalf (a booking page's title,

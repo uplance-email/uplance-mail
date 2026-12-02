@@ -586,6 +586,9 @@ func (q *Queue) failQueued(ctx context.Context, tx *store.Tx, id int64, diag str
 		return err
 	}
 	n, _ := res.RowsAffected()
+	if err := maskBookingRcpts(ctx, tx, id); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `UPDATE outbound_messages SET hold = '' WHERE id = ?`, id); err != nil {
 		return err
 	}

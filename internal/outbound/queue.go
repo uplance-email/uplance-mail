@@ -227,6 +227,7 @@ func (q *Queue) submitTx(ctx context.Context, tx *store.Tx, sub submit.Submissio
 	case submit.KindSystem:
 		// Mail on behalf of a user (vacation replies) is charged to that
 		// user's send limits; DSNs are never refused.
+		chargeSend := sub.Source != "dsn"
 		if submit.OnBehalf(sub.Kind, sub.Source, sub.UserID) {
 			// Booking mail goes to people outside: the account's own
 			// checks apply (submit.SourceBooking).
@@ -236,8 +237,11 @@ func (q *Queue) submitTx(ctx context.Context, tx *store.Tx, sub submit.Submissio
 			if billTo <= 0 {
 				billTo = sub.UserID
 			}
+			// A request mail goes to an address nobody verified: its volume
+			// is the booking module's to cap, not the user's send limits.
+			chargeSend = sub.Source != submit.SourceBookingRequest
 		}
-		if billTo > 0 && sub.Source != "dsn" {
+		if billTo > 0 && chargeSend {
 			if err := q.checkSendLimits(ctx, tx, billTo, int64(len(rcpts))); err != nil {
 				return submit.Receipt{}, err
 			}

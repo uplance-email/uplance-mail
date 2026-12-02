@@ -104,7 +104,7 @@ func scanRcpt(sc interface{ Scan(...any) error }, r *outRcpt) error {
 // of mail an alias received is logged without the user id, the alias and
 // the Message-ID, which would tie it to the inbound row of the alias.
 func (o *outMsg) mask(e *entry, ac *aliasCheck) *entry {
-	if o.source == submit.SourceBooking {
+	if submit.IsBookingSource(o.source) {
 		// Booking visitors are people outside who typed their address on a
 		// booking page: the log keeps their domain only.
 		e.Rcpts = maskRcpts(e.Rcpts)
@@ -346,7 +346,7 @@ func (m *module) queueRcpts(ctx context.Context, queueID int64) ([]string, error
 		if err := rows.Scan(&r, &source); err != nil {
 			return nil, err
 		}
-		if source == submit.SourceBooking {
+		if submit.IsBookingSource(source) {
 			r = store.MaskRecipient(r)
 		}
 		out = append(out, r)

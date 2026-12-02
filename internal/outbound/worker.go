@@ -576,7 +576,11 @@ func (q *Queue) record(ctx context.Context, m *qmessage, batch []qrcpt, outcomes
 	now := q.now()
 	// Booking mail on behalf of the user (submit.SourceBooking): bounces
 	// count for the account; the visitor's address is masked once done.
+	// Request mails (submit.SourceBookingRequest) go to unverified
+	// addresses: their bounces count for the booking pages only and the
+	// user gets no events for them.
 	onBehalf := submit.OnBehalf(m.Kind, m.Source, m.UserID)
+	request := onBehalf && m.Source == submit.SourceBookingRequest
 	evRcpt := func(r string) string {
 		if onBehalf {
 			return store.MaskRecipient(r)
@@ -654,6 +658,13 @@ func (q *Queue) record(ctx context.Context, m *qmessage, batch []qrcpt, outcomes
 			dsns = append(dsns, p)
 		}
 	}
+	if onBehalf {
+		// Remote diagnostics often quote the visitor's address: it goes
+		// nowhere unmasked (queue, delivery log, events, process log).
+		for i := range final {
+			final[i].text = maskAddress(final[i].text, batch[i].Rcpt)
+		}
+	}
 	notified := map[string]bool{}
 	for _, d := range delayed {
 		notified[d.Rcpt] = bounceTo != ""
@@ -724,13 +735,13 @@ func (q *Queue) record(ctx context.Context, m *qmessage, batch []qrcpt, outcomes
 						return err
 					}
 				}
-				if m.UserID > 0 {
+				if m.UserID > 0 && !request {
 					evs = append(evs, events.Event{Type: EventFailed, UserID: m.UserID,
 						Data: map[string]any{"queueId": m.ID, "rcpt": evRcpt(r.Rcpt), "status": o.status, "error": o.diag(), "subject": m.Subject}})
 				}
 			default:
 				counts["deferred"]++
-				if notified[r.Rcpt] && m.UserID > 0 {
+				if notified[r.Rcpt] && m.UserID > 0 && !request {
 					evs = append(evs, events.Event{Type: EventDelayed, UserID: m.UserID,
 						Data: map[string]any{"queueId": m.ID, "rcpt": evRcpt(r.Rcpt), "status": o.status, "error": o.diag(), "subject": m.Subject}})
 				}
@@ -743,7 +754,10 @@ func (q *Queue) record(ctx context.Context, m *qmessage, batch []qrcpt, outcomes
 		}
 		if bounces > 0 {
 			bucket := bounceBucket(m.UserID)
-			if alias != "" {
+			switch {
+			case request:
+				bucket = submit.BookingBounceBucket(m.UserID) // never the account's bounce flag
+			case alias != "":
 				bucket = aliasBounceBucket(alias)
 			}
 			if err := tx.RecordRateEvents(ctx, bucket, bounces); err != nil {
@@ -810,9 +824,13 @@ func (q *Queue) record(ctx context.Context, m *qmessage, batch []qrcpt, outcomes
 		}
 		q.log.Info("delivery attempt", "queue_id", m.ID, "rcpt", rcpt, "result", lvl, "local", o.local, "mta", o.remoteMTA, "diag", o.diag())
 	}
-	if bounces > 0 && alias != "" {
+	switch {
+	case bounces == 0, request:
+		// Request bounces never flag the account: the booking module
+		// pauses the user's booking requests instead (booking.bounce_pause).
+	case alias != "":
 		q.checkAliasBounceRate(ctx, m.UserID, alias)
-	} else if bounces > 0 {
+	default:
 		q.checkBounceRate(ctx, m.UserID)
 	}
 	return nil
