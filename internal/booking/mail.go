@@ -198,104 +198,116 @@ func shortDate(t time.Time, zone, lang string) string {
 	return t.Format("2.1.2006, 15:04")
 }
 
-// visitorMail is the text of a mail to the visitor: kind "confirm",
-// "remind" or "cancel". It carries the page's title and location, the time
-// and the cancel link: nothing the visitor typed (the form cannot be used
-// to send text to someone else).
-func visitorMail(kind, lang string, b *bookingInfo, cancelURL string, byOwner bool) (subject, body string) {
+// Kinds of visitor mail.
+const (
+	mailRequest = "request" // the double opt-in: confirm link only
+	mailConfirm = "confirm" // after confirming: title, location, .ics, cancel link
+	mailRemind  = "remind"
+	mailCancel  = "cancel"
+)
+
+// visitorLinks are the links a visitor mail carries.
+type visitorLinks struct {
+	confirm, cancel, optout, privacy string
+}
+
+// visitorMail is the text of a mail to the visitor. Subjects are fixed
+// texts with the date only. The request (the double opt-in) carries the
+// time, the confirm link and the opt-out link: nothing the page's owner or
+// the visitor wrote. Once confirmed, mails also carry the page's title and
+// location as they were at the confirmation (checked by the spam scan when
+// the page was saved and again in the outbound queue); never what the
+// visitor typed.
+func visitorMail(kind, lang string, b *bookingInfo, l visitorLinks, byOwner bool) (subject, body string) {
 	w := when(b.start, b.end, b.tz, lang)
 	date := shortDate(b.start, b.tz, lang)
 	var sb strings.Builder
-	if lang == langEN {
-		switch kind {
-		case "confirm":
-			subject = "Appointment confirmed: " + b.title + ", " + date
-			sb.WriteString("Your appointment is booked.\n\n")
-		case "remind":
-			subject = "Reminder: " + b.title + ", " + date
-			sb.WriteString("A reminder of your appointment.\n\n")
-		case "cancel":
-			subject = "Appointment cancelled: " + b.title + ", " + date
-			if byOwner {
-				sb.WriteString("Your appointment was cancelled by the host.\n\n")
-			} else {
-				sb.WriteString("Your appointment is cancelled.\n\n")
-			}
+	en := lang == langEN
+	pick := func(de, eng string) string {
+		if en {
+			return eng
 		}
-		sb.WriteString(b.title + "\n" + w + "\n")
-		if b.location != "" && kind != "cancel" {
-			sb.WriteString("Location: " + b.location + "\n")
-		}
-		switch kind {
-		case "confirm":
-			sb.WriteString("\nThe attached calendar file adds it to your calendar.\n\nCancel the appointment: " + cancelURL + "\n")
-		case "remind":
-			sb.WriteString("\nTo cancel, use the link in your confirmation mail.\n")
-		case "cancel":
-			sb.WriteString("\nThe attached calendar file removes it from your calendar.\n")
-		}
-		sb.WriteString("\nYou receive this message because this address was entered on a booking page at " + brand +
-			". If you did not book anything, cancel with the link in the confirmation. We delete the address after the appointment.\n\n" +
-			"This message was sent automatically; replies are not read.\n")
-		return subject, sb.String()
+		return de
 	}
 	switch kind {
-	case "confirm":
-		subject = "Termin bestätigt: " + b.title + ", " + date
-		sb.WriteString("Ihr Termin ist gebucht.\n\n")
-	case "remind":
-		subject = "Erinnerung: " + b.title + ", " + date
-		sb.WriteString("Wir erinnern Sie an Ihren Termin.\n\n")
-	case "cancel":
-		subject = "Termin abgesagt: " + b.title + ", " + date
+	case mailRequest:
+		subject = pick("Bitte bestätigen Sie Ihre Terminanfrage", "Please confirm your appointment request")
+		sb.WriteString(pick("Für diese Adresse wurde über eine Buchungsseite ein Termin angefragt:\n\n",
+			"An appointment was requested for this address on a booking page:\n\n"))
+		sb.WriteString(w + "\n\n")
+		sb.WriteString(pick("Bitte bestätigen Sie die Anfrage innerhalb von 30 Minuten: ",
+			"Please confirm the request within 30 minutes: ") + l.confirm + "\n")
+		sb.WriteString(pick("Erst dann ist der Termin gebucht und der Gastgeber wird benachrichtigt.\n\n",
+			"Only then is the appointment booked and the host told.\n\n"))
+		sb.WriteString(pick("Wenn Sie nichts angefragt haben, ignorieren Sie diese Nachricht: Die Anfrage verfällt, und es geschieht nichts.\n",
+			"If you did not request anything, ignore this message: the request expires and nothing happens.\n"))
+	case mailConfirm:
+		subject = pick("Termin bestätigt: ", "Appointment confirmed: ") + date
+		sb.WriteString(pick("Ihr Termin ist gebucht.\n\n", "Your appointment is booked.\n\n"))
+	case mailRemind:
+		subject = pick("Erinnerung an Ihren Termin: ", "Reminder of your appointment: ") + date
+		sb.WriteString(pick("Wir erinnern Sie an Ihren Termin.\n\n", "A reminder of your appointment.\n\n"))
+	case mailCancel:
+		subject = pick("Termin abgesagt: ", "Appointment cancelled: ") + date
 		if byOwner {
-			sb.WriteString("Ihr Termin wurde vom Gastgeber abgesagt.\n\n")
+			sb.WriteString(pick("Ihr Termin wurde vom Gastgeber abgesagt.\n\n", "Your appointment was cancelled by the host.\n\n"))
 		} else {
-			sb.WriteString("Ihr Termin ist abgesagt.\n\n")
+			sb.WriteString(pick("Ihr Termin ist abgesagt.\n\n", "Your appointment is cancelled.\n\n"))
 		}
 	}
-	sb.WriteString(b.title + "\n" + w + "\n")
-	if b.location != "" && kind != "cancel" {
-		sb.WriteString("Ort: " + b.location + "\n")
+	if kind != mailRequest {
+		sb.WriteString(b.title + "\n" + w + "\n")
+		if b.location != "" && kind != mailCancel {
+			sb.WriteString(pick("Ort: ", "Location: ") + b.location + "\n")
+		}
 	}
 	switch kind {
-	case "confirm":
-		sb.WriteString("\nMit der Kalenderdatei im Anhang tragen Sie den Termin in Ihren Kalender ein.\n\nTermin absagen: " + cancelURL + "\n")
-	case "remind":
-		sb.WriteString("\nAbsagen können Sie über den Link in Ihrer Bestätigung.\n")
-	case "cancel":
-		sb.WriteString("\nMit der Kalenderdatei im Anhang entfernen Sie den Termin aus Ihrem Kalender.\n")
+	case mailConfirm:
+		sb.WriteString(pick("\nMit der Kalenderdatei im Anhang tragen Sie den Termin in Ihren Kalender ein.\n\nTermin absagen: ",
+			"\nThe attached calendar file adds it to your calendar.\n\nCancel the appointment: ") + l.cancel + "\n")
+	case mailRemind:
+		sb.WriteString(pick("\nAbsagen können Sie über den Link in Ihrer Bestätigung.\n", "\nTo cancel, use the link in your confirmation mail.\n"))
+	case mailCancel:
+		sb.WriteString(pick("\nMit der Kalenderdatei im Anhang entfernen Sie den Termin aus Ihrem Kalender.\n",
+			"\nThe attached calendar file removes it from your calendar.\n"))
 	}
-	sb.WriteString("\nSie erhalten diese Nachricht, weil diese Adresse auf einer Buchungsseite bei " + brand +
-		" angegeben wurde. Wenn Sie nichts gebucht haben, sagen Sie den Termin über den Link in der Bestätigung ab. Wir löschen die Adresse nach dem Termin.\n\n" +
-		"Diese Nachricht wurde automatisch versandt; Antworten werden nicht gelesen.\n")
+	sb.WriteString(pick("\nSie erhalten diese Nachricht, weil diese Adresse auf einer Buchungsseite bei "+brand+" angegeben wurde. ",
+		"\nYou receive this message because this address was entered on a booking page at "+brand+". "))
+	sb.WriteString(pick("Keine weiteren Buchungs-Mails an diese Adresse: ", "No more booking mail to this address: ") + l.optout + "\n")
+	sb.WriteString(pick("Datenschutz: ", "Privacy: ") + l.privacy + "\n\n")
+	sb.WriteString(pick("Diese Nachricht wurde automatisch versandt; Antworten werden nicht gelesen.\n",
+		"This message was sent automatically; replies are not read.\n"))
 	return subject, sb.String()
 }
 
-// ownerNew is the owner's notice of a new booking (sealed into their inbox).
+// ownerNew is the owner's notice of a booking request, made when the slot
+// is held and sealed at once; it reaches the inbox only when the visitor
+// confirms. What the visitor typed is marked as such.
 func ownerNew(lang string, b *bookingInfo, d Details, manageURL string) (subject, body string) {
 	w := when(b.start, b.end, b.pageTZ, lang)
 	date := shortDate(b.start, b.pageTZ, lang)
 	note := strings.TrimSpace(d.Note)
 	if lang == langEN {
 		subject = "New booking: " + b.title + ", " + date
-		body = "Someone booked an appointment on your booking page \"" + b.title + "\".\n\n" + w + "\n" +
-			"Name: " + d.Name + "\nE-mail: " + d.Email + "\n"
+		body = "An appointment was booked on your booking page \"" + b.title + "\" and confirmed from the e-mail address below.\n\n" + w + "\n\n" +
+			"Entered by the person who booked (not checked by us):\n" +
+			"  Name: " + d.Name + "\n  E-mail: " + d.Email + "\n"
 		if note != "" {
-			body += "Note:\n" + note + "\n"
+			body += "  Note:\n    " + strings.ReplaceAll(note, "\n", "\n    ") + "\n"
 		}
 		body += "\nThe attached calendar file adds the appointment to your calendar. Manage your bookings: " + manageURL + "\n\n" +
-			"The name, address and note are sealed to your key; the server keeps the address readable only until the appointment is over, for the mails to this person.\n"
+			"The name, address and note are sealed to your key.\n"
 		return subject, body
 	}
 	subject = "Neue Buchung: " + b.title + ", " + date
-	body = "Über deine Buchungsseite „" + b.title + "“ wurde ein Termin gebucht.\n\n" + w + "\n" +
-		"Name: " + d.Name + "\nE-Mail: " + d.Email + "\n"
+	body = "Über deine Buchungsseite „" + b.title + "“ wurde ein Termin gebucht und von der unten genannten Adresse aus bestätigt.\n\n" + w + "\n\n" +
+		"Angaben der buchenden Person (von uns nicht geprüft):\n" +
+		"  Name: " + d.Name + "\n  E-Mail: " + d.Email + "\n"
 	if note != "" {
-		body += "Notiz:\n" + note + "\n"
+		body += "  Notiz:\n    " + strings.ReplaceAll(note, "\n", "\n    ") + "\n"
 	}
 	body += "\nMit der Kalenderdatei im Anhang trägst du den Termin in deinen Kalender ein. Buchungen verwalten: " + manageURL + "\n\n" +
-		"Name, Adresse und Notiz sind mit deinem Schlüssel versiegelt; lesbar hält der Server nur die Adresse und nur bis zum Ende des Termins, für die Mails an diese Person.\n"
+		"Name, Adresse und Notiz sind mit deinem Schlüssel versiegelt.\n"
 	return subject, body
 }
 

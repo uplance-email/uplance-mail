@@ -17,9 +17,21 @@
 //	POST   /api/booking/bookings/{id}/added      user: 204, the owner put it into their calendar
 //	GET    /api/public/booking/{slug}            public: PublicPage (404 unless the owner is active)
 //	GET    /api/public/booking/{slug}/slots      public: ?from&to (RFC 3339, at most 42 days) → {slots: [time]}
-//	POST   /api/public/booking/{slug}/book       public: BookInput → 201 BookedDTO
-//	POST   /api/public/booking/cancel/info       public: {token} → CancelInfo
-//	POST   /api/public/booking/cancel            public: {token} → CancelInfo (409 too_late)
+//	POST   /api/public/booking/{slug}/book       public: BookInput → 201 HeldDTO: the slot is held, the confirm link mailed
+//	POST   /api/public/booking/confirm/info      public: {token} → ConfirmInfo
+//	POST   /api/public/booking/confirm           public: {token} → ConfirmInfo (410 expired, 409 slot_taken, 429 page_busy)
+//	POST   /api/public/booking/cancel/info       public: {token} → ConfirmInfo
+//	POST   /api/public/booking/cancel            public: {token} → ConfirmInfo (409 too_late)
+//	POST   /api/public/booking/optout            public: {token} → 204: no more booking mail to that address
+//
+// Double opt-in: a booking first holds its slot for 30 minutes and the
+// visitor gets one mail with fixed text (time, confirm link, opt-out link;
+// nothing the owner or the visitor wrote). Only the confirmation makes it a
+// booking: the owner's notice (made and sealed when the slot was held) is
+// filed, the page's title and location are frozen on the booking, and the
+// visitor gets the confirmation with the .ics file and the cancel link.
+// Unconfirmed holds expire (worker.go) and do not count toward the page
+// and owner caps, but do toward the abuse limits.
 //
 // Zero-access (docs/E2EE.md "Booking pages"). Calendars are sealed, so the
 // server cannot see when the owner is busy. With free/busy switched on for a
@@ -34,15 +46,21 @@
 // (worker.go), for the confirmation, reminder and cancellation mails. The
 // owner's notices are sealed into their inbox like delivered mail.
 //
-// Mail to visitors (mail.go) comes from noreply@<system domain>, has a
-// fixed text (page title, time, location, cancel link: nothing a visitor
-// typed), and counts against the owner's sending limits (KindSystem on
-// behalf of the owner): the form cannot become a relay. The form needs the
-// sign-up's human check (accounts.HumanCheck) and is limited in memory per
-// client network and per recipient address, per page and day (stored
-// bookings), and in all per hour; see limits below. Pages of accounts that
-// are not active answer 404; a page beyond the plan's limit (after a
-// downgrade) takes no bookings.
+// Mail to visitors (mail.go) comes from noreply@<system domain> with fixed
+// subjects and nothing a visitor typed. It is submit.SourceBooking mail on
+// behalf of the owner: the outbound queue applies the owner's account
+// status, suspension, flag hold, sending limits, spam scan and bounce
+// count, and masks the visitor's address once delivered. A page's title,
+// description and location pass the spam checks when saved
+// (submit.TextScanner). The form needs the sign-up's human check
+// (accounts.HumanCheck, Turnstile action "booking") and is limited per
+// client network, per owner and in all (memory), per recipient address (a
+// stored HMAC, recipients.go, with an opt-out), per page and owner and day
+// (confirmed bookings; the owner's count survives deleted pages), and in
+// page creations and deletions per day. Pages of accounts that are not
+// active answer 404; a page beyond the plan's limit (after a downgrade)
+// takes no bookings. A deleted or renamed page's slug stays blocked for
+// other accounts for 30 days.
 //
 // Plan limit: booking pages per tier in booking_tier_limits (-1 =
 // unlimited; /admin/tiers), tiers without a row the instance setting
@@ -52,10 +70,14 @@
 // Instance settings (numbers; anything else = the default):
 //
 //	booking.max_pages          1    pages of a tier without its own limit
-//	booking.client_per_hour    10   booking attempts per client network
-//	booking.rcpt_per_day       3    bookings per visitor address
-//	booking.page_per_day       20   bookings made on one page in 24 hours
-//	booking.per_hour           200  bookings in all
+//	booking.client_per_hour      10   booking requests per client network
+//	booking.rcpt_per_day         3    booking requests per visitor address (stored as HMAC)
+//	booking.page_per_day         20   confirmed bookings of one page in 24 hours
+//	booking.owner_per_day        50   confirmed bookings of one owner in 24 hours
+//	booking.owner_per_hour       20   booking requests to one owner's pages per hour
+//	booking.page_changes_per_day 10   pages created or deleted by one account in 24 hours
+//	booking.per_hour             200  booking requests in all
+//	booking.mac_key                   the recipient HMAC key (made on first use)
 package booking
 
 import (
@@ -65,6 +87,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"uplancemail/internal/accounts"
@@ -91,12 +114,18 @@ const (
 	SettingRcptPerDay    = "booking.rcpt_per_day"
 	SettingPagePerDay    = "booking.page_per_day"
 	SettingPerHour       = "booking.per_hour"
+	SettingOwnerPerHour  = "booking.owner_per_hour"
+	SettingOwnerPerDay   = "booking.owner_per_day"
+	SettingPageChanges   = "booking.page_changes_per_day"
 
 	DefaultMaxPages      = 1
 	defaultClientPerHour = 10
 	defaultRcptPerDay    = 3
 	defaultPagePerDay    = 20
 	defaultPerHour       = 200
+	defaultOwnerPerHour  = 20
+	defaultOwnerPerDay   = 50
+	defaultPageChanges   = 10
 )
 
 func init() {
@@ -134,6 +163,8 @@ type service struct {
 	log   *slog.Logger
 	human *accounts.HumanCheck
 	now   func() time.Time
+	keyMu sync.Mutex
+	key   []byte // the recipient HMAC key (recipients.go)
 }
 
 func newService(a *app.App) *service {
@@ -156,8 +187,11 @@ func (s *service) routes() {
 	api.Public("GET /api/public/booking/{slug}", s.publicPage)
 	api.Public("GET /api/public/booking/{slug}/slots", s.publicSlots)
 	api.Public("POST /api/public/booking/{slug}/book", s.book)
+	api.Public("POST /api/public/booking/confirm/info", s.confirmInfo)
+	api.Public("POST /api/public/booking/confirm", s.confirm)
 	api.Public("POST /api/public/booking/cancel/info", s.cancelInfo)
 	api.Public("POST /api/public/booking/cancel", s.visitorCancel)
+	api.Public("POST /api/public/booking/optout", s.optout)
 }
 
 // setting is a positive instance setting, else def.
