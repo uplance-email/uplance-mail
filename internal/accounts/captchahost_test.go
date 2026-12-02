@@ -94,3 +94,26 @@ func TestCaptchaInlineInDevelopment(t *testing.T) {
 		t.Errorf("CSP without a captcha: %s", app)
 	}
 }
+
+// Review F8: sign-up and booking pages are served on the onion service too;
+// its origin may frame the captcha and gets the token there, and only an
+// allowed origin is ever named as the page's parent.
+func TestCaptchaOriginOnion(t *testing.T) {
+	onion := strings.Repeat("a", 56) + ".onion"
+	env := apptest.Start(t,
+		apptest.WithEnv("UPLANCEMAIL_ACCOUNTS_TURNSTILE_SECRET", "s"),
+		apptest.WithEnv("UPLANCEMAIL_ACCOUNTS_TURNSTILE_SITEKEY", "0x4AAA-site"),
+		apptest.WithEnv(accounts.EnvCaptchaHost, "captcha.uplance.test"),
+		apptest.WithEnv("UPLANCEMAIL_ONION_HOST", onion),
+		apptest.WithConfig(func(c *config.Config) { c.PublicURL = "https://mail.uplance.test" }))
+
+	_, h, body := get(t, env.URL, "captcha.uplance.test", "/turnstile?parent=http://"+onion)
+	if !strings.Contains(h.Get("Content-Security-Policy"), "frame-ancestors https://mail.uplance.test http://"+onion) ||
+		!strings.Contains(body, `data-parent="http://`+onion+`"`) {
+		t.Fatalf("onion parent: %v\n%s", h, body)
+	}
+	_, _, body = get(t, env.URL, "captcha.uplance.test", "/turnstile?parent=https://evil.example")
+	if !strings.Contains(body, `data-parent="https://mail.uplance.test"`) || strings.Contains(body, "evil") {
+		t.Fatalf("a parent outside the list: %s", body)
+	}
+}

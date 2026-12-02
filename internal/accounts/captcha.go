@@ -68,10 +68,31 @@ var (
 
 // captchaSite is the checked captcha origin: the host to claim, its origin
 // (what the app frames and checks messages against) and the mail app's
-// origin (the only one that may frame the page and get its token).
+// origins, the only ones that may frame the page and get its token: the
+// public URL's, and the onion service's (UPLANCEMAIL_ONION_HOST) when there
+// is one, since sign-up and booking pages are served there too. The former
+// web hosts (UPLANCEMAIL_WEB_REDIRECT_FROM) redirect every page load to the
+// public URL, so no form is framed from them.
 type captchaSite struct {
-	hostname, origin, parent string
+	hostname, origin string
+	parents          []string
 }
+
+// parentFor is the origin the page posts its token to: the one the framing
+// page names (?parent=, its own location.origin) when it is allowed, else
+// the public URL's. A false claim gets nothing: the browser drops a message
+// whose target origin is not the parent's.
+func (c captchaSite) parentFor(claimed string) string {
+	for _, p := range c.parents {
+		if claimed == p {
+			return p
+		}
+	}
+	return c.parents[0]
+}
+
+// onionNameRe is a v3 onion service name.
+var onionNameRe = regexp.MustCompile(`^[a-z2-7]{56}\.onion$`)
 
 // captchaSiteOf checks UPLANCEMAIL_CAPTCHA_HOST. The zero site and "" mean
 // it is not set; a problem says what is wrong with it.
@@ -107,7 +128,11 @@ func captchaSiteOf(a *app.App, raw string) (captchaSite, string) {
 	if port != "" {
 		hostport = net.JoinHostPort(host, port)
 	}
-	return captchaSite{hostname: host, origin: scheme + "://" + hostport, parent: pub.Scheme + "://" + pub.Host}, ""
+	site := captchaSite{hostname: host, origin: scheme + "://" + hostport, parents: []string{pub.Scheme + "://" + pub.Host}}
+	if onion := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(a.Cfg.Getenv("UPLANCEMAIL_ONION_HOST")), ".")); onionNameRe.MatchString(onion) {
+		site.parents = append(site.parents, "http://"+onion) // the onion service is plain HTTP (internal/app/onion.go)
+	}
+	return site, ""
 }
 
 func validPort(p string) bool {
@@ -172,11 +197,11 @@ func (h *handler) captchaHost(w http.ResponseWriter, r *http.Request) {
 			theme = "light"
 		}
 		page := strings.NewReplacer("__LANG__", lang, "__THEME__", theme,
-			"__PARENT__", html.EscapeString(h.captchaSite.parent),
+			"__PARENT__", html.EscapeString(h.captchaSite.parentFor(r.URL.Query().Get("parent"))),
 			"__SITEKEY__", html.EscapeString(h.cfg.turnstileSiteKey)).Replace(string(b))
 		hd.Set("Content-Type", "text/html; charset=utf-8")
 		// Framed by the mail app only: frame-ancestors, not X-Frame-Options.
-		hd.Set("Content-Security-Policy", captchaPageCSP+h.captchaSite.parent)
+		hd.Set("Content-Security-Policy", captchaPageCSP+strings.Join(h.captchaSite.parents, " "))
 		hd.Set("Cache-Control", "no-store")
 		_, _ = w.Write([]byte(page))
 	case captchaStaticRe.MatchString(p):

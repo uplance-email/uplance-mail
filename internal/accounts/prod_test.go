@@ -40,7 +40,7 @@ func TestProdSignupNeedsCaptcha(t *testing.T) {
 	cfg.PublicURL = "https://uplance.test"
 	h = newHandler(&app.App{Cfg: cfg, Log: slog.New(slog.DiscardHandler)})
 	if h.captchaMissing || h.captcha == nil || h.captchaURL() != "https://captcha.uplance.test/turnstile" ||
-		h.captchaSite.parent != "https://uplance.test" {
+		len(h.captchaSite.parents) != 1 || h.captchaSite.parents[0] != "https://uplance.test" {
 		t.Fatalf("prod with a captcha secret and host should allow sign-up: %+v", h.captchaSite)
 	}
 

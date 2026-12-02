@@ -106,6 +106,9 @@ function TurnstileFrame({ frameUrl, lang = "de", onToken, resetKey = 0, onError 
   const src = new URL(frameUrl);
   src.searchParams.set("lang", lang);
   src.searchParams.set("theme", "dark");
+  // Where the token goes (the public URL or the onion service): the captcha
+  // page takes it only when it is one of the mail app's origins.
+  src.searchParams.set("parent", window.location.origin);
   return (
     <iframe
       ref={frame}

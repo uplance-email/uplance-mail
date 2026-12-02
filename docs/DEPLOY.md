@@ -75,6 +75,12 @@ of its own` (development falls back to the old inline mode). Before you set it:
 - **Check**: `curl -sI https://captcha.example.com/turnstile` → 200 with
   `Content-Security-Policy: … frame-ancestors https://mail.example.com`; anything else on that host is a 404; the
   sign-up page shows the captcha in a frame.
+- **Onion service**: with `UPLANCEMAIL_ONION_HOST` set, `http://<onion>` may frame the captcha too
+  (`frame-ancestors` lists both), so sign-up and booking pages work over Tor; the page posts the token only to the
+  origin that framed it, if it is one of these. Tor Browser loads the captcha host itself over Tor (clearnet), so
+  Turnstile may show its harder checks there. The former web hosts (`UPLANCEMAIL_WEB_REDIRECT_FROM`) redirect every
+  page load to the public URL and never frame it.
+- **Booking pages** (`/book/<slug>`) frame the same captcha page; nothing else to configure.
 
 The captcha host must not be the web app's host, the mail host or a `UPLANCEMAIL_WEB_REDIRECT_FROM` host (refused).
 
