@@ -876,7 +876,8 @@ reviewed these drafts. Points that need a decision first:
 >
 > (1) **Angebot.** Neben dem kostenlosen Plan bieten wir die Pläne „Business“
 > (25 € pro Monat oder 250 € für ein Jahr) und „Business Pro“ (69 € pro
-> Monat oder 690 € für ein Jahr) an, für Verbraucher und Unternehmer. Der
+> Monat oder 690 € für ein Jahr) an, für Verbraucher und Unternehmer;
+> individuelle Pläne können gesondert vereinbart werden. Der
 > Leistungsumfang ergibt sich aus der Preisseite
 > (https://uplance.email/preise) und der Bestellübersicht zum
 > Zeitpunkt der Bestellung. Alle Preise sind Endpreise; gemäß § 19 UStG wird
@@ -963,7 +964,8 @@ reviewed these drafts. Points that need a decision first:
 >
 > (1) **Offer.** Besides the free plan we offer "Business" (25 € a month or
 > 250 € for one year) and "Business Pro" (69 € a month or 690 € for one
-> year), to consumers and businesses. What a plan includes is shown on the
+> year), to consumers and businesses; custom plans can be agreed
+> separately. What a plan includes is shown on the
 > pricing page (https://uplance.email/pricing) and in the order summary
 > at the time of the order. All prices are final; no VAT is charged under the
 > small business scheme (§ 19 UStG).
