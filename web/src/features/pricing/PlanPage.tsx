@@ -288,7 +288,7 @@ function CurrentPlan({ billing, onState, readOnly = false }: { billing: BillingS
   );
 }
 
-/** "Ab 1. Dezember 2027 monatlich zu 19 €, monatlich kündbar." (the monthly price from the plans). */
+/** "Ab 1. Dezember 2027 monatlich zu 25 €, monatlich kündbar." (the monthly price from the plans). */
 function YearlyTail({ sub }: { sub: Subscription }) {
   const t = useT();
   const plans = useBillingPlans();

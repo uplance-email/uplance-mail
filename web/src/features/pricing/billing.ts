@@ -73,7 +73,7 @@ function digitsOf(currency: string): number {
   }
 }
 
-/** 1900 "eur" → "19 €" (de) / "€19" (en); cents only when there are some. */
+/** 2500 "eur" → "25 €" (de) / "€25" (en); cents only when there are some. */
 export function money(f: Pick<Formatters, "number">, amount: number, currency: string): string {
   const cur = (currency || "eur").toUpperCase();
   const digits = digitsOf(cur);
@@ -102,7 +102,7 @@ export function yearlySaving(plan: Plan): { amount: number; share: number; curre
 /**
  * The term of a price in words, as the payment page says it: a yearly price
  * runs one year, then the contract continues monthly at the monthly price
- * ("Erstes Jahr 190 €, danach monatlich 19 €, monatlich kündbar").
+ * ("Erstes Jahr 250 €, danach monatlich 25 €, monatlich kündbar").
  */
 export function termText(f: Pick<Formatters, "number">, plan: Plan, interval: Interval): string {
   if (interval === "month") return liveT("price.monthTerm");

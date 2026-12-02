@@ -13,8 +13,8 @@ setup-catalog`; web: `/preise` (`/pricing`), Settings → "Plan & Abrechnung"
 | Plan | Price | Tier | Limits (editable on `/admin/tiers`) |
 |---|---|---|---|
 | Free | 0 € | the default tier (unchanged) | as today (seeded: 5 GiB, 3 own domains, 10 team mailboxes, 20 aliases, 100/h, 500/day, 50 per message), 1 booking page |
-| Business | 19 €/month or 190 €/year | `business` | 100 GiB, 25 domains, 25 team mailboxes, 500 aliases, 500/h, 5,000/day, 100 per message, 10 booking pages |
-| Business Pro | 49 €/month or 490 €/year | `business_pro` | 250 GiB, unlimited team mailboxes, unlimited booking pages, otherwise as Business; may be given a sending pool (docs/BULK.md) after the owner approves the customer |
+| Business | 25 €/month or 250 €/year | `business` | 100 GiB, 25 domains, 25 team mailboxes, 500 aliases, 500/h, 5,000/day, 100 per message, 10 booking pages |
+| Business Pro | 69 €/month or 690 €/year | `business_pro` | 250 GiB, unlimited team mailboxes, unlimited booking pages, otherwise as Business; may be given a sending pool (docs/BULK.md) after the owner approves the customer |
 
 Team mailboxes are the mailboxes an account may create on its own domains
 (`domains_tier_limits`, domains migration 0007; tiers without a row get
@@ -875,8 +875,8 @@ reviewed these drafts. Points that need a decision first:
 > **§ X Kostenpflichtige Pläne**
 >
 > (1) **Angebot.** Neben dem kostenlosen Plan bieten wir die Pläne „Business“
-> (19 € pro Monat oder 190 € für ein Jahr) und „Business Pro“ (49 € pro
-> Monat oder 490 € für ein Jahr) an, für Verbraucher und Unternehmer. Der
+> (25 € pro Monat oder 250 € für ein Jahr) und „Business Pro“ (69 € pro
+> Monat oder 690 € für ein Jahr) an, für Verbraucher und Unternehmer. Der
 > Leistungsumfang ergibt sich aus der Preisseite
 > (https://uplance.email/preise) und der Bestellübersicht zum
 > Zeitpunkt der Bestellung. Alle Preise sind Endpreise; gemäß § 19 UStG wird
@@ -961,8 +961,8 @@ reviewed these drafts. Points that need a decision first:
 
 > **§ X Paid plans** (translation; the German version is binding)
 >
-> (1) **Offer.** Besides the free plan we offer "Business" (19 € a month or
-> 190 € for one year) and "Business Pro" (49 € a month or 490 € for one
+> (1) **Offer.** Besides the free plan we offer "Business" (25 € a month or
+> 250 € for one year) and "Business Pro" (69 € a month or 690 € for one
 > year), to consumers and businesses. What a plan includes is shown on the
 > pricing page (https://uplance.email/pricing) and in the order summary
 > at the time of the order. All prices are final; no VAT is charged under the

@@ -27,8 +27,8 @@ type CatalogPlan struct {
 
 // DefaultCatalog is the owner's price list (docs/BILLING.md).
 var DefaultCatalog = []CatalogPlan{
-	{Key: "business", ProductID: "uplance_business", Name: "Uplance Mail Business", Monthly: 1900, Yearly: 19000},
-	{Key: "business_pro", ProductID: "uplance_business_pro", Name: "Uplance Mail Business Pro", Monthly: 4900, Yearly: 49000},
+	{Key: "business", ProductID: "uplance_business", Name: "Uplance Mail Business", Monthly: 2500, Yearly: 25000},
+	{Key: "business_pro", ProductID: "uplance_business_pro", Name: "Uplance Mail Business Pro", Monthly: 6900, Yearly: 69000},
 }
 
 // SetupOptions tune SetupCatalog.
