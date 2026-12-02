@@ -98,6 +98,10 @@
 .bk-captcha { gap: 0.35rem; }
 .bk-privacy { margin: 0; font-size: var(--fs-12h); line-height: 1.55; color: var(--faint); }
 .bk-privacy a { color: var(--fg-soft); }
+.bk-report { margin: 0.75rem 0 0; text-align: center; font-size: var(--fs-12h); }
+.bk-report a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 0.5rem; color: var(--faint); }
+.bk-report a:hover { color: var(--fg-soft); }
+.bk-card .btn:not(.btn-square) { white-space: normal; height: auto; min-height: 36px; text-align: left; }
 
 .bk-done { display: grid; gap: 0.75rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
 .bk-done p { margin: 0; color: var(--fg-soft); }

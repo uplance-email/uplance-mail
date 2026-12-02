@@ -101,6 +101,7 @@ export function BookingsSection({ pages, refreshKey, onChanged }: { pages: PageD
               options={[{ value: "", label: t("b.allPages") }, ...pages.map(p => ({ value: String(p.id), label: p.title }))]} />
           )}
         </div>
+        {items && shown.length > 0 && tab === "upcoming" && <small className="hint">{t("b.confirmHint", { minutes: 30 })}</small>}
         {!keys && items && items.length > 0 && (
           <Alert icon="lock">
             <span className="bk-inline">
@@ -110,7 +111,9 @@ export function BookingsSection({ pages, refreshKey, onChanged }: { pages: PageD
           </Alert>
         )}
         {!items ? <Loading error={error} /> : shown.length === 0 ? (
-          <EmptyState icon="calendar" title={tab === "upcoming" ? t("b.empty") : t("b.emptyPast")} />
+          <EmptyState icon="calendar" title={tab === "upcoming" ? t("b.empty") : t("b.emptyPast")}>
+            {tab === "upcoming" ? t("b.confirmHint", { minutes: 30 }) : undefined}
+          </EmptyState>
         ) : (
           <Rows className="bk-bookings">
             {shown.map(b => {
