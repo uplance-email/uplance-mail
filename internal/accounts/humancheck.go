@@ -46,6 +46,7 @@ func NewHumanCheck(a *app.App, log *slog.Logger) *HumanCheck {
 		// The sign-up's rule: production frames the captcha from its own
 		// origin and never runs Turnstile's script in the mail app's origin.
 		site, problem := captchaSiteOf(a, a.Cfg.Getenv(EnvCaptchaHost))
+		bindCaptcha(c.v, CaptchaActionBooking, site.hostname)
 		switch {
 		case problem == "" && site.origin != "":
 			c.FrameURL = site.origin + "/turnstile"
