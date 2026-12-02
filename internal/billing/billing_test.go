@@ -300,6 +300,7 @@ func (e *tenv) upgrade(plan, product string) (customer, sub string) {
 type stateDTO struct {
 	Plan         string `json:"plan"`
 	Managed      bool   `json:"managed"`
+	TeamSet      bool   `json:"teamSet"`
 	HasCustomer  bool   `json:"hasCustomer"`
 	CanCheckout  bool   `json:"canCheckout"`
 	Subscription *struct {
@@ -867,7 +868,7 @@ func TestUpgradeAndReturningCustomer(t *testing.T) {
 		t.Errorf("audits link %d checkout %d", e.audits("billing.link"), e.audits("billing.checkout"))
 	}
 	st := e.state(e.c)
-	if st.Plan != "business" || !st.Managed || !st.HasCustomer || st.CanCheckout || st.Subscription == nil ||
+	if st.Plan != "business" || !st.Managed || st.TeamSet || !st.HasCustomer || st.CanCheckout || st.Subscription == nil ||
 		st.Subscription.Status != "active" || st.Subscription.Plan != "business" || st.Subscription.Interval != "month" ||
 		st.Subscription.CurrentPeriodEnd == nil || st.Checkout == nil || st.Checkout.State != "completed" {
 		t.Errorf("state = %+v", st)
@@ -1026,7 +1027,7 @@ func TestManualTierPrecedence(t *testing.T) {
 	if n := e.audits("billing.tier_skipped"); n != 1 {
 		t.Errorf("tier_skipped audits = %d, want 1 (once per wanted tier)", n)
 	}
-	if st := e.state(e.c); st.Managed || st.Plan != "partner" {
+	if st := e.state(e.c); st.Managed || !st.TeamSet || st.Plan != "partner" {
 		t.Errorf("state = %+v", st)
 	}
 	// Handing it back: the subscription decides again, at once.
@@ -1059,14 +1060,38 @@ func TestManualTierPrecedence(t *testing.T) {
 		t.Fatal(err)
 	}
 	bc := e.Login("bob@uplance.test", pw)
+	// Before: a plan the team set, no checkout offered.
+	if st := e.state(bc); !st.TeamSet || st.CanCheckout || st.Subscription != nil {
+		t.Errorf("bob before subscribing: %+v", st)
+	}
 	s := e.buy(bc, "business", "month")
 	e.f.complete(s.ID, "paid", "active", prodBiz, "month")
 	e.sessionEvent("checkout.session.completed", s)
 	if tr := e.tier(bob); tr.Name != "partner" {
 		t.Errorf("bob's tier %s", tr.Name)
 	}
-	if st := e.state(bc); st.Managed {
+	if st := e.state(bc); st.Managed || !st.TeamSet {
 		t.Errorf("bob managed: %+v", st)
+	}
+
+	// Business assigned by hand, no customer and no subscription: billing
+	// would take it over (managed), but nothing pays for it, so the plan
+	// page shows it as set by the team, without checkout.
+	e.User("cara@uplance.test", pw)
+	cara, _ := e.App.Store.UserByEmail(ctx, "cara@uplance.test")
+	cc := e.Login("cara@uplance.test", pw)
+	if st := e.state(cc); st.TeamSet || !st.CanCheckout || st.Plan != "free" {
+		t.Errorf("cara on the free tier: %+v", st)
+	}
+	biz, err := e.App.Store.TierByName(ctx, "business")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.App.Store.SetUserTier(ctx, cara.ID, biz.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if st := e.state(cc); !st.TeamSet || st.CanCheckout || st.HasCustomer || st.Plan != "business" {
+		t.Errorf("cara on a hand-set Business: %+v", st)
 	}
 }
 

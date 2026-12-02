@@ -143,7 +143,7 @@ export function PlanPage() {
       <CurrentPlan billing={billing} onState={onState} />
       {running(sub) && <WithdrawalSection sub={sub} />}
       {running(sub) && <ChangePlanSection sub={sub} onState={onState} />}
-      {!running(sub) && billing.canCheckout && billing.payOrigin && <Upgrade payOrigin={billing.payOrigin} />}
+      {!running(sub) && !billing.teamSet && billing.canCheckout && billing.payOrigin && <Upgrade payOrigin={billing.payOrigin} />}
       {billing.hasCustomer && <PaymentMethodSection payOrigin={billing.payOrigin} updated={pmUpdated} />}
       {billing.hasCustomer && <InvoicesSection />}
       {billing.hasCustomer && <BillingDetailsSection />}
@@ -242,6 +242,8 @@ function CurrentPlan({ billing, onState, readOnly = false }: { billing: BillingS
           ...(renews && sub.status !== "past_due" ? [{ label: t("settings.renews"), value: t.date(renews, "longDate") }] : []),
           ...(ends ? [{ label: t("settings.ends"), value: t.date(ends, "longDate") }] : []),
         ]} />
+      ) : billing.teamSet ? (
+        <Alert icon="users">{t("settings.teamPlan")}</Alert>
       ) : (
         <p className="muted">{t("settings.free")}</p>
       )}
@@ -267,8 +269,8 @@ function CurrentPlan({ billing, onState, readOnly = false }: { billing: BillingS
       {sub?.status === "incomplete" && <Alert tone="info">{t("settings.incomplete")}</Alert>}
       {sub && !billing.managed && <Alert icon="users">{t("settings.teamSet")}</Alert>}
       {error && <Alert tone="error">{error}</Alert>}
-      {/* The largest plan: more only as a custom plan. */}
-      {billing.plan === "business_pro" && <NeedMore />}
+      {/* The largest plan, or one the team set: more only as a custom plan. */}
+      {(billing.plan === "business_pro" || billing.teamSet) && <NeedMore />}
       {readOnly && (
         <p className="pl-onion">
           {t("onion.manage", { host: new URL(legalHref(PLAN_PATH)).host })}{" "}

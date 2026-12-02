@@ -147,9 +147,14 @@ type CheckoutDTO struct {
 
 // StateDTO is GET /api/billing.
 type StateDTO struct {
-	Plan         string           `json:"plan"`
-	TierName     string           `json:"tierName"`
-	Managed      bool             `json:"managed"`
+	Plan     string `json:"plan"`
+	TierName string `json:"tierName"`
+	Managed  bool   `json:"managed"`
+	// TeamSet: the account is on a tier other than the default that no
+	// subscription pays for or that the team set by hand (unmanaged), e.g. a
+	// custom plan or Business assigned on the admin user page. The plan page
+	// says so, with the custom-plan contact, and offers no checkout.
+	TeamSet      bool             `json:"teamSet"`
 	Subscription *SubscriptionDTO `json:"subscription"`
 	HasCustomer  bool             `json:"hasCustomer"`
 	CanCheckout  bool             `json:"canCheckout"`
@@ -259,6 +264,11 @@ func (s *service) stateOf(ctx context.Context, uid int64) (*StateDTO, error) {
 			out.Subscription.Scheduled = &ScheduledDTO{Plan: r.ScheduledPlan, Interval: r.ScheduledInterval, At: time.UnixMilli(r.ScheduledAt).UTC()}
 		}
 		out.CanCheckout = !entitles(r.Status)
+	}
+	entitled := len(subs) > 0 && entitles(subs[0].Status)
+	out.TeamSet = !tier.IsDefault && (!out.Managed || !entitled)
+	if out.TeamSet && !entitled {
+		out.CanCheckout = false
 	}
 	var plan, interval string
 	var created, completed int64

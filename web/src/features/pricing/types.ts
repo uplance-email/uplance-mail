@@ -74,6 +74,12 @@ export type BillingState = {
   tierName: string;
   /** false: the team set the plan by hand; the subscription does not change it. */
   managed: boolean;
+  /**
+   * A plan other than the default that no subscription pays for or that the
+   * team set by hand (a custom plan, Business assigned on the admin page):
+   * shown as set by the team, with the custom-plan contact, no checkout.
+   */
+  teamSet?: boolean;
   subscription: Subscription | null;
   hasCustomer: boolean;
   canCheckout: boolean;
