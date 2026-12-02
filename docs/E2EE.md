@@ -914,6 +914,49 @@ text, never a query, and no address.
     source `imported` or `pinned`, at most 500 per user, one row per address
     of the key. Settings → Encryption lists them, imports an armored key,
     removes one, and looks an address up to pin the key found.
+- **Contact key pins** (web/src/crypto/pins.ts, features/mail/keylookup.ts).
+  Everything above is answered by the server, so on its own it is server
+  trust: a lying server could answer its own key for an address, make up
+  a "pinned" row, or swap the key behind one. The browser therefore checks
+  what it is given:
+  - **Every key is for its address.** A lookup answer is used only when the
+    key parses, has the fingerprint answered and carries a user ID with
+    exactly the recipient's address (`keyHasAddress`); otherwise it is
+    refused (compose shows "Schlüssel abgelehnt" and treats the recipient
+    as having no key). `sendEncrypted` checks the user ID again right
+    before it encrypts.
+  - **Pins are signed by the user.** When the user pins a key (after
+    comparing its fingerprint, `KeyConfirm.tsx`), imports one, or confirms
+    an older row, the browser signs `uplance-pin/v1\n<address>\n<fingerprint>\n`
+    with the account key (a detached OpenPGP signature) and stores it with
+    `PUT /api/keys/contacts/{id}/pin {pinSig}` (column `contact_keys.pin_sig`).
+    The server stores it as given and cannot make one. A pin counts
+    ("confirmed") only when the browser verifies that signature against the
+    keys of its own keyring (opened in the browser, their AAD binds them to
+    the account) and the stored key has that fingerprint and a user ID with
+    that address. Rows without a valid signature (pins from before, or rows
+    the server made up) show as "nicht bestätigt" and can be confirmed.
+  - **A confirmed pin wins in the browser.** When the server answers
+    another key for an address with a confirmed pin, the browser uses the
+    pinned key (while it can be encrypted to) and shows the mismatch
+    warning; a server's `pinned` flag alone counts for nothing.
+  - **Trust levels.** Every usable key carries `trust`: `own` (a key of the
+    user's keyring), `confirmed` (a signed pin), or `unconfirmed` (only the
+    server's word: first contact). Compose lists unconfirmed recipients
+    with their fingerprints and a "Fingerabdruck prüfen" button; the reader
+    shows a good signature by an unconfirmed key as "Signiert, Schlüssel noch
+    nicht bestätigt" with the fingerprint, never as the green "Signatur
+    geprüft" (`verifiedWhole` needs `signerTrust` own or confirmed).
+  - **What stays server trust** (honestly): the first contact. Until the
+    user compares a fingerprint, the key for an address is whatever the
+    server (our directory, WKD fetched by the server, or a stored row)
+    answers, so a lying server can still encrypt-to-itself or sign as
+    anyone toward a user who never confirms; the UI says "nicht bestätigt"
+    then, nothing more. The server can also hide or delete pins and their
+    signatures (the address then falls back to first contact, not to a
+    forged key), roll a pin back to one the user removed (it is still a
+    pin the user once signed), and see which addresses a user looks up and
+    pins. Key transparency for our own users is not built.
 - **Compose.** Every recipient is looked up while the user types.
   - All have a usable key: "Ende-zu-Ende verschlüsselt", and the message goes
     end to end.

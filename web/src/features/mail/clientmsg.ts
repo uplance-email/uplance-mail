@@ -9,7 +9,7 @@ import { buildMimeBytes, newMessageId, type MimeAttachment } from "@/crypto/mime
 import { isApiError } from "@/api";
 import { decryptBytes, encryptMeta, encryptToSelf, isLocked, toBase64, unlockedKeys } from "@/crypto/pgp";
 import { openInlinePgp, OpenRefusedError, openSecureMime, type OpenOptions, type OpenRefusal, type Security } from "@/crypto/pgpmime";
-import { signerKeys } from "./keylookup";
+import { keyTrust, signerKeys } from "./keylookup";
 import { roughText, SANITIZE_BUDGET_MS, sanitizeMailHtml, SanitizeTimeout } from "@/crypto/sanitize";
 import { fetchStored, mailApi } from "./api";
 import { rememberMeta } from "./sealed";
@@ -132,6 +132,12 @@ export async function parsePlain(base: Message, raw: Uint8Array): Promise<Messag
       email.html = undefined;
       security = inline.security;
     }
+  }
+  if (security?.signature === "verified" && security.signer) {
+    // Green only for a key this browser vouches for (pre-audit M1): the
+    // user's own, or a pin the user signed; else first contact.
+    const who = security.signerAddress ?? email.from?.address ?? "";
+    security = { ...security, signerTrust: await keyTrust(who, security.signer).catch(() => "unconfirmed" as const) };
   }
   const cid = new Map<string, string>();
   const html = email.html ?? "";

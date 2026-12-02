@@ -7,7 +7,13 @@
 //	GET    /api/keys/lookup?email=      {found, usable, source, fingerprint, publicKey, expired, revoked, userIds, pinned}
 //	GET    /api/keys/contacts           the user's imported and pinned keys
 //	POST   /api/keys/contacts           {publicKey, email?, source?}: import (or pin) a key
+//	PUT    /api/keys/contacts/{id}/pin  {pinSig}: the browser's signature over the pin (pins it)
 //	DELETE /api/keys/contacts/{id}
+//
+// Everything here is server trust for the browser: it checks the user IDs
+// of every key itself and trusts a pin only when it verifies the user's own
+// signature over it (pinSig, made and checked in the browser; the server
+// stores it as given). See docs/E2EE.md, "Contact key pins".
 //
 // Lookup order: (0) a key the user pinned for the address (contact_keys
 // source "pinned") wins; the other sources are still asked, and the answer
@@ -58,6 +64,7 @@ func init() {
 			a.API.User("GET /api/keys/lookup", s.lookupHandler)
 			a.API.User("GET /api/keys/contacts", s.listContacts)
 			a.API.User("POST /api/keys/contacts", s.addContact)
+			a.API.User("PUT /api/keys/contacts/{id}/pin", s.pinContact)
 			a.API.User("DELETE /api/keys/contacts/{id}", s.deleteContact)
 			return nil
 		},
@@ -409,10 +416,13 @@ type ContactKey struct {
 	Expired     bool      `json:"expired"`
 	Revoked     bool      `json:"revoked"`
 	Usable      bool      `json:"usable"`
+	// PinSig is the user's signature over the pin, as the browser made it
+	// (empty: not confirmed). Only the browser checks it.
+	PinSig string `json:"pinSig"`
 }
 
 func (s *Service) contactKeys(ctx context.Context, userID int64, email string) ([]*ContactKey, error) {
-	q := `SELECT id, email, fingerprint, source, created_at, public_key FROM contact_keys WHERE user_id = ?`
+	q := `SELECT id, email, fingerprint, source, created_at, public_key, pin_sig FROM contact_keys WHERE user_id = ?`
 	args := []any{userID}
 	if email != "" {
 		q += ` AND email = ?`
@@ -427,7 +437,7 @@ func (s *Service) contactKeys(ctx context.Context, userID int64, email string) (
 	for rows.Next() {
 		var c ContactKey
 		var at int64
-		if err := rows.Scan(&c.ID, &c.Email, &c.Fingerprint, &c.Source, &at, &c.PublicKey); err != nil {
+		if err := rows.Scan(&c.ID, &c.Email, &c.Fingerprint, &c.Source, &at, &c.PublicKey, &c.PinSig); err != nil {
 			return nil, err
 		}
 		c.CreatedAt = time.UnixMilli(at).UTC()
@@ -600,6 +610,49 @@ func (s *Service) addContact(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	httpapi.JSON(w, http.StatusCreated, map[string]any{"items": out})
+	return nil
+}
+
+// maxPinSig bounds a stored pin signature (an armored Ed25519 signature is
+// about 300 bytes).
+const maxPinSig = 4096
+
+// PUT /api/keys/contacts/{id}/pin {pinSig} — stores the browser's signature
+// over the pin of this row and pins it. The server cannot check what it
+// says (the browser does, with the user's key); it only keeps it in shape.
+func (s *Service) pinContact(w http.ResponseWriter, r *http.Request) error {
+	id, err := httpapi.PathInt64(r, "id")
+	if err != nil {
+		return err
+	}
+	var b struct {
+		PinSig string `json:"pinSig"`
+	}
+	if err := httpapi.Decode(w, r, &b); err != nil {
+		return err
+	}
+	sig := strings.TrimSpace(b.PinSig)
+	if len(sig) > maxPinSig || !strings.HasPrefix(sig, "-----BEGIN PGP SIGNATURE-----") || !strings.HasSuffix(sig, "-----END PGP SIGNATURE-----") {
+		return httpapi.Invalid(map[string]string{"pinSig": "Not an armored OpenPGP signature."})
+	}
+	ctx := r.Context()
+	u := httpapi.UserFrom(ctx)
+	var n int64
+	err = s.st.Write(ctx, func(tx *store.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE contact_keys SET pin_sig = ?, source = ? WHERE id = ? AND user_id = ?`, sig, contactPinned, id, u.ID)
+		if err != nil {
+			return err
+		}
+		n, err = res.RowsAffected()
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return httpapi.ErrNotFound
+	}
+	httpapi.NoContent(w)
 	return nil
 }
 

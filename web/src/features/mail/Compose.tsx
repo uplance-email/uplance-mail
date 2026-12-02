@@ -233,6 +233,11 @@ export function Compose({ init, onClose, handle }: { init: ComposeInit; onClose:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recipientKey]);
 
+  // After the user confirmed a key (ComposeSecurity): its state again.
+  const relookup = (k: string) => {
+    lookupKey(k).then(r => setKeyStates(m => new Map(m).set(k, r)), () => setKeyStates(m => new Map(m).set(k, "error")));
+  };
+
   const removeMissing = () => {
     const keep = (list: Address[]) => list.filter(a => hasKey(keyStates.get(a.email.toLowerCase())));
     setTo(keep);
@@ -965,7 +970,7 @@ export function Compose({ init, onClose, handle }: { init: ComposeInit; onClose:
               </div>
             </div>
           )}
-          <ComposeSecurity recipients={recipients} states={keyStates} alias={!!identity?.hidden} revealsAlias={revealsAlias(identities, init.fromHints, from)} lostAlias={lost} noFrom={!from} choice={choice} onChoice={setChoice} onRemoveMissing={removeMissing} form={secure} onForm={setSecure} />
+          <ComposeSecurity recipients={recipients} states={keyStates} alias={!!identity?.hidden} revealsAlias={revealsAlias(identities, init.fromHints, from)} lostAlias={lost} noFrom={!from} choice={choice} onChoice={setChoice} onRemoveMissing={removeMissing} form={secure} onForm={setSecure} onKeyConfirmed={relookup} />
           <div className="mc-tools" role="toolbar" aria-label={t("compose.formatting")}>
             {!plain && (
               <>

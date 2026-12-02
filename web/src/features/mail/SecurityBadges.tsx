@@ -1,7 +1,10 @@
 // The reader's end-to-end state (docs/E2EE.md, stage C): encrypted (lock),
 // signature verified for the sender shown (green, only for the whole
-// message; with "subject not signed" beside it when the signature does not
-// cover the Subject and Date shown), only partly protected and not verified
+// message and only by a key this browser vouches for: the user's own or a
+// pin the user signed; with "subject not signed" beside it when the
+// signature does not cover the Subject and Date shown), signed by a key only
+// the server offered (first contact: the fingerprint and a way to confirm
+// it), only partly protected and not verified
 // (neutral), a sender that
 // differs inside the message, bad and made with a revoked key (red); and the
 // sender's view of a password-protected message they sent (revoke).
@@ -10,21 +13,34 @@ import { useEffect, useState } from "react";
 import { isApiError } from "@/api";
 import { useConfirm, useToast } from "@/components/providers";
 import { Button, Icon, Spinner } from "@/components/ui";
-import { verifiedWhole, type Security } from "@/crypto/pgpmime";
+import { verifiedUnconfirmed, verifiedWhole, type Security } from "@/crypto/pgpmime";
 import { secureApi, type SecureStatus } from "./e2ee";
 import { useT } from "./i18nE2ee";
-import { formatFingerprint } from "./keylookup";
+import { useConfirmKey } from "./KeyConfirm";
+import { formatFingerprint, signerKeys } from "./keylookup";
 import { longDate } from "./util";
 
 /** headersSigned: false when the signature does not cover the Subject and Date shown (no protected headers). */
-export function SecurityBadges({ security, headersSigned }: { security?: Security; headersSigned?: boolean }) {
+export function SecurityBadges({ security: given, headersSigned }: { security?: Security; headersSigned?: boolean }) {
   const t = useT();
+  const confirmKey = useConfirmKey();
+  // Confirmed here (the user just signed the pin): green from now on.
+  const [confirmedFP, setConfirmedFP] = useState("");
+  const security = given && confirmedFP && given.signer === confirmedFP ? { ...given, signerTrust: "confirmed" as const } : given;
   if (!security) return null;
   const sig = security.signature;
   const who = security.signerAddress ?? "";
-  // Green only for the whole message as shown, signed for the sender shown.
+  // Green only for the whole message as shown, signed for the sender shown,
+  // by a key this browser vouches for (pre-audit M1).
   const whole = verifiedWhole(security);
+  const firstContact = verifiedUnconfirmed(security);
   const bareHeaders = whole && headersSigned === false;
+  const check = async () => {
+    const fp = security.signer ?? "";
+    const key = (await signerKeys(who).catch(() => [])).find(k => k.getFingerprint().toUpperCase() === fp.toUpperCase());
+    if (!key) return;
+    if (await confirmKey(who, key.armor(), fp)) setConfirmedFP(fp);
+  };
   return (
     <div className="mc-badges" role="group">
       {security.encrypted && (
@@ -34,6 +50,15 @@ export function SecurityBadges({ security, headersSigned }: { security?: Securit
         <span className="mc-badge is-ok" title={t("badge.verifiedTip", { address: who, fingerprint: formatFingerprint(security.signer ?? "") }) + (bareHeaders ? " " + t("badge.headersUnsignedTip") : "")}>
           <Icon name="circle-check" />{who ? t("badge.verifiedBy", { address: who }) : t("badge.verified")}
         </span>
+      )}
+      {firstContact && (
+        <>
+          <span className="mc-badge">
+            <Icon name="shield" />{t("badge.unconfirmed")}
+          </span>
+          <Button size="sm" icon="key" onClick={() => void check()}>{t("badge.confirm")}</Button>
+          <p className="mc-badge-note">{t("badge.unconfirmedTip", { address: who, fingerprint: formatFingerprint(security.signer ?? "") })}</p>
+        </>
       )}
       {bareHeaders && <span className="mc-badge" title={t("badge.headersUnsignedTip")}><Icon name="alert" />{t("badge.headersUnsigned")}</span>}
       {security.partial && <span className="mc-badge" title={t("badge.partialTip")}><Icon name="shield" />{t("badge.partial")}</span>}

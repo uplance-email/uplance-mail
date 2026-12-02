@@ -20,7 +20,7 @@ import { b64, randomBytes, sha256 } from "@/crypto/kdf";
 import { buildMimeBytes, newMessageId, type MimeAttachment, type MimeMessage } from "@/crypto/mime";
 import type { PublicKey } from "openpgp";
 import { encryptMeta, encryptToSelf, toBase64, unlockedKeys } from "@/crypto/pgp";
-import { buildEncryptedSend, deriveAccess, encryptWithPassword, readPublicKeys, SECURE_KDF } from "@/crypto/pgpmime";
+import { buildEncryptedSend, deriveAccess, encryptWithPassword, keyHasAddress, readPublicKeys, SECURE_KDF } from "@/crypto/pgpmime";
 import { mailApi } from "./api";
 import type { DraftFile } from "./clientmsg";
 import type { Address, ComposeBody, Mailbox, Message, SendResult } from "./types";
@@ -89,6 +89,9 @@ export async function sendEncrypted(body: ComposeBody, fromName: string, files: 
     const armored = keys.get(a.email.toLowerCase());
     const [k] = armored ? await readPublicKeys([armored]) : [];
     if (!k) throw new Error(`No key for ${a.email}`);
+    // Never to a key that is not for this address, whatever the server
+    // answered (keylookup.ts checks the same before compose offers it).
+    if (!keyHasAddress(k, a.email)) throw new Error(`The key offered for ${a.email} has no user ID with that address`);
     return k;
   };
   const inner = innerMessage(body, fromName, await attachmentsOf(files), sendAt);

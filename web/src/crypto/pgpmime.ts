@@ -217,11 +217,28 @@ export type Security = {
    * revoked rather than that the content was changed. Still never green.
    */
   signerRevoked?: boolean;
+  /**
+   * Whether the browser itself vouches for the key that made a verified
+   * signature (features/mail/keylookup.ts keyTrust): "own", "confirmed" (a
+   * pin the user signed) or "unconfirmed" (only the server offered it).
+   * The mail client sets it for every verified signature; without it (or
+   * unconfirmed) a signature is never green.
+   */
+  signerTrust?: "own" | "confirmed" | "unconfirmed";
 };
 
-/** A green "verified" for the message as shown: all of it, signed for the shown sender. */
+/**
+ * A green "verified" for the message as shown: all of it, signed for the
+ * shown sender, by a key the browser vouches for (own or a confirmed pin,
+ * never one only the server offered: signerTrust).
+ */
 export function verifiedWhole(s: Security | undefined): boolean {
-  return !!s && s.signature === "verified" && !s.partial && !s.fromMismatch;
+  return !!s && s.signature === "verified" && !s.partial && !s.fromMismatch && (s.signerTrust === "own" || s.signerTrust === "confirmed");
+}
+
+/** A good signature for the shown sender by a key only the server vouches for (first contact). */
+export function verifiedUnconfirmed(s: Security | undefined): boolean {
+  return !!s && s.signature === "verified" && !s.partial && !s.fromMismatch && s.signerTrust === "unconfirmed";
 }
 
 export type OpenOptions = {

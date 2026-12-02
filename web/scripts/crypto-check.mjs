@@ -593,7 +593,7 @@ await check("H1: a signed part naming another sender is never verified, and the 
   // The same with both layers agreeing: verified, for that address.
   const ok = await signedMime(mallet, "mallet@evil.test", ["From: Mallet <mallet@evil.test>"]);
   const v = await openSecureMime(new TextEncoder().encode(ok), { decryptionKeys: [], keysFor: keys });
-  assert.ok(verifiedWhole(v.security) && v.security.signerAddress === "mallet@evil.test");
+  assert.ok(verifiedWhole({ ...v.security, signerTrust: "confirmed" }) && v.security.signerAddress === "mallet@evil.test");
   // Two From headers in one layer: never verified.
   const two = await signedMime(mallet, "mallet@evil.test", ["From: mallet@evil.test", "From: alice@example.org"]);
   const t2 = await openSecureMime(new TextEncoder().encode(two), { decryptionKeys: [], keysFor: keys });
@@ -638,7 +638,7 @@ await check("H2: inline PGP shows only the covered block; anything beside it is 
   assert.equal(html.security.partial, true, "an HTML version beside it");
   assert.equal(verifiedWhole(html.security), false);
   const alone = await openInlinePgp(clear, "alice@example.org", { decryptionKeys: [], keysFor: keys });
-  assert.ok(verifiedWhole(alone.security) && alone.security.signerAddress === "alice@example.org");
+  assert.ok(verifiedWhole({ ...alone.security, signerTrust: "confirmed" }) && alone.security.signerAddress === "alice@example.org");
   const armored = await openpgp.encrypt({ message: await openpgp.createMessage({ text: "inline secret" }), encryptionKeys: bob.toPublic(), signingKeys: alice });
   const enc = await openInlinePgp("Visit evil.test\n" + armored, "alice@example.org", { decryptionKeys: [bob], keysFor: keys });
   assert.equal(enc.text, "inline secret");
@@ -779,10 +779,40 @@ await check("headersSigned: a protected-headers marker without a Subject in the 
   const keys = keysOf({ "mallet@evil.test": [mallet.toPublic()] });
   const marked = ["From: Mallet <mallet@evil.test>", 'Content-Type: text/plain; charset=utf-8; protected-headers="v1"'];
   const bare = await openSecureMime(new TextEncoder().encode(await signedMime(mallet, "mallet@evil.test", marked)), { decryptionKeys: [], keysFor: keys });
-  assert.ok(verifiedWhole(bare.security), "the signature itself is fine");
+  assert.ok(verifiedWhole({ ...bare.security, signerTrust: "confirmed" }), "the signature itself is fine");
   assert.equal(bare.headersSigned, false, "the marker alone covers no Subject");
   const withSubject = await openSecureMime(new TextEncoder().encode(await signedMime(mallet, "mallet@evil.test", [...marked, "Subject: inner"])), { decryptionKeys: [], keysFor: keys });
   assert.equal(withSubject.headersSigned, true, "a Subject inside the signed part is covered");
+});
+
+// Pre-audit M1: contact key pins the server cannot forge (src/crypto/pins.ts),
+// and no green signature without a key the browser vouches for.
+await check("M1: a pin counts only with the user's own signature over its address and fingerprint", async () => {
+  const { confirmPin, signPin } = await import("../src/crypto/pins.ts");
+  const gen = async email => (await generateKey({ type: "ecc", curve: "curve25519Legacy", userIDs: [{ email }], format: "object" })).privateKey;
+  const [me, anna, server, other] = await Promise.all([gen("me@uplance.test"), gen("anna@remote.example"), gen("anna@remote.example"), gen("bob@remote.example")]);
+  const own = [me.toPublic()];
+  const row = async (key, email, signer = me, fp = key.getFingerprint()) => ({
+    email, fingerprint: key.getFingerprint(), publicKey: key.toPublic().armor(), pinSig: await signPin(email, fp, signer),
+  });
+  const good = await confirmPin(await row(anna, "anna@remote.example"), own);
+  assert.ok(good && good.fingerprint === anna.getFingerprint(), "the user's own pin is confirmed");
+  assert.equal(await confirmPin({ ...(await row(anna, "anna@remote.example")), pinSig: "" }, own), null, "no signature: not confirmed");
+  assert.equal(await confirmPin(await row(server, "anna@remote.example", server), own), null, "a pin the server signed itself");
+  const swapped = { ...(await row(anna, "anna@remote.example")), publicKey: server.toPublic().armor(), fingerprint: server.getFingerprint() };
+  assert.equal(await confirmPin(swapped, own), null, "the key swapped behind a pin");
+  const keySwap = { ...(await row(anna, "anna@remote.example")), publicKey: server.toPublic().armor() };
+  assert.equal(await confirmPin(keySwap, own), null, "another key under the pinned fingerprint");
+  assert.equal(await confirmPin(await row(other, "anna@remote.example"), own), null, "a key without a user ID for the address");
+  const moved = { ...(await row(anna, "anna@remote.example")), email: "ceo@firma.example" };
+  assert.equal(await confirmPin(moved, own), null, "a signature moved to another address");
+});
+
+await check("M1: a good signature by a key only the server offered is never green", () => {
+  const s = { encrypted: false, signature: "verified", signerAddress: "ceo@firma.example" };
+  assert.equal(verifiedWhole(s), false, "no trust set");
+  assert.equal(verifiedWhole({ ...s, signerTrust: "unconfirmed" }), false, "first contact");
+  assert.ok(verifiedWhole({ ...s, signerTrust: "confirmed" }) && verifiedWhole({ ...s, signerTrust: "own" }));
 });
 
 // M3: a server that lies about the account in /api/keys/slots must not get

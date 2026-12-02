@@ -7,10 +7,11 @@
 // warned about (fromIdentity.ts revealsAlias), and so is a reply to mail on
 // an alias that is no longer active (fromIdentity.ts lostAlias).
 
-import { Icon, PasswordInput, Spinner } from "@/components/ui";
+import { Button, Icon, PasswordInput, Spinner } from "@/components/ui";
 import { passwordStrength } from "@/crypto/pgpmime";
-import type { KeyLookup } from "./keylookup";
+import { formatFingerprint, type KeyLookup } from "./keylookup";
 import { useT } from "./i18nE2ee";
+import { useConfirmKey } from "./KeyConfirm";
 import type { Address } from "./types";
 import { addressName } from "./util";
 
@@ -39,8 +40,10 @@ export function secureFormError(f: SecureForm): "weak" | "mismatch" | null {
   return null;
 }
 
-export function ComposeSecurity({ recipients, states, alias, revealsAlias, lostAlias, noFrom, choice, onChoice, onRemoveMissing, form, onForm }: {
+export function ComposeSecurity({ recipients, states, alias, revealsAlias, lostAlias, noFrom, choice, onChoice, onRemoveMissing, form, onForm, onKeyConfirmed }: {
   recipients: Address[];
+  /** The user confirmed the key of this address (lowercase): look it up again. */
+  onKeyConfirmed: (email: string) => void;
   /** From a hide-my-email alias: end-to-end mail is encrypted but not signed (e2ee.ts). */
   alias: boolean;
   /** A reply to mail that reached an alias, from an address that is not one: it names the account. */
@@ -83,7 +86,14 @@ export function ComposeSecurity({ recipients, states, alias, revealsAlias, lostA
   if (s.loading) {
     return <>{reveal}<div className="mc-e2e" role="status"><Spinner /><span>{t("e2e.looking")}</span></div></>;
   }
-  const warning = <>{reveal}<PinnedMismatch recipients={s.keyed} states={states} /></>;
+  const warning = (
+    <>
+      {reveal}
+      <PinnedMismatch recipients={s.keyed} states={states} />
+      <RefusedKeys recipients={s.missing} states={states} />
+      <UnconfirmedKeys recipients={s.keyed} states={states} onConfirmed={onKeyConfirmed} />
+    </>
+  );
   if (s.all) {
     return (
       <>
@@ -145,6 +155,59 @@ function PinnedMismatch({ recipients, states }: { recipients: Address[]; states:
         <Icon name="alert" />
         <span><b>{t("e2e.mismatch", { count: hits.length, names })}</b><small>{hits.some(h => h.expired) ? t("e2e.mismatchExpired") : t("e2e.mismatchText")}</small></span>
       </div>
+    </div>
+  );
+}
+
+/** Recipients whose key the browser refused (not for their address, keylookup.ts checkLookup). */
+function RefusedKeys({ recipients, states }: { recipients: Address[]; states: Map<string, KeyState> }) {
+  const t = useT();
+  const hits = recipients.filter(a => {
+    const st = states.get(a.email.toLowerCase());
+    return !!st && typeof st === "object" && st.refused;
+  });
+  if (!hits.length) return null;
+  const names = hits.map(a => addressName(a) || a.email).join(", ");
+  return (
+    <div className="mc-e2e is-mixed is-pinwarn" role="alert">
+      <div className="mc-e2e-row">
+        <Icon name="alert-octagon" />
+        <span><b>{t("e2e.refused", { count: hits.length, names })}</b><small>{t("e2e.refusedText")}</small></span>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Recipients whose key only the server vouches for (first contact): their
+ * fingerprints, and a way to confirm each one (KeyConfirm.tsx).
+ */
+function UnconfirmedKeys({ recipients, states, onConfirmed }: { recipients: Address[]; states: Map<string, KeyState>; onConfirmed: (email: string) => void }) {
+  const t = useT();
+  const confirmKey = useConfirmKey();
+  const hits = recipients.flatMap(a => {
+    const st = states.get(a.email.toLowerCase());
+    return hasKey(st) && st.trust === "unconfirmed" && st.fingerprint ? [{ a, st }] : [];
+  });
+  if (!hits.length) return null;
+  const names = hits.map(h => addressName(h.a) || h.a.email).join(", ");
+  return (
+    <div className="mc-e2e" role="status">
+      <div className="mc-e2e-row">
+        <Icon name="shield" />
+        <span><b>{t("e2e.unconfirmed", { count: hits.length, names })}</b><small>{t("e2e.unconfirmedText")}</small></span>
+      </div>
+      <ul className="mc-e2e-fps">
+        {hits.map(({ a, st }) => (
+          <li key={a.email}>
+            <span>{a.email}</span>
+            <code className="mc-fp">{formatFingerprint(st.fingerprint ?? "")}</code>
+            <Button size="sm" icon="key" onClick={() => void confirmKey(a.email, st.publicKey!, st.fingerprint!).then(ok => ok && onConfirmed(a.email.toLowerCase()))}>
+              {t("badge.confirm")}
+            </Button>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
