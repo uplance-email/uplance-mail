@@ -222,6 +222,82 @@ that entitles wins.
 - Every tier change by billing is audited as `billing.tier` with actor
   `stripe` (from, to, status).
 
+### Custom plans
+
+Customers who need more than Business Pro (storage, team mailboxes, own
+domains, aliases, booking pages, sending limits, recipients per message) or
+their own terms get a plan by agreement. Nothing in the self-service
+checkout changes for that; it uses the tiers and the precedence rules above.
+
+**Where customers find it.** The pricing page (`/preise`, `/pricing`) shows
+a "Individuell / Custom" block after the plan cards (anchor `#custom`, price
+"Auf Anfrage / On request") with "Termin buchen / Book a call" and "Schreib
+uns / Email us" (subject "Individueller Plan / Custom plan"; signed in, the
+app's compose window, else a `mailto:` link). The same two actions appear as
+one short line ("Brauchst du mehr? Wir finden einen Plan, der passt.") where
+a limit is reached in the app: storage at 80 % or more (Settings → Profile),
+the own-domain, team-mailbox and domain-alias limits (Domains), the
+hide-my-email alias limit, the booking-page limit (409 `page_limit`), a
+message stopped by the sending limit (429 `send_limit` in compose), and on
+Settings → Plan & billing for Business Pro customers. The own-domain guide
+and the comparison mention "custom plans on request". The web code is
+`web/src/features/pricing/CustomPlan.tsx`.
+
+**Settings** (admin: `/admin/tiers` → "Individuelle Pläne"; CLI:
+`uplancemail setting set <key> <value>`; public, read-only: `sales` in
+`GET /api/billing/plans`, also while billing is off):
+
+| Key | Value | Default (empty) |
+|---|---|---|
+| `sales.booking_url` | an `https://` URL (at most 500 characters), e.g. the owner's own booking page | no "Book a call" button |
+| `sales.email` | an address | `sales@<web domain>` if that address (an account or alias) exists, else `support@<web domain>` (the platform domain of the web app's host, as for system mail) |
+
+With neither a booking page nor an address, the in-app line links to
+`/preise#custom`. The booking slugs `beratung`, `sales`, `consultation` and
+`termin` are deliberately not reserved (`internal/booking/pages.go`), so
+the owner's account can publish its own booking page under one of them, e.g.
+`https://<web domain>/book/beratung`, and set it as `sales.booking_url`.
+The first account to take a slug has it: create the page before
+announcing it.
+
+**Serving a custom customer.**
+
+1. **Tier.** On `/admin/tiers` create a tier with the agreed limits (storage,
+   sending per hour/day, recipients per message, own domains, team
+   mailboxes, aliases, hide-my-email aliases, booking pages; −1 =
+   unlimited, storage 0 = unlimited) and, for approved bulk sending, a
+   sending pool (owner only, docs/BULK.md). Give it a name of its own
+   (e.g. `custom_acme`), never a plan key (`business`, `business_pro`):
+   billing treats an account on a plan's tier as one it manages.
+2. **Assign it.** On the account's admin user page choose the tier (with
+   "apply the tier's quota"). No subscription is needed: an account without
+   a Stripe customer simply keeps the tier. If the account has a Stripe
+   customer, choosing the tier by hand ends billing's management at once
+   (`billing.unmanaged`, reason `admin`), so no later subscription event
+   undoes it; an account linked to Stripe later while on the custom tier is
+   linked unmanaged (reason `custom_tier`). Leave "Tarif über Stripe-Abo
+   steuern" off for such accounts: switching it on hands the tier back to
+   the subscription.
+3. **Bill it**, either way:
+   - **Stripe invoice (manual):** in the Stripe Dashboard create the
+     customer (or use the existing one) and send an invoice, one-off or
+     recurring (Billing → Invoices / Subscriptions with "Email invoice").
+     Uplance Mail does not read these invoices; the tier stays as set.
+   - **Custom Stripe price:** a subscription on a price of its own (not one
+     of the plans' lookup keys) is not a plan here. For a managed account it
+     would mean "no plan" (the default tier), which is why step 2 comes
+     first: unmanaged, the subscription is only recorded
+     (`billing.tier_skipped`, one "Billing needs a look" alert per wanted
+     tier) and the custom tier stays. The customer sees the subscription and
+     its invoices under Plan & billing.
+4. **Ending it:** choose the default tier (or a plan's tier) on the user
+   page and end the Stripe invoice/subscription; switch "Tarif über
+   Stripe-Abo steuern" on only if the customer moves to a listed plan.
+
+The terms (section 12 (1)) say that individual plans can be agreed
+separately; put what was agreed (limits, price, term, notice) in the offer
+or invoice the customer accepts.
+
 ### Who sees what (docs/TEAM.md)
 
 The billing panel on the user page (`GET /api/admin/users/{id}/billing`) is
