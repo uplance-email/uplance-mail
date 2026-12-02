@@ -7,7 +7,7 @@ import { useConfirm, useToast } from "@/components/providers";
 import { Alert, Button, EmptyState, Row, Rows, Section, Segmented, Select, Status } from "@/components/ui";
 import { getKeyring, onKeyringChange, requestUnlock } from "@/crypto/keys";
 import { Loading } from "@/features/settings/common";
-import { addToCalendar, openDetails } from "./bookings";
+import { addToCalendar, openDetails, removeFromCalendar } from "./bookings";
 import { useT } from "./i18n";
 import { localZone } from "./time";
 import type { BookingDTO, Details, PageDTO } from "./types";
@@ -81,6 +81,8 @@ export function BookingsSection({ pages, refreshKey, onChanged }: { pages: PageD
     try {
       await api.post(`/api/booking/bookings/${b.id}/cancel`);
       toast(t("b.cancelledToast"));
+      // It was in the calendar: take it out again right away (else the prompt offers it).
+      if (b.addedAt) await removeFromCalendar([{ ...b, status: "cancelled" }]).catch(e => console.debug("booking: removal from the calendar failed", e));
       onChanged();
     } catch (e) {
       toast.error(isApiError(e, "too_late") ? t("b.tooLate") : isApiError(e, "already_cancelled") ? t("b.alreadyCancelled") : e);

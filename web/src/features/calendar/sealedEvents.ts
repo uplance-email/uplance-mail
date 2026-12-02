@@ -172,10 +172,11 @@ export class SealedCalendars {
     return row;
   }
 
-  createEvent(input: EventInput): Promise<{ id: number; calendarId: number; uid: string; etag: string }> {
+  /** uid: a given UID for the new event (a booking's); davcore makes one when absent. */
+  createEvent(input: EventInput, uid?: string): Promise<{ id: number; calendarId: number; uid: string; etag: string }> {
     return this.serial.run(async () => {
       const cal = this.calendarFor(input.calendarId);
-      const r = await davcore<{ uid: string; data: string }>(this.d.crypto, "createEvent", { input });
+      const r = await davcore<{ uid: string; data: string }>(this.d.crypto, "createEvent", uid ? { input, uid } : { input });
       const row = await this.putEvent(cal.id, { uid: r.uid }, r.data);
       return { id: row.id, calendarId: cal.id, uid: row.uid, etag: row.etag };
     });

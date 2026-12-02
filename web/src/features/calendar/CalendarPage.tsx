@@ -227,7 +227,7 @@ function Calendar() {
           </Alert>
         )}
         {lockedCount > 0 && <Alert icon="lock">{t("sealed.locked", { count: lockedCount })}</Alert>}
-        {!noWasm && <PendingBookings onAdded={() => { void loadEvents(); void loadCals(); }} />}
+        {!noWasm && <PendingBookings onChanged={() => { void loadEvents(); void loadCals(); }} />}
         <div className={cx("cal-view", `cal-view-${view}`)} aria-busy={!items}>
           {!items && !error ? !locked && (
             <div className="btn-row cal-loading" role="status">

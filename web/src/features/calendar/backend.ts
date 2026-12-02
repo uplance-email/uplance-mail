@@ -21,7 +21,8 @@ export type CalendarBackend = {
   refresh(): Promise<void>;
   calendars(): Promise<CalendarInfo[]>;
   events(start: string, end: string, tz: string): Promise<EventsResponse>;
-  createEvent(input: EventInput): Promise<void>;
+  /** uid: the new event's UID (a booking's, so its cancellation finds it); 409 uid_conflict when taken. */
+  createEvent(input: EventInput, uid?: string): Promise<void>;
   updateEvent(occ: Occurrence, input: EventInput): Promise<void>;
   deleteEvent(occ: Occurrence, scope: "this" | "all", tz: string): Promise<void>;
   createCalendar(displayName: string, color: string): Promise<void>;
@@ -44,7 +45,7 @@ export const plainCalendar = (): CalendarBackend => ({
   refresh: async () => {},
   calendars: () => api.get<{ items: CalendarInfo[] }>("/api/calendar/calendars").then(r => r.items),
   events: (start, end, tz) => api.get<EventsResponse>("/api/calendar/events" + query({ start, end, tz })),
-  createEvent: input => api.post("/api/calendar/events", input),
+  createEvent: (input, uid) => api.post("/api/calendar/events", uid ? { ...input, uid } : input),
   updateEvent: (occ, input) => api.put(`/api/calendar/events/${occ.id}`, { ...input, etag: occ.etag }),
   deleteEvent: (occ, scope, tz) => api.delete(`/api/calendar/events/${occ.id}` + (scope === "this" ? query({ scope, recurrenceId: occ.recurrenceId, tz }) : "")),
   createCalendar: (displayName, color) => api.post("/api/calendar/calendars", { displayName, color }),
@@ -126,7 +127,7 @@ export const sealedCalendar: CalendarBackend = {
     return store.calendars().map(c => (c.locked ? { ...c, displayName: t("sealed.lockedCal") } : c));
   }),
   events: (start, end, tz) => wrap(async () => { await ensure(); return store.events(start, end, tz, me); }),
-  createEvent: input => wrap(async () => { await store.createEvent(input); }),
+  createEvent: (input, uid) => wrap(async () => { await store.createEvent(input, uid); }),
   updateEvent: (occ, input) => wrap(async () => { await store.updateEvent(occ, { ...input, etag: occ.etag }, me); }),
   deleteEvent: (occ, scope, tz) => wrap(() => store.deleteEvent(occ, scope, tz)),
   createCalendar: (displayName, color) => wrap(async () => { await store.createCalendar(displayName, color); }),
