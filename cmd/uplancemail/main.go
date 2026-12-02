@@ -19,6 +19,9 @@
 //	uplancemail billing setup-catalog              Stripe products and prices of the paid plans (internal/billing)
 //	uplancemail booking page add <email> -slug S -title T [...]  a booking page for an account (internal/booking)
 //	uplancemail booking page list [<email>]        booking pages of one or all accounts
+//	uplancemail filter add <email> -name N -to a,b [...]  a mail filter for a user (internal/store)
+//	uplancemail filter list <email>                a user's filters, read-only
+//	uplancemail filter rm <email> <id>             delete one of a user's filters
 //	uplancemail version
 //
 // Every command takes the configuration flags of internal/config (-env,
@@ -118,6 +121,11 @@ Commands:
                                       create a booking page for an account with the owner's checks
                                       (slug, plan limit, spam scan, page changes); free/busy off; audited
   booking page list [<owner-email>]   list the booking pages of one account or of all, read-only
+  filter add <user-email> -name N (-to a@x,b@y | -from ... | -subject ...) [-all] [-move Folder] [-flag] [-mark-read] [-stop]
+                                      create a mail filter for a user (one "contains" condition per
+                                      listed value, any may match unless -all; at least one action)
+  filter list <user-email>            list a user's filters, read-only
+  filter rm <user-email> <id>         delete one of a user's filters
   version                             print the version
 
 Run "uplancemail <command> -h" for the flags of a command.
@@ -145,7 +153,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, out, errOut io.Wri
 	cmd, rest := args[0], args[1:]
 	sub := ""
 	switch cmd {
-	case "domain", "user", "alias", "import", "backup", "tamper", "setting", "billing", "document", "booking":
+	case "domain", "user", "alias", "import", "backup", "tamper", "setting", "billing", "document", "booking", "filter":
 		if len(rest) == 0 || strings.HasPrefix(rest[0], "-") {
 			fmt.Fprintf(errOut, "uplancemail %s: missing subcommand\n\n%s", cmd, usage)
 			return 2
@@ -224,6 +232,12 @@ func run(ctx context.Context, args []string, stdin io.Reader, out, errOut io.Wri
 		err = c.bookingPageAdd(rest)
 	case "booking page list":
 		err = c.bookingPageList(rest)
+	case "filter add":
+		err = c.filterAdd(rest)
+	case "filter list":
+		err = c.filterList(rest)
+	case "filter rm":
+		err = c.filterRm(rest)
 	case "version ":
 		fmt.Fprintln(out, "uplancemail", version())
 	case "help ", "-h ", "--help ":
