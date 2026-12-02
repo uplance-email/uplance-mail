@@ -12,14 +12,24 @@ setup-catalog`; web: `/preise` (`/pricing`), Settings → "Plan & Abrechnung"
 
 | Plan | Price | Tier | Limits (editable on `/admin/tiers`) |
 |---|---|---|---|
-| Free | 0 € | the default tier (unchanged) | as today (seeded: 5 GiB, 3 own domains, 10 team mailboxes, 20 aliases, 100/h, 500/day, 50 per message) |
-| Business | 19 €/month or 190 €/year | `business` | 100 GiB, 25 domains, 25 team mailboxes, 500 aliases, 500/h, 5,000/day, 100 per message |
-| Business Pro | 49 €/month or 490 €/year | `business_pro` | 250 GiB, unlimited team mailboxes, otherwise as Business; may be given a sending pool (docs/BULK.md) after the owner approves the customer |
+| Free | 0 € | the default tier (unchanged) | as today (seeded: 5 GiB, 3 own domains, 10 team mailboxes, 20 aliases, 100/h, 500/day, 50 per message), 1 booking page |
+| Business | 19 €/month or 190 €/year | `business` | 100 GiB, 25 domains, 25 team mailboxes, 500 aliases, 500/h, 5,000/day, 100 per message, 10 booking pages |
+| Business Pro | 49 €/month or 490 €/year | `business_pro` | 250 GiB, unlimited team mailboxes, unlimited booking pages, otherwise as Business; may be given a sending pool (docs/BULK.md) after the owner approves the customer |
 
 Team mailboxes are the mailboxes an account may create on its own domains
 (`domains_tier_limits`, domains migration 0007; tiers without a row get
 10). They share the plan's storage: the price is per account, not per
-user. Custom domains stay free for everyone. Prices are final: the owner is a
+user. Custom domains stay free for everyone.
+
+Booking pages (`/book/<slug>`, internal/booking, ARCHITECTURE 5i) are
+limited per tier in `booking_tier_limits` (booking migration 0001: business
+10, business_pro unlimited, -1); tiers without a row use the instance
+setting `booking.max_pages` (default 1). The field is "Booking pages" on
+`/admin/tiers`, `maxBookingPages` in the plans API, and a line of the
+pricing page's feature list (DE/EN) like the team mailboxes. After a
+downgrade, pages beyond the new limit (the newest first) stay but take no
+bookings until one is deleted. The confirmations to visitors count against
+the owner's sending limits. Prices are final: the owner is a
 Kleinunternehmer (§ 19 UStG), so no VAT is charged and **Stripe Tax stays
 off** (no `automatic_tax`, no tax registrations). The prices'
 `tax_behavior` is unspecified; Stripe lets it be set once later (inclusive,

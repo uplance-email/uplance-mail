@@ -217,6 +217,39 @@ in plaintext on the LUKS data volume and in the database backups; only the
 owner reads them (`store.PermOwner`). The monthly report itself is a system
 mail into the owner's mailbox and is sealed there like any other mail.
 
+## Booking pages (free/busy is opt-in)
+
+Booking pages (internal/booking, ARCHITECTURE 5i) let visitors without an
+account pick a time. Calendars are sealed (stage D), so the server cannot
+see when the owner is busy, and it never asks for the key.
+
+* **Free/busy is the owner's choice, per page.** Switched on, the owner's
+  browser decrypts the chosen calendars locally and uploads only the start
+  and end of their busy times within the bookable window (merged, no title,
+  location, attendees, calendar name or anything else; all-day events left
+  out), when the calendar or the booking settings open, after changes and
+  after unlocking. The server then knows when the owner is busy during that
+  window: that is the trade-off, and the settings say so where it is
+  switched on. Off (the default) or before the first upload, the page only
+  avoids the owner's existing bookings, and the owner may be double-booked
+  against their own calendar. Switching it off deletes the uploaded times.
+* **What the server sees of a page:** its slug, title, description,
+  duration, availability, zone, buffers, limits and location (they are
+  public or shown to visitors, so they are plaintext), and per booking the
+  slot, page, status, the iCalendar UID, the SHA-256 of the cancel token and
+  the time it was made.
+* **What a visitor types** (name, address, note) is sealed to the owner's
+  key on arrival, before anything is written, like mail; the owner's browser
+  opens it. The address is also kept readable, with the visitor's language
+  and time zone, until the slot is over (at once on cancellation), because
+  the server must send the confirmation, the reminder and a cancellation.
+  The confirmation and the reminder sit in the outbound queue in plaintext
+  until delivered, like any outgoing mail. The owner's notices (with the
+  visitor's details and an .ics) are sealed into their inbox.
+* **Not stored:** the visitor's IP address or user agent (limits are in
+  memory), and the cancel token (only its hash; the link carries it in the
+  URL fragment).
+
 ## Sessions and unlock
 
 * **Web login (stage A)**: after the password check, the server derives the
