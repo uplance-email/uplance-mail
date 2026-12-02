@@ -26,6 +26,8 @@ type pendingAlert struct {
 	Link     string
 	Count    int
 	Created  time.Time
+	TitleDE  string
+	BodyDE   string
 }
 
 // flushMail sends pending alert mail as the settings allow: right away (one
@@ -81,10 +83,17 @@ func (s *service) flushMail(ctx context.Context) error {
 	if err != nil || len(to) == 0 {
 		return err
 	}
-	subject, body := s.renderMail(pending, digest)
+	type text struct{ subject, body string }
+	texts := map[string]text{}
 	var firstErr error
 	for _, rcpt := range to {
-		if err := s.sendMail(ctx, rcpt, subject, body); err != nil && firstErr == nil {
+		lang := s.mailLang(ctx, rcpt)
+		m, ok := texts[lang]
+		if !ok {
+			m.subject, m.body = s.renderMail(pending, digest, lang)
+			texts[lang] = m
+		}
+		if err := s.sendMail(ctx, rcpt, m.subject, m.body); err != nil && firstErr == nil {
 			firstErr = fmt.Errorf("mail to %s: %w", rcpt, err)
 		}
 	}
@@ -92,7 +101,7 @@ func (s *service) flushMail(ctx context.Context) error {
 }
 
 func (s *service) pendingAlerts(ctx context.Context) ([]pendingAlert, error) {
-	rows, err := s.st.Reader().QueryContext(ctx, `SELECT id, kind, severity, title, body, link, count, created_at
+	rows, err := s.st.Reader().QueryContext(ctx, `SELECT id, kind, severity, title, body, link, count, created_at, title_de, body_de
 		FROM notify_alerts WHERE mail_state = 'pending' ORDER BY id LIMIT 200`)
 	if err != nil {
 		return nil, err
@@ -102,7 +111,7 @@ func (s *service) pendingAlerts(ctx context.Context) ([]pendingAlert, error) {
 	for rows.Next() {
 		var p pendingAlert
 		var at int64
-		if err := rows.Scan(&p.ID, &p.Kind, &p.Severity, &p.Title, &p.Body, &p.Link, &p.Count, &at); err != nil {
+		if err := rows.Scan(&p.ID, &p.Kind, &p.Severity, &p.Title, &p.Body, &p.Link, &p.Count, &at, &p.TitleDE, &p.BodyDE); err != nil {
 			return nil, err
 		}
 		p.Created = time.UnixMilli(at)
@@ -136,28 +145,85 @@ func (s *service) baseURL() string {
 	return strings.TrimRight(s.a.Cfg.PublicURL, "/")
 }
 
-func (s *service) renderMail(ps []pendingAlert, digest bool) (subject, body string) {
+// mailLang is the language of the alert mail to addr, like the notices to
+// account holders (internal/notices): "en" for an account whose web.language
+// is English, else German (also for an address that is no account).
+func (s *service) mailLang(ctx context.Context, addr string) string {
+	if u, err := s.st.UserByEmail(ctx, addr); err == nil {
+		if m, err := s.st.UserSettings(ctx, u.ID); err == nil && m["web.language"] == "en" {
+			return "en"
+		}
+	}
+	return "de"
+}
+
+// mailWords are the fixed words of an alert mail in one language.
+type mailWords struct {
+	digest, digestIntro, several, severalIntro string // Sprintf with the count, intros as they are
+	times, all, change, critical, warning      string
+	alert, alerts                              string
+}
+
+var (
+	wordsEN = mailWords{digest: "Daily digest: %d %s", digestIntro: "Alerts since the last digest:", several: "%d alerts",
+		severalIntro: "Several alerts were held back by the hourly mail limit:", times: ", %d times", all: "All notifications: ",
+		change: "Change what is mailed: ", critical: "CRITICAL: ", warning: "Warning: ", alert: "alert", alerts: "alerts"}
+	wordsDE = mailWords{digest: "Tägliche Zusammenfassung: %d %s", digestIntro: "Meldungen seit der letzten Zusammenfassung:",
+		several: "%d Meldungen", severalIntro: "Mehrere Meldungen wurden durch die stündliche Mail-Grenze zurückgehalten:",
+		times: ", %d-mal", all: "Alle Benachrichtigungen: ", change: "Ändern, was per Mail kommt: ", critical: "KRITISCH: ",
+		warning: "Warnung: ", alert: "Meldung", alerts: "Meldungen"}
+)
+
+// renderMail is the alert mail. In German only when lang is "de" and every
+// alert in it has German texts (most alerts are English only); otherwise
+// in English.
+func (s *service) renderMail(ps []pendingAlert, digest bool, lang string) (subject, body string) {
+	german := lang == "de"
+	for _, p := range ps {
+		german = german && p.TitleDE != ""
+	}
+	w := wordsEN
+	text := func(p pendingAlert) (string, string) { return p.Title, p.Body }
+	if german {
+		w = wordsDE
+		text = func(p pendingAlert) (string, string) { return p.TitleDE, p.BodyDE }
+	}
+	sev := func(sev string) string {
+		switch sev {
+		case Critical:
+			return w.critical
+		case Warning:
+			return w.warning
+		}
+		return ""
+	}
 	var b strings.Builder
 	base := s.baseURL()
 	switch {
 	case digest:
-		subject = fmt.Sprintf("[Uplance Mail] Daily digest: %d alert%s", len(ps), plural(len(ps)))
-		b.WriteString("Alerts since the last digest:\n\n")
+		noun := w.alerts
+		if len(ps) == 1 {
+			noun = w.alert
+		}
+		subject = "[Uplance Mail] " + fmt.Sprintf(w.digest, len(ps), noun)
+		b.WriteString(w.digestIntro + "\n\n")
 	case len(ps) == 1:
-		subject = fmt.Sprintf("[Uplance Mail] %s%s", sevPrefix(ps[0].Severity), ps[0].Title)
+		title, _ := text(ps[0])
+		subject = "[Uplance Mail] " + sev(ps[0].Severity) + title
 	default:
-		subject = fmt.Sprintf("[Uplance Mail] %d alerts", len(ps))
-		b.WriteString("Several alerts were held back by the hourly mail limit:\n\n")
+		subject = "[Uplance Mail] " + fmt.Sprintf(w.several, len(ps))
+		b.WriteString(w.severalIntro + "\n\n")
 	}
 	for _, p := range ps {
-		fmt.Fprintf(&b, "%s%s\n", sevPrefix(p.Severity), p.Title)
+		title, body := text(p)
+		fmt.Fprintf(&b, "%s%s\n", sev(p.Severity), title)
 		fmt.Fprintf(&b, "%s UTC", p.Created.UTC().Format("2006-01-02 15:04"))
 		if p.Count > 1 {
-			fmt.Fprintf(&b, ", %d times", p.Count)
+			fmt.Fprintf(&b, w.times, p.Count)
 		}
 		b.WriteString("\n")
-		if p.Body != "" {
-			b.WriteString(p.Body + "\n")
+		if body != "" {
+			b.WriteString(body + "\n")
 		}
 		if p.Link != "" && base != "" {
 			b.WriteString(base + p.Link + "\n")
@@ -165,27 +231,10 @@ func (s *service) renderMail(ps []pendingAlert, digest bool) (subject, body stri
 		b.WriteString("\n")
 	}
 	if base != "" {
-		b.WriteString("All notifications: " + base + "/admin/notifications\n")
-		b.WriteString("Change what is mailed: " + base + "/admin/notifications/settings\n")
+		b.WriteString(w.all + base + "/admin/notifications\n")
+		b.WriteString(w.change + base + "/admin/notifications/settings\n")
 	}
 	return subject, b.String()
-}
-
-func sevPrefix(sev string) string {
-	switch sev {
-	case Critical:
-		return "CRITICAL: "
-	case Warning:
-		return "Warning: "
-	}
-	return ""
-}
-
-func plural(n int) string {
-	if n == 1 {
-		return ""
-	}
-	return "s"
 }
 
 // senderDomain is the platform domain of the web app's host (uplance.email),

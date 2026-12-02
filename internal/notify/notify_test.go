@@ -742,3 +742,42 @@ func TestDAVOverLimitAlert(t *testing.T) {
 		t.Fatalf("alert: %+v", al)
 	}
 }
+
+// The booking pause alert is mailed in each recipient's language (German
+// unless the account chose English); a mail with an English-only alert in
+// it stays English.
+func TestBookingPausedAlertInRecipientsLanguage(t *testing.T) {
+	h := start(t, testHooks{})
+	h.env.Domain("uplance.test")
+	boss := h.env.Admin("boss@uplance.test", pw)
+	ann := h.env.Admin("ann@uplance.test", pw)
+	joe := h.env.User("joe@uplance.test", pw)
+	ctx := context.Background()
+	if err := h.env.App.Store.SetUserSetting(ctx, ann.ID, "web.language", "en"); err != nil {
+		t.Fatal(err)
+	}
+	h.env.App.Bus.Publish(events.Event{Type: "booking.paused", UserID: boss.ID, Data: map[string]any{"userId": joe.ID, "bounces": 6}})
+	eventually(t, "alert mails", func() bool { return len(h.out.sent()) == 2 })
+	subjects := map[string]string{}
+	for _, m := range h.out.sent() {
+		subjects[m.To] = m.Subject
+	}
+	if s := subjects["boss@uplance.test"]; s != "[Uplance Mail] Warnung: Buchungsseiten nach Rückläufern pausiert" {
+		t.Errorf("German subject: %q", s)
+	}
+	if s := subjects["ann@uplance.test"]; s != "[Uplance Mail] Warning: Booking pages paused after bounces" {
+		t.Errorf("English subject: %q", s)
+	}
+
+	ps := []pendingAlert{{Severity: Warning, Title: "Booking pages paused after bounces", Body: "6 times", TitleDE: "Buchungsseiten pausiert", BodyDE: "6-mal"},
+		{Severity: Critical, Title: "Disk space low"}}
+	if subj, body := h.svc.renderMail(ps[:1], false, "de"); !strings.Contains(subj, "Buchungsseiten pausiert") || !strings.Contains(body, "6-mal") {
+		t.Errorf("German mail: %q %q", subj, body)
+	}
+	if subj, body := h.svc.renderMail(ps, false, "de"); subj != "[Uplance Mail] 2 alerts" || !strings.Contains(body, "Booking pages paused") {
+		t.Errorf("mixed mail: %q %q", subj, body)
+	}
+	if subj, _ := h.svc.renderMail(ps[:1], true, "de"); subj != "[Uplance Mail] Tägliche Zusammenfassung: 1 Meldung" {
+		t.Errorf("German digest: %q", subj)
+	}
+}

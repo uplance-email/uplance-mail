@@ -16,7 +16,9 @@
 // were published to every admin collapse into one alert, and a repeat of
 // the same alert within the dedupe window only bumps its count. After an
 // alert is stored (or its read state changes) "notify.alert" is published
-// to every admin so the unread badge can refresh.
+// to every admin so the unread badge can refresh. Alerts are in English;
+// one with German texts too (Alert.TitleDE, so far booking.paused) is mailed
+// in German to recipients whose account is not set to English (mail.go).
 //
 // Mail push: every "message.added" into a user's INBOX (never Junk) that is
 // new and unseen goes to that user's subscribed devices, with sender and

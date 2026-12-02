@@ -205,6 +205,10 @@ type Alert struct {
 	Body     string
 	Link     string
 	DedupeOn string // identity of "the same alert"; "" = title+body
+	// TitleDE and BodyDE are the German texts for the alert mail to
+	// German-speaking recipients (mail.go); "" = English only.
+	TitleDE string
+	BodyDE  string
 }
 
 // onAdminEvent turns a bus event published to admins into an alert.
@@ -408,6 +412,10 @@ func (s *service) describe(ctx context.Context, typ string, evUser int64, d map[
 		al.Title = "Booking pages paused after bounces"
 		al.Body = fmt.Sprintf("Booking request mails of this account bounced %s times in 24 hours (made-up addresses?). Its booking pages "+
 			"take no requests until the count drops; its own mail is not affected. The owner got a notice.", or(str("bounces"), "?"))
+		al.TitleDE = "Buchungsseiten nach Rückläufern pausiert"
+		al.BodyDE = fmt.Sprintf("Bestätigungsanfragen dieses Kontos sind in 24 Stunden %s-mal unzustellbar zurückgekommen (Fantasieadressen?). "+
+			"Seine Buchungsseiten nehmen keine Anfragen an, bis die Zahl sinkt; sein eigener Mailversand ist nicht betroffen. "+
+			"Der Inhaber hat eine Mitteilung bekommen.", or(str("bounces"), "?"))
 	case "jobs.apply_limit":
 		// The limit only: nothing about the clients.
 		al.Link = "/admin/jobs"
@@ -480,8 +488,9 @@ func (s *service) raise(ctx context.Context, al Alert) (bool, error) {
 		if pref.Email {
 			mail = "pending"
 		}
-		res, err := tx.ExecContext(ctx, `INSERT INTO notify_alerts (kind, severity, title, body, link, dedupe_key, created_at, last_at, mail_state)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, al.Kind, k.Severity, al.Title, al.Body, al.Link, key, now.UnixMilli(), now.UnixMilli(), mail)
+		res, err := tx.ExecContext(ctx, `INSERT INTO notify_alerts (kind, severity, title, body, link, dedupe_key, created_at, last_at, mail_state,
+			title_de, body_de) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, al.Kind, k.Severity, al.Title, al.Body, al.Link, key, now.UnixMilli(),
+			now.UnixMilli(), mail, al.TitleDE, al.BodyDE)
 		if err != nil {
 			return err
 		}
