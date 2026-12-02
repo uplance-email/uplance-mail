@@ -81,6 +81,17 @@ of its own` (development falls back to the old inline mode). Before you set it:
   Turnstile may show its harder checks there. The former web hosts (`UPLANCEMAIL_WEB_REDIRECT_FROM`) redirect every
   page load to the public URL and never frame it.
 - **Booking pages** (`/book/<slug>`) frame the same captcha page; nothing else to configure.
+- **Form binding**: the widget is rendered with an action per form (`signup`, `booking`); siteverify must answer that
+  action and the captcha host's name, so a token solved for one form or on another host is refused.
+
+Testing locally (development mode, `-env dev`), two ways:
+
+- **Cloudflare's test keys**: site key `1x00000000000000000000AA` (always passes; `2x…` always fails, `3x…` forces an
+  interactive check) with secret `1x0000000000000000000000000000000AA` (passes; `2x…AA` fails, `3x…AA` answers "token
+  already spent"). Their siteverify answers carry no action and the host name `example.com`, so the action and host
+  checks are skipped for exactly these test secrets, and only in development; production never accepts them.
+- **`UPLANCEMAIL_OFFLINE=1`** with any secret: no request to Cloudflare at all; a non-empty token passes and the
+  token `fail` is refused (what the Go tests use). Without a secret, development runs without a human check.
 
 The captcha host must not be the web app's host, the mail host or a `UPLANCEMAIL_WEB_REDIRECT_FROM` host (refused).
 

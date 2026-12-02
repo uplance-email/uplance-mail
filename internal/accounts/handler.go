@@ -62,7 +62,7 @@ func newHandler(a *app.App) *handler {
 	if h.captcha != nil {
 		site, problem := captchaSiteOf(a, a.Cfg.Getenv(EnvCaptchaHost))
 		h.captchaSite = site
-		bindCaptcha(h.captcha, CaptchaActionSignup, site.hostname)
+		bindCaptcha(h.captcha, CaptchaActionSignup, site.hostname, a.Cfg.IsDev())
 		switch {
 		case problem != "" && a.Cfg.IsDev():
 			h.log.Warn("captcha origin not used, Turnstile runs inline (development only): " + problem)
@@ -370,6 +370,18 @@ type turnstile struct {
 	// hostnames the widget may have run on (the captcha origin); empty =
 	// not checked (development, Turnstile inline).
 	hostnames []string
+	// dev: development mode. Only there do Cloudflare's documented test
+	// secrets skip the action and host name checks (their answers carry
+	// no action and the host name example.com).
+	dev bool
+}
+
+// turnstileTestSecrets are Cloudflare's documented Turnstile test secret
+// keys (always passes, always fails, token already spent).
+var turnstileTestSecrets = map[string]bool{
+	"1x0000000000000000000000000000000AA": true,
+	"2x0000000000000000000000000000000AA": true,
+	"3x0000000000000000000000000000000AA": true,
 }
 
 // Turnstile actions of the forms (the web app and the captcha origin's
@@ -380,10 +392,11 @@ const (
 )
 
 // bindCaptcha binds a Turnstile verifier to a form's action and the
-// captcha origin's host name.
-func bindCaptcha(v captchaVerifier, action, hostname string) {
+// captcha origin's host name; dev is the development mode (see
+// turnstile.dev).
+func bindCaptcha(v captchaVerifier, action, hostname string, dev bool) {
 	if t, ok := v.(*turnstile); ok {
-		t.action = action
+		t.action, t.dev = action, dev
 		if hostname != "" {
 			t.hostnames = []string{strings.ToLower(hostname)}
 		}
@@ -421,6 +434,11 @@ func (t *turnstile) Verify(ctx context.Context, token string) (bool, error) {
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(nil, resp.Body, 64<<10)).Decode(&out); err != nil {
 		return false, err
+	}
+	if out.Success && t.dev && turnstileTestSecrets[t.secret] {
+		// Local testing with Cloudflare's test keys (docs/DEPLOY.md);
+		// never in production.
+		return true, nil
 	}
 	if out.Success && t.action != "" && out.Action != t.action {
 		// A token solved for another form (or none) is not accepted here.
