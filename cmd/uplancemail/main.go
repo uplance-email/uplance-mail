@@ -8,6 +8,9 @@
 //	uplancemail user passwd <email> [-password ..]
 //	uplancemail user 2fa-reset <email>             turn a user's two-factor authentication off
 //	uplancemail alias add <address> <target>...    alias, forward or catch-all (*@domain)
+//	uplancemail alias list [<domain>]              list aliases and catch-alls
+//	uplancemail alias set <address> <target>...    replace the targets of an existing alias
+//	uplancemail alias rm <address>                 delete an alias or catch-all
 //	uplancemail import poste -source <dir>         migrate a Poste.io data volume (internal/importer)
 //	uplancemail import poste-inspect -source <dir> show what the importer sees, read-only
 //	uplancemail backup run|list|restore            encrypted off-site backups (internal/backup)
@@ -84,6 +87,9 @@ Commands:
                                       version); saved under the owner, audited
   document list                       list the documents and their versions
   alias add <address> <target>...     alias / forward; <address> may be *@domain (catch-all)
+  alias list [<domain>]               list aliases and catch-alls (mailbox, forwards, enabled), read-only
+  alias set <address> <target>...     replace the targets of an existing alias (keeps its id), audited
+  alias rm <address>                  delete an alias or catch-all (never a mailbox), audited
   import poste -source DIR [-domains a,b] [-users x@a,..] [-dry-run] [-messages=false]
                                       import a Poste.io /data volume (idempotent, resumable)
   import poste-inspect -source DIR    print the Poste.io schema and mail layout (read-only)
@@ -168,6 +174,12 @@ func run(ctx context.Context, args []string, stdin io.Reader, out, errOut io.Wri
 		err = c.documentList(rest)
 	case "alias add":
 		err = c.aliasAdd(rest)
+	case "alias list":
+		err = c.aliasList(rest)
+	case "alias set":
+		err = c.aliasSet(rest)
+	case "alias rm":
+		err = c.aliasRm(rest)
 	case "import poste":
 		err = c.importPoste(rest)
 	case "import poste-inspect":
@@ -262,6 +274,11 @@ func (c *cli) open(name string, args []string, nargs int, argUsage string, defin
 		fmt.Fprintf(c.errOut, "usage: uplancemail %s %s\n", name, argUsage)
 		return errUsage
 	}
+	return c.openStore()
+}
+
+// openStore opens the store once the arguments are parsed.
+func (c *cli) openStore() error {
 	c.cfg.LogLevel = "warn" // keep command output clean
 	st, err := app.OpenStore(context.Background(), c.cfg, app.NewLogger(c.cfg, c.errOut), nil)
 	if err != nil {
@@ -760,19 +777,9 @@ func (c *cli) aliasAdd(args []string) error {
 	if local == store.CatchAllLocalPart {
 		p.Kind = store.AddressCatchAll
 	}
-	for _, t := range c.args[1:] {
-		tl, td, err := store.SplitAddress(t)
-		if err != nil {
-			return err
-		}
-		target := tl + "@" + td
-		if u, err := c.st.UserByEmail(ctx, target); err == nil && u.Email == target && p.UserID == 0 {
-			p.UserID = u.ID
-			continue
-		} else if err != nil && !errors.Is(err, store.ErrNotFound) {
-			return err
-		}
-		p.Forwards = append(p.Forwards, target)
+	p.UserID, p.Forwards, err = c.splitTargets(ctx, c.args[1:])
+	if err != nil {
+		return err
 	}
 	a, err := c.st.CreateAddress(ctx, p)
 	if err != nil {
@@ -794,6 +801,166 @@ func (c *cli) aliasAdd(args []string) error {
 		fmt.Fprintf(c.out, " -> forwards to %s", strings.Join(a.Forwards, ", "))
 	}
 	fmt.Fprintln(c.out, ".")
+	return nil
+}
+
+// splitTargets sorts alias targets: the first that is the login of a local
+// user becomes the owning mailbox, all others are forwards.
+func (c *cli) splitTargets(ctx context.Context, targets []string) (userID int64, forwards []string, err error) {
+	for _, t := range targets {
+		tl, td, err := store.SplitAddress(t)
+		if err != nil {
+			return 0, nil, err
+		}
+		target := tl + "@" + td
+		if u, err := c.st.UserByEmail(ctx, target); err == nil && u.Email == target && userID == 0 {
+			userID = u.ID
+			continue
+		} else if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return 0, nil, err
+		}
+		forwards = append(forwards, target)
+	}
+	return userID, forwards, nil
+}
+
+// findAlias resolves an alias or catch-all address; mailboxes are refused.
+func (c *cli) findAlias(ctx context.Context, address string) (*store.Address, error) {
+	local, domain, err := store.SplitAddress(address)
+	if err != nil {
+		return nil, err
+	}
+	d, err := c.st.DomainByName(ctx, domain)
+	if err != nil {
+		return nil, fmt.Errorf("domain %s: %w", domain, err)
+	}
+	as, err := c.st.ListAddresses(ctx, store.AddressFilter{DomainID: d.ID})
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range as {
+		if a.LocalPart == local {
+			if a.Kind != store.AddressAlias && a.Kind != store.AddressCatchAll {
+				return nil, fmt.Errorf("%s is a %s, not an alias", a.Email(), a.Kind)
+			}
+			return a, nil
+		}
+	}
+	return nil, fmt.Errorf("address %s: %w", local+"@"+domain, store.ErrNotFound)
+}
+
+func (c *cli) ownerEmail(ctx context.Context, userID int64) string {
+	if userID == 0 {
+		return ""
+	}
+	if u, err := c.st.UserByID(ctx, userID); err == nil && u != nil {
+		return u.Email
+	}
+	return fmt.Sprintf("user#%d", userID)
+}
+
+// aliasList prints the aliases and catch-alls of all domains or one.
+func (c *cli) aliasList(args []string) error {
+	if err := c.parse("alias list", args, nil); err != nil {
+		return err
+	}
+	if len(c.args) > 1 {
+		fmt.Fprintln(c.errOut, "usage: uplancemail alias list [<domain>]")
+		return errUsage
+	}
+	if err := c.openStore(); err != nil {
+		return err
+	}
+	ctx := context.Background()
+	var f store.AddressFilter
+	if len(c.args) == 1 {
+		d, err := c.st.DomainByName(ctx, strings.ToLower(c.args[0]))
+		if err != nil {
+			return fmt.Errorf("domain %s: %w", c.args[0], err)
+		}
+		f.DomainID = d.ID
+	}
+	as, err := c.st.ListAddresses(ctx, f)
+	if err != nil {
+		return err
+	}
+	w := tabwriter.NewWriter(c.out, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(w, "ADDRESS	MAILBOX	FORWARDS	ENABLED")
+	for _, a := range as {
+		if a.Kind != store.AddressAlias && a.Kind != store.AddressCatchAll {
+			continue
+		}
+		owner, fwd := c.ownerEmail(ctx, a.UserID), strings.Join(a.Forwards, ", ")
+		if owner == "" {
+			owner = "-"
+		}
+		if fwd == "" {
+			fwd = "-"
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\t%v\n", a.Email(), owner, fwd, a.Enabled)
+	}
+	return w.Flush()
+}
+
+// aliasSet replaces the targets of an existing alias in place (same id).
+func (c *cli) aliasSet(args []string) error {
+	if err := c.open("alias set", args, -2, "<address> <target>...", nil); err != nil {
+		return err
+	}
+	ctx := context.Background()
+	a, err := c.findAlias(ctx, c.args[0])
+	if err != nil {
+		return err
+	}
+	userID, forwards, err := c.splitTargets(ctx, c.args[1:])
+	if err != nil {
+		return err
+	}
+	oldOwner := c.ownerEmail(ctx, a.UserID)
+	if err := c.st.Write(ctx, func(tx *store.Tx) error {
+		return tx.SetAddressDestination(ctx, a.ID, userID, forwards)
+	}); err != nil {
+		return err
+	}
+	if err := domains.ApproveForwards(ctx, c.st, a.ID, forwards); err != nil {
+		return err
+	}
+	n, err := c.st.AddressByID(ctx, a.ID)
+	if err != nil {
+		return err
+	}
+	c.audit("address.update", n.Email(), map[string]any{
+		"old_owner": oldOwner, "old_forwards": a.Forwards,
+		"owner": c.ownerEmail(ctx, n.UserID), "forwards": n.Forwards,
+	})
+	fmt.Fprintf(c.out, "Updated %s %s", n.Kind, n.Email())
+	if n.UserID != 0 {
+		fmt.Fprintf(c.out, " -> mailbox of %s", c.ownerEmail(ctx, n.UserID))
+	}
+	if len(n.Forwards) > 0 {
+		fmt.Fprintf(c.out, " -> forwards to %s", strings.Join(n.Forwards, ", "))
+	}
+	fmt.Fprintln(c.out, ".")
+	return nil
+}
+
+// aliasRm deletes an alias or catch-all; mailboxes are refused.
+func (c *cli) aliasRm(args []string) error {
+	if err := c.open("alias rm", args, 1, "<address>", nil); err != nil {
+		return err
+	}
+	ctx := context.Background()
+	a, err := c.findAlias(ctx, c.args[0])
+	if err != nil {
+		return err
+	}
+	if err := c.st.DeleteAddress(ctx, a.ID); err != nil {
+		return err
+	}
+	c.audit("address.delete", a.Email(), map[string]any{
+		"kind": a.Kind, "owner": c.ownerEmail(ctx, a.UserID), "forwards": a.Forwards,
+	})
+	fmt.Fprintf(c.out, "Removed %s %s.\n", a.Kind, a.Email())
 	return nil
 }
 

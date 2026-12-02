@@ -314,3 +314,79 @@ func TestServeStartsAndStops(t *testing.T) {
 		t.Errorf("shutdown not logged: %s", log)
 	}
 }
+
+func TestAliasListSetRm(t *testing.T) {
+	dir := t.TempDir()
+	getenv := func(k string) string {
+		if k == "UPLANCEMAIL_DATA_DIR" {
+			return dir
+		}
+		return ""
+	}
+	cmd := func(wantCode int, args ...string) string {
+		t.Helper()
+		var out, errOut bytes.Buffer
+		if code := run(context.Background(), args, strings.NewReader(""), &out, &errOut, getenv); code != wantCode {
+			t.Fatalf("uplancemail %s: exit %d, want %d\nstdout: %s\nstderr: %s", strings.Join(args, " "), code, wantCode, &out, &errOut)
+		}
+		return out.String() + errOut.String()
+	}
+	cmd(0, "domain", "add", "example.test")
+	cmd(0, "user", "add", "alice@example.test", "-password", "fluffy cloud ladder 42")
+	cmd(0, "user", "add", "bob@example.test", "-password", "fluffy cloud ladder 43")
+	cmd(0, "alias", "add", "team@example.test", "alice@example.test", "ext@elsewhere.test")
+
+	out := cmd(0, "alias", "list")
+	if !strings.Contains(out, "team@example.test") || !strings.Contains(out, "alice@example.test") ||
+		!strings.Contains(out, "ext@elsewhere.test") || !strings.Contains(out, "true") || strings.Contains(out, "bob@example.test") {
+		t.Fatalf("alias list: %s", out)
+	}
+	if out := cmd(0, "alias", "list", "example.test"); !strings.Contains(out, "team@example.test") {
+		t.Fatalf("alias list domain: %s", out)
+	}
+	cmd(1, "alias", "list", "nope.test")
+
+	idOf := func() int64 {
+		t.Helper()
+		ctx := context.Background()
+		st, err := store.Open(ctx, store.Options{Dir: dir})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer st.Close()
+		d, _ := st.DomainByName(ctx, "example.test")
+		as, _ := st.ListAddresses(ctx, store.AddressFilter{DomainID: d.ID})
+		for _, a := range as {
+			if a.LocalPart == "team" {
+				return a.ID
+			}
+		}
+		return 0
+	}
+	before := idOf()
+	if before == 0 {
+		t.Fatal("alias not found")
+	}
+	cmd(0, "alias", "set", "team@example.test", "bob@example.test", "other@elsewhere.test")
+	if idOf() != before {
+		t.Fatal("alias set changed the address id")
+	}
+	out = cmd(0, "alias", "list")
+	if !strings.Contains(out, "bob@example.test") || !strings.Contains(out, "other@elsewhere.test") ||
+		strings.Contains(out, "alice@example.test") || strings.Contains(out, "ext@elsewhere.test") {
+		t.Fatalf("alias set result: %s", out)
+	}
+	cmd(1, "alias", "set", "missing@example.test", "bob@example.test")
+	cmd(1, "alias", "set", "alice@example.test", "bob@example.test") // a mailbox
+	cmd(2, "alias", "set", "team@example.test")
+
+	cmd(1, "alias", "rm", "alice@example.test") // a mailbox
+	cmd(0, "alias", "rm", "team@example.test")
+	if out := cmd(0, "alias", "list"); strings.Contains(out, "team@example.test") {
+		t.Fatalf("alias rm: %s", out)
+	}
+	cmd(1, "alias", "rm", "team@example.test")
+	if out := cmd(0, "user", "list"); !strings.Contains(out, "alice@example.test") {
+		t.Fatalf("mailbox gone: %s", out)
+	}
+}
