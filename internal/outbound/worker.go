@@ -574,6 +574,15 @@ func (q *Queue) backoff(n int) time.Duration {
 // the message when nothing is pending.
 func (q *Queue) record(ctx context.Context, m *qmessage, batch []qrcpt, outcomes []outcome) error {
 	now := q.now()
+	// Booking mail on behalf of the user (submit.SourceBooking): bounces
+	// count for the account; the visitor's address is masked once done.
+	onBehalf := submit.OnBehalf(m.Kind, m.Source, m.UserID)
+	evRcpt := func(r string) string {
+		if onBehalf {
+			return store.MaskRecipient(r)
+		}
+		return r
+	}
 	// Bounces of mail from one of the user's aliases count for the alias
 	// (aliasblock.go), not for the account's bounce flag.
 	alias := ""
@@ -672,6 +681,11 @@ func (q *Queue) record(ctx context.Context, m *qmessage, batch []qrcpt, outcomes
 				res, err = tx.ExecContext(ctx, `UPDATE outbound_rcpts SET status = ?, attempts = attempts + 1, last_attempt_at = ?, last_code = ?,
 					last_status = ?, last_error = ?, remote_mta = ?, done_at = ? WHERE id = ? AND status = 'queued'`,
 					status, now.UnixMilli(), o.code, o.status, o.diag(), o.remoteMTA, now.UnixMilli(), r.ID)
+				if err == nil && onBehalf {
+					// Booking visitors: the address is not kept once done
+					// (submit.SourceBooking).
+					_, err = tx.ExecContext(ctx, `UPDATE outbound_rcpts SET rcpt = ? WHERE id = ?`, store.MaskRecipient(r.Rcpt), r.ID)
+				}
 			default:
 				next := now.Add(q.backoff(r.Attempts + 1))
 				if deadline := m.CreatedAt.Add(q.opts.MaxAge + r.Wait); next.After(deadline) {
@@ -699,7 +713,7 @@ func (q *Queue) record(ctx context.Context, m *qmessage, batch []qrcpt, outcomes
 			case o.perm:
 				counts["failed"]++
 				finished++
-				if m.Kind == submit.KindUser && m.UserID > 0 {
+				if (m.Kind == submit.KindUser || onBehalf) && m.UserID > 0 {
 					bounces++
 				}
 				// Pool mail to an address that does not exist (hardBounce):
@@ -712,13 +726,13 @@ func (q *Queue) record(ctx context.Context, m *qmessage, batch []qrcpt, outcomes
 				}
 				if m.UserID > 0 {
 					evs = append(evs, events.Event{Type: EventFailed, UserID: m.UserID,
-						Data: map[string]any{"queueId": m.ID, "rcpt": r.Rcpt, "status": o.status, "error": o.diag(), "subject": m.Subject}})
+						Data: map[string]any{"queueId": m.ID, "rcpt": evRcpt(r.Rcpt), "status": o.status, "error": o.diag(), "subject": m.Subject}})
 				}
 			default:
 				counts["deferred"]++
 				if notified[r.Rcpt] && m.UserID > 0 {
 					evs = append(evs, events.Event{Type: EventDelayed, UserID: m.UserID,
-						Data: map[string]any{"queueId": m.ID, "rcpt": r.Rcpt, "status": o.status, "error": o.diag(), "subject": m.Subject}})
+						Data: map[string]any{"queueId": m.ID, "rcpt": evRcpt(r.Rcpt), "status": o.status, "error": o.diag(), "subject": m.Subject}})
 				}
 			}
 		}
@@ -790,7 +804,11 @@ func (q *Queue) record(ctx context.Context, m *qmessage, batch []qrcpt, outcomes
 		case !o.ok:
 			lvl = map[bool]string{true: "bounced", false: "deferred"}[o.perm]
 		}
-		q.log.Info("delivery attempt", "queue_id", m.ID, "rcpt", batch[i].Rcpt, "result", lvl, "local", o.local, "mta", o.remoteMTA, "diag", o.diag())
+		rcpt := batch[i].Rcpt
+		if onBehalf {
+			rcpt = store.MaskRecipient(rcpt)
+		}
+		q.log.Info("delivery attempt", "queue_id", m.ID, "rcpt", rcpt, "result", lvl, "local", o.local, "mta", o.remoteMTA, "diag", o.diag())
 	}
 	if bounces > 0 && alias != "" {
 		q.checkAliasBounceRate(ctx, m.UserID, alias)
