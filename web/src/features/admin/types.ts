@@ -160,6 +160,10 @@ export type InstanceSettings = {
   unconfirmedNumbers: number;
   /** Where postmaster@ and abuse@ of the platform domains go (delivery.role_addresses). */
   roleAddresses: { mode: RoleAddressMode; addresses: string[] };
+  /** The custom plan contact as stored (sales.booking_url, sales.email; "" = none / the default); missing on older servers. */
+  sales?: { bookingUrl: string; email: string };
+  /** What an empty sales.email stands for. */
+  salesEmailDefault?: string;
 };
 
 export type RoleAddressMode = "admins" | "off" | "list";

@@ -8,6 +8,7 @@ import { StripePanel } from "./billing/StripePanel";
 import { t as liveT, useT, type Key } from "./i18n";
 import { t as poolT } from "./pools/i18n";
 import { ReferralSettingsPanel } from "./referral/ReferralSettings";
+import { SalesSettingsPanel } from "./SalesSettings";
 import { TierPoolField, usePoolNames } from "./pools/TierPool";
 import type { Tier } from "./types";
 
@@ -34,6 +35,7 @@ export function TiersPage() {
       {error && <Alert tone="error">{error}</Alert>}
       <StripePanel />
       <ReferralSettingsPanel />
+      <SalesSettingsPanel />
       {!data ? !error && <Spinner /> : data.map(tier => (
         <Panel key={tier.id}>
           <PanelHead title={<>{tier.name} {tier.isDefault && <Chip tone="owner">{t("admin.chipDefault")}</Chip>}</>} icon="package"

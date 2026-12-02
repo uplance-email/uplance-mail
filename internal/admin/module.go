@@ -40,7 +40,7 @@
 //	DELETE /api/admin/domains/{id}
 //	GET    /api/admin/tiers  POST /api/admin/tiers  PUT|DELETE /api/admin/tiers/{id}
 //	GET    /api/admin/reserved-names  POST /api/admin/reserved-names  DELETE /api/admin/reserved-names/{name}
-//	GET    /api/admin/settings  PUT /api/admin/settings   {signupEnabled, webEmailLogin}
+//	GET    /api/admin/settings  PUT /api/admin/settings   {signupEnabled, webEmailLogin, roleAddresses, sales}
 //	                                             (GET adds users, unconfirmedNumbers)
 //	GET    /api/admin/audit                      ?action=&actor=&user=&q=&cursor=&limit=
 //
