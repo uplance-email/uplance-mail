@@ -15,7 +15,8 @@ import (
 	"strings"
 )
 
-// turnstileOrigin serves the Cloudflare Turnstile captcha used on /signup.
+// turnstileOrigin serves the Cloudflare Turnstile captcha used on /signup;
+// in the app's CSP only in development's inline mode (SetCaptcha).
 const turnstileOrigin = "https://challenges.cloudflare.com"
 
 var inlineScriptRe = regexp.MustCompile(`(?is)<script(?:\s[^>]*)?>(.*?)</script>`)
@@ -47,7 +48,20 @@ func (s *Server) appCSP() string {
 	}
 	// wasm-unsafe-eval: the browser derives keys with Argon2id in WebAssembly
 	// (docs/E2EE.md, stage B); it allows compiling WASM, not eval().
-	script += " 'wasm-unsafe-eval' " + turnstileOrigin
+	script += " 'wasm-unsafe-eval'"
+	// The sign-up captcha runs on an origin of its own, which the app only
+	// frames (internal/accounts/captcha.go). Only development without one
+	// loads Turnstile's script into the app itself.
+	s.routesMu.Lock()
+	frame := "frame-src 'self' blob:"
+	if s.captchaFrame != "" {
+		frame += " " + s.captchaFrame
+	}
+	if s.captchaInline {
+		script += " " + turnstileOrigin
+		frame += " " + turnstileOrigin
+	}
+	s.routesMu.Unlock()
 	return strings.Join([]string{
 		"default-src 'self'",
 		script,
@@ -61,7 +75,7 @@ func (s *Server) appCSP() string {
 		"media-src 'self' data: blob:",
 		"font-src 'self' data:",
 		"connect-src 'self'",
-		"frame-src 'self' blob: " + turnstileOrigin,
+		frame,
 		"object-src 'none'",
 		"base-uri 'self'",
 		"form-action 'self'",

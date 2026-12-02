@@ -60,7 +60,23 @@ built-in default). The ones you must set:
 | `UPLANCEMAIL_OUTBOUND_IP_MODE` | `ipv4` (default in the compose file; the container has no IPv6) |
 
 Sign-up protection: set `UPLANCEMAIL_ACCOUNTS_TURNSTILE_SITEKEY` and `_SECRET` (Cloudflare Turnstile) before you open
-sign-up to the public.
+sign-up to the public, **and** `UPLANCEMAIL_CAPTCHA_HOST` (e.g. `captcha.example.com`). Turnstile's script runs only
+on that origin of its own, in a frame of the sign-up page (`internal/accounts/captcha.go`), never in the web app's
+origin, which holds the password and the keys. In production a Turnstile secret without a captcha host keeps public
+sign-up **closed** and the start logs `public sign-up is disabled: production serves the captcha only from an origin
+of its own` (development falls back to the old inline mode). Before you set it:
+
+- **DNS**: `captcha.example.com` A (and AAAA if the host has IPv6) → the same address as the web app.
+- **Certificate**: with native HTTPS and ACME (docs/RAMOS.md) the server adds the captcha host to its certificate by
+  itself; also list it in `UPLANCEMAIL_ACME_DOMAINS` so every order contains it. Behind a reverse proxy, route
+  `Host(captcha.example.com)` to the same backend (port 8080) and give it a certificate there.
+- **Turnstile**: add `captcha.example.com` to the site key's host names in the Cloudflare dashboard (the widget now
+  runs on that host).
+- **Check**: `curl -sI https://captcha.example.com/turnstile` → 200 with
+  `Content-Security-Policy: … frame-ancestors https://mail.example.com`; anything else on that host is a 404; the
+  sign-up page shows the captcha in a frame.
+
+The captcha host must not be the web app's host, the mail host or a `UPLANCEMAIL_WEB_REDIRECT_FROM` host (refused).
 
 ## 3. Certificates for the mail ports (`tls-mode acme`)
 

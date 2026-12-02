@@ -240,7 +240,7 @@ export function SignupPage() {
         {fields.acceptTerms && <small className="hint" style={{ color: "var(--danger-text)" }}>{fields.acceptTerms}</small>}
         {cfg.turnstileSiteKey && (
           <div className="stack" style={{ gap: "0.35rem" }}>
-            {captchaStarted && <Turnstile siteKey={cfg.turnstileSiteKey} onToken={setCaptcha} resetKey={captchaReset} onError={() => setCaptchaBroken(true)} />}
+            {captchaStarted && <Turnstile siteKey={cfg.turnstileSiteKey} frameUrl={cfg.captchaUrl} lang={locale === "en" ? "en" : "de"} onToken={setCaptcha} resetKey={captchaReset} onError={() => setCaptchaBroken(true)} />}
             <small className="hint">{t.rich("signup.turnstileNotice", {
               privacy: s => <a href={legalHref(locale === "en" ? "/privacy" : "/datenschutz")} target="_blank" rel="noreferrer">{s}</a>,
             })}</small>

@@ -113,6 +113,21 @@ type Server struct {
 	routes      []Route
 	crossOrigin []string                // AllowCrossOrigin patterns
 	hosts       map[string]http.Handler // HandleHost: whole hosts served by another handler
+
+	// The captcha in the app's CSP (SetCaptcha): the origin the sign-up page
+	// may frame, or (development only) Turnstile's script inline.
+	captchaFrame  string
+	captchaInline bool
+}
+
+// SetCaptcha tells the app's CSP about the sign-up captcha
+// (internal/accounts/captcha.go): frameOrigin is the captcha's own origin,
+// which the app may frame; inline allows Turnstile's script and frames in
+// the app itself (development without a captcha origin). Call it in Init.
+func (s *Server) SetCaptcha(frameOrigin string, inline bool) {
+	s.routesMu.Lock()
+	s.captchaFrame, s.captchaInline = frameOrigin, inline
+	s.routesMu.Unlock()
 }
 
 // CloseStreams ends all long-lived responses (the SSE streams) so that a

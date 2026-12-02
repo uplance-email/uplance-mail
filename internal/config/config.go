@@ -390,6 +390,8 @@ func (c *Config) Finish() error {
 				return fmt.Errorf("config: web-redirect-from %q is not a public host name", h)
 			case h == strings.ToLower(strings.TrimSuffix(strings.TrimSpace(c.Getenv("UPLANCEMAIL_PAY_HOST")), ".")):
 				return fmt.Errorf("config: web-redirect-from %q is the payment host (UPLANCEMAIL_PAY_HOST)", h)
+			case h == strings.ToLower(strings.TrimSuffix(strings.TrimSpace(c.Getenv("UPLANCEMAIL_CAPTCHA_HOST")), ".")):
+				return fmt.Errorf("config: web-redirect-from %q is the captcha host (UPLANCEMAIL_CAPTCHA_HOST)", h)
 			}
 		}
 		hosts := c.WebRedirectHosts()

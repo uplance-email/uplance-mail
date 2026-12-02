@@ -31,7 +31,10 @@ type signupConfigDTO struct {
 	Enabled          bool     `json:"enabled"`
 	Domains          []string `json:"domains"`
 	TurnstileSiteKey string   `json:"turnstileSiteKey"` // "" = no captcha
-	TermsURL         string   `json:"termsUrl"`
+	// CaptchaURL is the captcha origin's page the sign-up page frames
+	// (captcha.go); "" with a site key = the inline mode (development only).
+	CaptchaURL string `json:"captchaUrl"`
+	TermsURL   string `json:"termsUrl"`
 	// TermsVersion is the version of the terms a sign-up accepts now
 	// (internal/legal/terms); the browser sends it back with the sign-up.
 	TermsVersion      string `json:"termsVersion"`
@@ -141,6 +144,7 @@ func (h *handler) signupConfig(w http.ResponseWriter, r *http.Request) error {
 		MinPasswordLength: auth.MinPasswordLength, MinLocalLength: minLocal, MaxLocalLength: maxLocal, KDF: h.a.Keys.KDF(), Paired: pairs}
 	if h.captcha != nil {
 		dto.TurnstileSiteKey = h.cfg.turnstileSiteKey
+		dto.CaptchaURL = h.captchaURL()
 	}
 	httpapi.JSON(w, http.StatusOK, dto)
 	return nil

@@ -9,7 +9,7 @@
 //   uplance-parse   crypto/sanitize.ts         DOMParser input: inert documents, nothing runs or loads
 //   uplance-frame   features/mail/SandboxedFrame.tsx  srcdoc of its own sandboxed iframe (no scripts, own origin)
 //   uplance-static  components/ui/Icon.tsx     the icon sprite, a build-time constant
-//   uplance-script  features/auth/Turnstile.tsx  the Turnstile script, one fixed URL
+//   uplance-script  features/auth/Turnstile.tsx  the Turnstile script, one fixed URL (development inline mode only)
 //   default         lib/ttDefault.ts           script URLs of our own bundle (workers, /sw.js), nothing else
 //   dompurify       DOMPurify's own, for its parsing inside the sanitizer
 //

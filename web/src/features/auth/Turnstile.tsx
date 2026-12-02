@@ -1,3 +1,11 @@
+// Cloudflare Turnstile on the sign-up page. Its script cannot be pinned
+// (no subresource integrity), so in production it never runs in this
+// document, which holds the password and the keys: the page frames the
+// captcha origin (internal/accounts/captcha.go, frameUrl), which posts the
+// token back. Messages count only from that frame and that origin.
+// Development without a captcha origin loads the script inline (the server's
+// CSP allows it only then).
+
 import { useEffect, useRef } from "react";
 import { dom, scriptURLPolicy } from "@/lib/tt";
 
@@ -31,14 +39,88 @@ function loadTurnstile(): Promise<TurnstileApi> {
   return loading;
 }
 
+type Props = {
+  siteKey: string;
+  /** The captcha origin's page; without it Turnstile runs inline (development). */
+  frameUrl?: string;
+  lang?: "de" | "en";
+  onToken: (token: string) => void;
+  resetKey?: number;
+  onError?: () => void;
+};
+
 /**
- * Cloudflare Turnstile. Calls onToken with a fresh token, or "" when it
- * expires or fails. Bump resetKey to get a new token after a failed submit
- * (tokens are single-use).
+ * Calls onToken with a fresh token, or "" when it expires or fails. Bump
+ * resetKey to get a new token after a failed submit (tokens are single-use).
  */
-export function Turnstile({ siteKey, onToken, resetKey = 0, onError }: {
-  siteKey: string; onToken: (token: string) => void; resetKey?: number; onError?: () => void;
-}) {
+export function Turnstile(p: Props) {
+  return p.frameUrl ? <TurnstileFrame {...p} frameUrl={p.frameUrl} /> : <TurnstileInline {...p} />;
+}
+
+/** The origin of a captcha page URL, or null when it is not a separate http(s) origin. */
+function captchaOrigin(frameUrl: string): string | null {
+  try {
+    const u = new URL(frameUrl);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+    if (u.origin === window.location.origin) return null; // the whole point is another origin
+    return u.origin;
+  } catch {
+    return null;
+  }
+}
+
+function TurnstileFrame({ frameUrl, lang = "de", onToken, resetKey = 0, onError }: Props & { frameUrl: string }) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  const cb = useRef(onToken);
+  cb.current = onToken;
+  const err = useRef(onError);
+  err.current = onError;
+  const origin = captchaOrigin(frameUrl);
+
+  useEffect(() => {
+    if (!origin) {
+      err.current?.();
+      return;
+    }
+    const onMessage = (e: MessageEvent) => {
+      // Only our frame, only from the captcha origin.
+      if (e.origin !== origin || !frame.current || e.source !== frame.current.contentWindow) return;
+      const d: unknown = e.data;
+      if (!d || typeof d !== "object" || (d as { type?: unknown }).type !== "uplance-captcha") return;
+      const m = d as { token?: unknown; error?: unknown };
+      if (m.error === true) err.current?.();
+      if (typeof m.token === "string" && m.token.length <= 4096) cb.current(m.token);
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [origin]);
+
+  useEffect(() => {
+    if (resetKey && origin && frame.current?.contentWindow) {
+      frame.current.contentWindow.postMessage({ type: "uplance-captcha-reset" }, origin);
+      cb.current("");
+    }
+  }, [resetKey, origin]);
+
+  if (!origin) return null;
+  const src = new URL(frameUrl);
+  src.searchParams.set("lang", lang);
+  src.searchParams.set("theme", "dark");
+  return (
+    <iframe
+      ref={frame}
+      src={src.toString()}
+      title="Captcha"
+      // Its own origin (allow-same-origin keeps the captcha origin, never ours);
+      // popups for Cloudflare's privacy links.
+      sandbox="allow-scripts allow-same-origin allow-popups"
+      referrerPolicy="no-referrer"
+      style={{ border: 0, width: 300, maxWidth: "100%", height: 70, display: "block" }}
+    />
+  );
+}
+
+function TurnstileInline({ siteKey, onToken, resetKey = 0, onError }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const id = useRef<string | null>(null);
   const cb = useRef(onToken);

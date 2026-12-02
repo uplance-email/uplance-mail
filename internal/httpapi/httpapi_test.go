@@ -118,7 +118,7 @@ func TestSPAAndSecurityHeaders(t *testing.T) {
 	// The app page allows exactly its own inline script; the API is inert.
 	sum := sha256.Sum256([]byte(themeScript))
 	csp := do(s, "GET", "/", "").Header().Get("Content-Security-Policy")
-	if !strings.Contains(csp, "script-src 'self' 'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"' 'wasm-unsafe-eval' "+turnstileOrigin+";") ||
+	if !strings.Contains(csp, "script-src 'self' 'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"' 'wasm-unsafe-eval';") || strings.Contains(csp, turnstileOrigin) ||
 		strings.Contains(csp, "script-src 'self' 'unsafe-inline'") || !strings.Contains(csp, "frame-ancestors 'none'") ||
 		!strings.Contains(csp, "img-src 'self' data: blob:;") {
 		t.Errorf("app CSP: %s", csp)

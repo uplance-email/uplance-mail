@@ -6,6 +6,11 @@ export type SignupConfig = {
   domains: string[];
   /** "" = no captcha. */
   turnstileSiteKey: string;
+  /**
+   * The captcha origin's page to frame (internal/accounts/captcha.go);
+   * "" with a site key = Turnstile inline (development only).
+   */
+  captchaUrl?: string;
   termsUrl: string;
   /** Version of the terms a sign-up accepts now (internal/legal/terms); sent back with the sign-up. */
   termsVersion?: string;

@@ -39,8 +39,10 @@ type handler struct {
 	// captchaMissing keeps sign-up closed in production without a Turnstile
 	// secret: open sign-up without a human check invites mass registration.
 	captchaMissing bool
-	html           *bluemonday.Policy
-	now            func() time.Time
+	// captchaSite is the captcha origin (captcha.go); zero: none set.
+	captchaSite captchaSite
+	html        *bluemonday.Policy
+	now         func() time.Time
 }
 
 func newHandler(a *app.App) *handler {
@@ -56,11 +58,28 @@ func newHandler(a *app.App) *handler {
 		h.captchaMissing = true
 		h.log.Error("public sign-up is disabled: production requires a Turnstile secret (UPLANCEMAIL_ACCOUNTS_TURNSTILE_SECRET)")
 	}
+	if h.captcha != nil {
+		site, problem := captchaSiteOf(a, a.Cfg.Getenv(EnvCaptchaHost))
+		h.captchaSite = site
+		switch {
+		case problem != "" && a.Cfg.IsDev():
+			h.log.Warn("captcha origin not used, Turnstile runs inline (development only): " + problem)
+		case problem != "":
+			h.captchaMissing, h.captcha = true, nil
+			h.log.Error("public sign-up is disabled: " + problem)
+		case site.hostname == "" && !a.Cfg.IsDev():
+			// Never Turnstile's script in the mail app's origin in production.
+			h.captchaMissing, h.captcha = true, nil
+			h.log.Error("public sign-up is disabled: production serves the captcha only from an origin of its own; set " +
+				EnvCaptchaHost + " (e.g. captcha.uplance.email), with its DNS name and certificate (docs/DEPLOY.md)")
+		}
+	}
 	return h
 }
 
 func (h *handler) routes() {
 	api := h.api
+	h.registerCaptcha()
 	h.keyRoutes()
 	// signup
 	api.Public("GET /api/auth/signup/config", h.signupConfig)
