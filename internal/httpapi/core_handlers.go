@@ -125,8 +125,9 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, token stri
 		if err := s.endSession(r.Context(), token); err != nil {
 			s.log.Warn("ending a duplicate session failed", "user", u.ID, "err", err)
 		}
+		w.Header().Set(AccountSignedInHeader, strconv.Itoa(other))
 		s.WriteError(w, r, &Error{Status: http.StatusConflict, Code: "account_signed_in",
-			Message: "This account is already signed in in this browser.", Fields: map[string]string{"slot": strconv.Itoa(other)}})
+			Message: "This account is already signed in in this browser."})
 		return
 	}
 	// A session this slot held before (another sign-in in the same slot)

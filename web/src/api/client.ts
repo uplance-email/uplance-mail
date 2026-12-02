@@ -12,7 +12,7 @@
 // slot is refused; failures are {"error":{"code","message","fields"?}};
 // lists are {items, nextCursor}.
 
-import { accountHeaders, answeredBySlot } from "./account";
+import { ACCOUNT_SIGNED_IN_HEADER, accountHeaders, answeredBySlot, parseSlot } from "./account";
 
 /** The body of every failed API response. */
 export type ApiErrorBody = {
@@ -32,14 +32,17 @@ export class ApiError extends Error {
   readonly fields: Record<string, string>;
   /** Seconds to wait before retrying (429), if the server said so. */
   readonly retryAfter?: number;
+  /** On "account_signed_in" (409): the account slot of this browser that already holds the account. */
+  readonly signedInSlot?: number;
 
-  constructor(status: number, code: string, message: string, fields: Record<string, string> = {}, retryAfter?: number) {
+  constructor(status: number, code: string, message: string, fields: Record<string, string> = {}, retryAfter?: number, signedInSlot?: number) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.fields = fields;
     this.retryAfter = retryAfter;
+    this.signedInSlot = signedInSlot;
   }
 }
 
@@ -309,7 +312,8 @@ async function toError(res: Response): Promise<ApiError> {
     // Not JSON (a proxy's error page): keep the status text.
   }
   const retry = Number(res.headers.get("Retry-After"));
-  return new ApiError(res.status, code, message, fields, Number.isFinite(retry) && retry > 0 ? retry : undefined);
+  const held = parseSlot(res.headers.get(ACCOUNT_SIGNED_IN_HEADER));
+  return new ApiError(res.status, code, message, fields, Number.isFinite(retry) && retry > 0 ? retry : undefined, held ?? undefined);
 }
 
 /** Fetches a fresh CSRF token for the current session; false if there is no session. */

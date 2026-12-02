@@ -101,6 +101,18 @@ describe("requests act as the page's account only", () => {
     expect(answeredBySlot({ headers: new Headers() })).toBe(true); // not an API route: nothing to compare
   });
 
+  it("a sign-in of an account another slot holds names that slot (header, not fields)", async () => {
+    server({}, (path, slot) => {
+      if (path !== "/api/auth/login") return null;
+      const r = json(409, { error: { code: "account_signed_in", message: "x" } }, slot);
+      r.headers.set("X-Uplance-Account-Signed-In", "1");
+      return r;
+    });
+    setSlotForTests(2);
+    const err = await api.post("/api/auth/login", {}).catch((e: unknown) => e);
+    expect(isApiError(err, "account_signed_in") && err.signedInSlot).toBe(1);
+  });
+
   it("a stale CSRF token is not refreshed from another account", async () => {
     // The POST fails with "csrf"; the refresh probe comes back as slot 0 (header dropped).
     let posts = 0;

@@ -60,7 +60,7 @@ export async function addAccount(): Promise<void> {
  */
 export function followSignedInAccount(err: unknown): boolean {
   if (!isApiError(err, "account_signed_in")) return false;
-  const slot = Number(err.fields.slot);
+  const slot = err.signedInSlot ?? -1;
   if (!Number.isInteger(slot) || slot < 0 || slot >= MAX_ACCOUNTS) return false;
   switchAccount(slot, HOME_PATH);
   return true;

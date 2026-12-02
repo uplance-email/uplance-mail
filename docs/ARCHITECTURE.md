@@ -655,7 +655,8 @@ handler its slot (nobody needs it yet).
 - **Sign-in** (password, second factor, passkey, setup, reset: everything through `startSession`) sets the cookie of
   the request's slot. A session that slot held before ends (its cookie is replaced). If another slot of the same
   browser already holds the same account, the new session is ended at once and the answer is 409
-  `account_signed_in` with `fields.slot`: the web app switches to that slot. So an account is in one slot at most.
+  `account_signed_in` whose header `X-Uplance-Account-Signed-In` names the slot that holds the account (the error body
+  keeps its usual shape): the web app switches to that slot. So an account is in one slot at most.
 - **Sign-out:** `POST /api/auth/logout` ends the selected slot's session only; `POST /api/auth/logout-all` ends
   every slot's session and deletes every slot cookie. Neither needs a CSRF token (as before: cross-site posts are
   refused, the worst a forged one does is sign out).

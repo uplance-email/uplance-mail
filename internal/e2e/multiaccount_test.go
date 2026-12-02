@@ -2,8 +2,10 @@ package e2e_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -287,10 +289,20 @@ func TestMultiAccountList(t *testing.T) {
 // occupied slot ends the session it replaces.
 func TestMultiAccountDuplicateAndReplace(t *testing.T) {
 	m := newMultiEnv(t)
+	req, _ := http.NewRequest(http.MethodPost, m.env.URL+"/api/auth/login", strings.NewReader(`{"email":"bob@uplance.test","password":"`+password+`"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(httpapi.AccountHeader, "2")
+	res, err := m.browser.HTTP.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var e apptest.APIError
-	if st := inSlot(m.browser, 2, "").Do(http.MethodPost, "/api/auth/login", map[string]string{"email": "bob@uplance.test", "password": password}, nil, &e); st != http.StatusConflict ||
-		e.Error.Code != "account_signed_in" || e.Error.Fields["slot"] != "1" {
-		t.Errorf("bob again in slot 2: HTTP %d %q %v, want 409 account_signed_in slot 1", st, e.Error.Code, e.Error.Fields)
+	_ = json.NewDecoder(res.Body).Decode(&e)
+	res.Body.Close()
+	if res.StatusCode != http.StatusConflict || e.Error.Code != "account_signed_in" || len(e.Error.Fields) != 0 ||
+		res.Header.Get(httpapi.AccountSignedInHeader) != "1" {
+		t.Errorf("bob again in slot 2: HTTP %d %q fields %v header %q, want 409 account_signed_in, header 1",
+			res.StatusCode, e.Error.Code, e.Error.Fields, res.Header.Get(httpapi.AccountSignedInHeader))
 	}
 	if _, st := meID(t, inSlot(m.browser, 2, "")); st != http.StatusUnauthorized {
 		t.Errorf("slot 2 after the refused duplicate: HTTP %d", st)

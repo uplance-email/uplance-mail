@@ -43,6 +43,9 @@ const (
 	// AccountQuery is the same as a query parameter, for requests that cannot
 	// carry a header.
 	AccountQuery = "_acct"
+	// AccountSignedInHeader names, on a 409 "account_signed_in", the slot
+	// that already holds the account (the error body keeps its usual shape).
+	AccountSignedInHeader = "X-Uplance-Account-Signed-In"
 )
 
 var (

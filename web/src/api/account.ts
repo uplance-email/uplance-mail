@@ -23,6 +23,8 @@
 export const MAX_ACCOUNTS = 5;
 /** The request header naming the slot (httpapi.AccountHeader); the answer echoes it. */
 export const ACCOUNT_HEADER = "X-Uplance-Account";
+/** On a 409 "account_signed_in": the slot that already holds the account (httpapi.AccountSignedInHeader). */
+export const ACCOUNT_SIGNED_IN_HEADER = "X-Uplance-Account-Signed-In";
 /** The same as a query parameter, where no header can be sent (event stream, downloads, images). */
 export const ACCOUNT_QUERY = "_acct";
 /** The page parameter that opens a page in a slot (removed from the address bar at once). */
