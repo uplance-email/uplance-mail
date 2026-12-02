@@ -4,6 +4,7 @@
 // as "uplance:sse" {stream, type, data}. This class gives api/events.ts the
 // part of EventSource it uses: named events, onerror, close().
 
+import { accountSlot } from "@/api/account";
 import { invoke, listen } from "./bridge";
 
 type Frame = { stream: number; type: string; data: string };
@@ -31,7 +32,7 @@ export class DesktopEventSource extends EventTarget {
       });
       if (this.closed) { un(); return; }
       this.unlisten = un;
-      await invoke("sse_open", { stream: this.stream });
+      await invoke("sse_open", { stream: this.stream, slot: accountSlot() });
       // Closed while opening: close() may have reached Rust first.
       if (this.closed) void invoke("sse_close", { stream: this.stream }).catch(() => {});
     } catch {

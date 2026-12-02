@@ -714,10 +714,12 @@ can never make a page act on, or show, another account.
 - **Push**: the browser has one push subscription. Adding an account leaves it with the account that turned it on;
   signing one account out unsubscribes that account on the server and keeps the browser's subscription while other
   accounts are signed in; signing out of all ends it. A notification opens its page in the tab's account.
-- **Desktop app**: same web code, but one account (`multiAccount` is false in the `VITE_DESKTOP` build: the menu
-  shows the address and sign-out as before) until its Rust side knows slots: it forwards a fixed header list
-  (`proxy.rs FORWARD`, without `x-uplance-account`), holds one event stream without a slot (`sse.rs`), and wipes the
-  whole cookie jar at any `POST /api/auth/logout` (`proxy.rs`). Notifications and the tray follow the one account.
+- **Desktop app** (uplance-email/desktop, its docs/ARCHITECTURE.md): the same accounts. Its Rust jar keeps a cookie
+  per slot, the proxy forwards `X-Uplance-Account`, `POST /api/auth/logout` forgets only the named slot's cookie and
+  `logout-all` wipes the jar, and `sse_open` takes the page's slot (`/api/events?_acct=<n>`). It has one window, so
+  the menu has no "open in a new tab" and switching reloads the window. Notifications, `mailto:` links and the tray
+  follow the **active** account (the one the window shows: only its event stream is open); the tray lock forgets
+  every account's reload key.
 
 ## 6. Event bus
 

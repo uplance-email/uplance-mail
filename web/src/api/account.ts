@@ -32,9 +32,10 @@ const TAB_KEY = "uplance.account";
 const LAST_KEY = "uplance.account.last";
 const PREV_KEY = "uplance.account.prev";
 
-// The desktop app's Rust side holds the cookies and forwards a fixed list of
-// headers and one event stream (uplance-email/desktop, src-tauri): until it
-// knows slots, the desktop app stays with one account. import.meta.env is
+// The desktop app (VITE_DESKTOP build) has the same accounts: its Rust side
+// keeps a cookie per slot, forwards the slot header and opens the event
+// stream of the page's slot (uplance-email/desktop, src-tauri). It has one
+// window, so "open in a new tab" is left out there. import.meta.env is
 // missing outside Vite.
 function desktopBuild(): boolean {
   try {
@@ -44,8 +45,8 @@ function desktopBuild(): boolean {
   }
 }
 
-/** Whether this build can be signed in to several accounts. */
-export const multiAccount = !desktopBuild();
+/** The desktop app: one window, no tabs. */
+export const desktopApp = desktopBuild();
 
 /** A slot number from text ("0" to "4"), else null. */
 export function parseSlot(v: unknown): number | null {
@@ -74,7 +75,6 @@ const local = () => localStorage;
 
 /** The slot a page loaded at href starts in (and remembers it for the tab). Exported for the tests. */
 export function startSlot(href: string | null): number {
-  if (!multiAccount) return 0;
   let fromUrl: number | null = null;
   if (href) {
     try {
@@ -170,7 +170,6 @@ export function previousSlot(): number | null {
  * slot to go back to from the sign-in page (adding an account).
  */
 export function switchAccount(to: number, path: string, remember = false): void {
-  if (!multiAccount && to !== 0) return;
   write(session, PREV_KEY, remember ? slot : null);
   write(session, TAB_KEY, to);
   write(local, LAST_KEY, to);

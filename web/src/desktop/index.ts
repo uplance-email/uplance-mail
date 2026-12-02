@@ -107,7 +107,7 @@ let askOnReturn = false;
  */
 function lock(): void {
   if (getKeyring()) askOnReturn = true;
-  void forgetKeys(false);
+  void forgetKeys(false, true); // every account's reload key in this window, not only the one shown
 }
 
 /** The window is shown again after a lock: the unlock dialog asks for the password. */

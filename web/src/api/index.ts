@@ -12,5 +12,5 @@ export {
   type SignedInAccount, type AccountList,
 } from "./session";
 export {
-  accountSlot, accountHeaders, accountHref, withAccount, switchAccount, previousSlot, freeSlot, multiAccount, MAX_ACCOUNTS,
+  accountSlot, accountHeaders, accountHref, withAccount, switchAccount, previousSlot, freeSlot, desktopApp, MAX_ACCOUNTS,
 } from "./account";

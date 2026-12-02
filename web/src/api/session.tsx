@@ -9,7 +9,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { Navigate, useLocation } from "react-router";
 import { lazyGroup } from "@/app/lazy";
 import { Spinner } from "@/components/ui";
-import { accountSlot, multiAccount, switchAccount } from "./account";
+import { accountSlot, switchAccount } from "./account";
 import { api, isApiError, onPasswordChangeRequired, onUnauthorized, setCsrfToken, signedOut } from "./client";
 import { closeEvents, reopenEvents } from "./events";
 import { forgetKeys, restoreKeys, setTabUser, type KeyMaterial } from "@/crypto/unlock";
@@ -40,7 +40,6 @@ export type AccountList = { accounts: SignedInAccount[]; max: number };
  * this page's.
  */
 export async function listAccounts(): Promise<AccountList> {
-  if (!multiAccount) return { accounts: [], max: 1 };
   const l = await api.get<AccountList>("/api/auth/accounts");
   return { accounts: Array.isArray(l?.accounts) ? l.accounts : [], max: l?.max ?? 1 };
 }
@@ -376,7 +375,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     } finally {
       drop();
       // Every slot is empty: start again in the first, on a fresh page.
-      if (multiAccount) switchAccount(0, "/login");
+      switchAccount(0, "/login");
     }
   }, [drop]);
 

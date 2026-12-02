@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  accountHref, accountSlot, freeSlot, HOME_PATH, isApiError, listAccounts, MAX_ACCOUNTS, multiAccount, previousSlot, switchAccount,
+  accountHref, accountSlot, freeSlot, HOME_PATH, isApiError, listAccounts, MAX_ACCOUNTS, desktopApp, previousSlot, switchAccount,
   useSession, useUser, type SignedInAccount,
 } from "@/api";
 import { Alert, Avatar, Button, Dialog, Icon } from "@/components/ui";
@@ -27,14 +27,12 @@ export function useAccounts(poll = true): Accounts & { reload: () => void } {
   const [state, setState] = useState<Accounts>({ accounts: [], max: MAX_ACCOUNTS });
   const others = useRef(false);
   const reload = useCallback(() => {
-    if (!multiAccount) return;
     void listAccounts().then(l => {
       others.current = l.accounts.some(a => a.slot !== accountSlot());
       setState(l);
     }, () => undefined);
   }, []);
   useEffect(() => {
-    if (!multiAccount) return;
     reload();
     if (!poll) return;
     const tick = () => { if (others.current && document.visibilityState === "visible") reload(); };
@@ -74,7 +72,7 @@ export function followSignedInAccount(err: unknown): boolean {
  */
 export async function signOutHere(logout: () => Promise<void>, navigate: (path: string) => void): Promise<void> {
   const me = accountSlot();
-  const others = multiAccount ? await listAccounts().then(l => l.accounts.filter(a => a.slot !== me), () => []) : [];
+  const others = await listAccounts().then(l => l.accounts.filter(a => a.slot !== me), () => []);
   await logout().catch(() => undefined);
   if (others.length > 0) switchAccount(others[0].slot, HOME_PATH);
   else if (me !== 0) switchAccount(0, "/login");
@@ -86,9 +84,8 @@ function label(a: { displayName: string; email: string }) {
 }
 
 /**
- * The person at the bottom of the sidebar. With several accounts possible it
- * opens the account menu and shows the other accounts' unread count; in the
- * desktop app (one account for now) it is just the address.
+ * The person at the bottom of the sidebar: opens the account menu and shows
+ * the other accounts' unread count.
  */
 export function AccountButton({ onSignOut }: { onSignOut: () => void }) {
   const user = useUser();
@@ -97,15 +94,6 @@ export function AccountButton({ onSignOut }: { onSignOut: () => void }) {
   const acc = useAccounts();
   const me = accountSlot();
   const unread = acc.accounts.filter(a => a.slot !== me).reduce((n, a) => n + a.unread, 0);
-  if (!multiAccount) {
-    return (
-      <>
-        <Avatar name={label(user)} />
-        <span title={user.email}>{user.email}</span>
-        <Button size="sm" square variant="plain" icon="logout" aria-label={t("nav.signOut")} tooltip={t("nav.signOut")} onClick={onSignOut} />
-      </>
-    );
-  }
   return (
     <>
       <button type="button" className="sb-acct" aria-haspopup="dialog" aria-label={t("accounts.open")} title={user.email}
@@ -159,10 +147,10 @@ function AccountMenu({ open, onClose, accounts, max, onSignOut }: {
               <span className="acct-who"><strong>{label(a)}</strong>{a.displayName.trim() && <small>{a.email}</small>}</span>
               {a.unread > 0 && <span className="sb-badge" title={t("accounts.unreadIn", { count: a.unread })}>{a.unread > 99 ? "99+" : a.unread}</span>}
             </button>
-            <a className="btn btn-sm btn-square btn-plain acct-tab" href={accountHref(a.slot, HOME_PATH)} target="_blank" rel="noopener"
+            {!desktopApp && <a className="btn btn-sm btn-square btn-plain acct-tab" href={accountHref(a.slot, HOME_PATH)} target="_blank" rel="noopener"
               aria-label={t("accounts.newTab", { email: a.email })} title={t("accounts.newTab", { email: a.email })}>
               <Icon name="external" />
-            </a>
+            </a>}
           </li>
         ))}
       </ul>
