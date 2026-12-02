@@ -12,6 +12,7 @@ import (
 
 	_ "uplancemail/internal/admin" // the admin route that deletes accounts
 	"uplancemail/internal/apptest"
+	"uplancemail/internal/httpapi"
 	"uplancemail/internal/discord"
 	"uplancemail/internal/store"
 )
@@ -73,6 +74,40 @@ func link(t *testing.T, env *apptest.Env, c *apptest.Client, code string) string
 const linked = "/settings/account?discord=linked"
 
 func failed(reason string) string { return "/settings/account?discord=error&reason=" + reason }
+
+// Several accounts in one browser (review L2): a link started in slot 1
+// completes for that slot's account; Discord's redirect names no slot.
+func TestLinkFromSecondSlot(t *testing.T) {
+	env, f, _, _ := start(t)
+	env.User("wim@uplance.test", pw)
+	env.User("xena@uplance.test", pw)
+	c := env.Client()
+	var s struct {
+		CSRFToken string `json:"csrfToken"`
+	}
+	if code := c.Post("/api/auth/login", map[string]string{"email": "wim@uplance.test", "password": pw}, &s); code != 200 {
+		t.Fatalf("slot 0 sign-in: %d", code)
+	}
+	second := *c
+	second.Header = http.Header{httpapi.AccountHeader: {"1"}}
+	if code := second.Post("/api/auth/login", map[string]string{"email": "xena@uplance.test", "password": pw}, &s); code != 200 {
+		t.Fatalf("slot 1 sign-in: %d", code)
+	}
+	second.CSRF = s.CSRFToken
+	code := f.user("400000000000000077", "xena_dc")
+	state := startLink(t, &second)
+	plain := *c // the redirect from Discord: no slot named
+	if got := callback(t, &plain, env.URL, url.Values{"state": {state}, "code": {code}}); got != linked {
+		t.Fatalf("link from slot 1: %q", got)
+	}
+	var st status
+	if second.Get("/api/account/discord", &st); !st.Linked || st.Username != "xena_dc" {
+		t.Fatalf("slot 1 account after: %+v", st)
+	}
+	if c.Get("/api/account/discord", &st); st.Linked {
+		t.Fatalf("slot 0 account was linked: %+v", st)
+	}
+}
 
 func TestLinkFlow(t *testing.T) {
 	env, f, _, _ := start(t)

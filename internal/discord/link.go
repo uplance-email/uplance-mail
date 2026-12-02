@@ -182,7 +182,7 @@ func (s *service) startLink(w http.ResponseWriter, r *http.Request) error {
 		return &auth.RateLimitedError{RetryAfter: time.Minute}
 	}
 	s.seq++
-	s.states[state] = pendingState{userID: u.ID, sessionID: sess.ID, expires: now.Add(stateTTL), seq: s.seq}
+	s.states[state] = pendingState{userID: u.ID, sessionID: sess.ID, slot: httpapi.AccountSlot(ctx), expires: now.Add(stateTTL), seq: s.seq}
 	s.mu.Unlock()
 	httpapi.JSON(w, http.StatusOK, map[string]string{"url": s.cl.authorizeLink(state)})
 	return nil
@@ -234,6 +234,9 @@ func (s *service) callback(w http.ResponseWriter, r *http.Request) error {
 	if !ok {
 		return done("state")
 	}
+	// The session of the account slot that started the link (Discord's
+	// redirect names none, so the router gave slot 0's).
+	u, sess = s.a.API.SlotSession(r, st.slot)
 	if u == nil || sess == nil || st.userID != u.ID || st.sessionID != sess.ID {
 		return done("session")
 	}

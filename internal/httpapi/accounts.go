@@ -178,6 +178,26 @@ func (s *Server) otherSlotOf(r *http.Request, skip int, userID int64) int {
 	return -1
 }
 
+// SlotSession is the user and session of one account slot of the request's
+// browser, or nils: for a callback that a third party redirects to (it
+// cannot name a slot) and that remembered the slot itself, e.g. the Discord
+// link. The router's rules hold: nothing while the password must be
+// changed, nothing for a suspended account or an ended session.
+func (s *Server) SlotSession(r *http.Request, slot int) (*store.User, *store.Session) {
+	if slot < 0 || slot >= MaxAccountSlots {
+		return nil, nil
+	}
+	tok := s.slotToken(r, slot)
+	if tok == "" {
+		return nil, nil
+	}
+	u, sess, err := s.auth.Session(r.Context(), tok)
+	if err != nil || u.PasswordChangeRequired() {
+		return nil, nil
+	}
+	return u, sess
+}
+
 // refuseDuplicate answers a sign-in of an account that another slot of this
 // browser already holds: the new session ends and the answer is 409
 // "account_signed_in" naming that slot (AccountSignedInHeader), so the app

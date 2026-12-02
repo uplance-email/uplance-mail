@@ -199,8 +199,12 @@ var services sync.Map
 type pendingState struct {
 	userID    int64
 	sessionID string
-	expires   time.Time
-	seq       uint64 // order of creation (the clock may not tell two apart)
+	// slot is the browser's account slot that started the link
+	// (internal/httpapi accounts.go): Discord's redirect back cannot name
+	// it, so the callback checks that slot's session.
+	slot    int
+	expires time.Time
+	seq     uint64 // order of creation (the clock may not tell two apart)
 }
 
 type cachedName struct {
