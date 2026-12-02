@@ -13,6 +13,7 @@ import (
 	_ "uplancemail/internal/aliases"
 	_ "uplancemail/internal/backup"
 	_ "uplancemail/internal/billing"
+	_ "uplancemail/internal/booking"
 	_ "uplancemail/internal/books"
 	_ "uplancemail/internal/dav"
 	_ "uplancemail/internal/diagnostics"

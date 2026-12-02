@@ -15,6 +15,8 @@ export type PlanLimits = {
   maxAliases: number;
   /** Team mailboxes on the account's own domains; they share its storage. */
   maxMailboxes: number;
+  /** Booking pages (internal/booking); missing on servers before booking pages. */
+  maxBookingPages?: number;
 };
 
 /** One plan of GET /api/billing/plans. id is "free" for the default tier, else the plan key. */

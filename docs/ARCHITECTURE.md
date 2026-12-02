@@ -46,6 +46,7 @@ Feature packages (stubs exist, each registers a module; the doc comment in `modu
 | jobs | `internal/jobs` (job board: postings, the public application form, applications handled in the admin panel; retention in `retention.go`) | `features/jobs` (`/jobs`, `/jobs/:slug`), `features/admin/jobs` (`/admin/jobs/*`) | `/api/public/jobs*`, `/api/admin/jobs*` | `job_`, setting `jobs.apply.per_hour` |
 | referral | `internal/referral` (invite friends: personal invite codes, qualification worker, bonus storage) | `features/settings` (`/settings/invite`), `features/auth` (`/r/:code`, sign-up note), `features/admin/referral` (user page panel, settings on `/admin/tiers`) | `/api/referral*`, `/api/admin/referral*`, `/api/admin/users/{id}/referral*` | `referral_`, settings `referral.*` (see 5h) |
 | books | `internal/books` (the operator's bookkeeping from the whole Stripe account, read-only: monthly Buchungsjournal, summary, Kleinunternehmer status; owner only) | `features/admin/books` (`/admin/books`) | `/api/admin/books*` (store.PermOwner) | `books_`, env `UPLANCEMAIL_BOOKS_STRIPE_KEY` (see docs/BOOKS.md) |
+| booking | `internal/booking` (booking pages: weekly availability, public slot picker, sealed bookings, free/busy upload, visitor and owner mail, reminders, retention; tier limit) | `features/booking` (`/settings/booking`, `/book/:slug`, `/book/cancel`), pricing line, `/admin/tiers` field | `/api/booking/*`, `/api/public/booking/*` | `booking_`, settings `booking.*` (see 5i) |
 
 Suggested split into five agents: inbound · outbound · imap · mail · accounts+domains+admin.
 Core routes: `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/me`, `GET /api/session` (the web app's probe: like `/api/me`, but 200 `{"user": null}` instead of 401 without a session), `GET /api/events`, `GET /api/health`.
@@ -561,6 +562,53 @@ IMAP mapping (LIST, SELECT, FETCH, STORE, COPY/MOVE, EXPUNGE, SEARCH, CONDSTORE/
   also after the invited account was deleted; both need a rank above both ends) or block a referrer.
   Refused/revoked rows are deleted 90 days after the decision. `referral.enabled` = "0" turns it off (no new
   referrals, no qualification; revocation still runs).
+## 5i. Booking pages (`internal/booking`)
+
+- **What it is.** An account publishes `<PUBLIC_URL>/book/<slug>` (3 to 40 of `a-z0-9` and single inner hyphens;
+  path words and service names are reserved, `ValidSlug`) with a title, description, duration (15/30/45/60/90
+  minutes), weekly windows per weekday in an IANA time zone, buffers before and after, minimum notice, how far
+  ahead, a cap per day, an optional location (shown only to people who booked, not on the page) and the calendars to
+  check. Pages can be paused and deleted (deleting cancels upcoming bookings and mails the visitors). `/book/` is
+  disallowed in robots.txt.
+- **Slots** (`slots.go`, pure): every window yields starts every *duration* of wall-clock time from its start; a slot
+  ends (in elapsed time) by the window's end. Wall-clock times a DST change skips give no slot, a repeated hour one.
+  A slot is offered when it starts at least the notice after now and less than the horizon ahead, the slot widened
+  by its buffers overlaps neither an uploaded busy time nor a confirmed booking of any of the owner's pages, and its
+  local day (page zone) has fewer bookings of this page than the cap. The API answers UTC instants; the browser
+  shows them in the visitor's zone. `POST .../book` repeats the check inside the write transaction (one writer: no
+  double booking).
+- **Zero-access.** Calendars are sealed (docs/E2EE.md "Booking pages"), so the server cannot check them. Per page
+  the owner may switch on free/busy: their browser (`features/booking/freebusy.ts`) uploads only start and end of
+  the busy times of the chosen calendars for the bookable window (`PUT /api/booking/pages/{id}/busy`, at most 5,000
+  merged intervals, replaced each time; all-day events are left out), when the calendar or the booking settings
+  open, after calendar changes and after unlocking. Off (default) or before the first upload, a page avoids only
+  bookings. What a visitor types (name, address, note) is sealed to the owner's active key
+  (`store.ActivePublicKey` → `SealBytes`, `booking_bookings.details`) before anything is written; the owner's
+  browser opens it. The plaintext address is also kept in `booking_bookings.email` (with the visitor's language and
+  zone) until the slot is over or cancelled, for the confirmation, reminder and cancellation mails
+  (`worker.go`). Pages need an account key (`no_key`); a booking for an owner without one is refused.
+- **Mail.** The owner gets a notice with an `.ics` (`METHOD:PUBLISH`, the cancellation `METHOD:CANCEL` with the
+  same UID) sealed into their inbox (`SealFor` + `tx.AppendMessage`, like delivered mail), in the same transaction
+  as the booking. The visitor gets a confirmation (with `.ics` and the cancel link `<PUBLIC_URL>/book/cancel#<token>`;
+  the token is only in the fragment, stored as SHA-256), a reminder 24 h before (bookings made more than 26 h
+  ahead) and cancellation mails: from `noreply@<system domain>`, null envelope sender, fixed text (page title,
+  time, location; nothing the visitor typed), `KindSystem` on behalf of the owner, so it counts against the
+  owner's sending limits; over them the booking is refused (`503 booking_unavailable`). The web app adds new
+  bookings to the owner's calendar in one click (`GET /api/booking/bookings?pending=1`, then
+  `POST .../added`).
+- **Anti-abuse.** The sign-up's Turnstile check (`accounts.HumanCheck`; production without a secret keeps
+  booking closed), a honeypot field, memory limits per client network (`booking.client_per_hour`, 10, every
+  attempt counts), per recipient address (`booking.rcpt_per_day`, 3, hashed, lower case, without `+tag`) and in
+  all (`booking.per_hour`, 200), and per page from the stored rows (`booking.page_per_day`, 20 bookings made in 24
+  hours). Pages of accounts that are not active answer 404. No IP address is stored.
+- **Plan limit.** `booking_tier_limits` (-1 = unlimited; `/admin/tiers`), tiers without a row the setting
+  `booking.max_pages` (default 1); migration 0001 gives business 10 and business_pro unlimited
+  (docs/BILLING.md). After a downgrade the newest pages beyond the limit stay but take no bookings (`overLimit`).
+- **Retention.** The visitor's address, language and zone go when the slot ends (at once on cancellation); a
+  booking row (times, status, sealed details) 90 days after the slot; uploaded busy times a day after they
+  ended. The owner's notices stay in their mailbox. Audit entries (`booking.page.*`, `booking.cancel`) name
+  ids and slugs only.
+
 ## 6. Event bus
 
 `store` publishes after every committed mutation: `message.added|updated|expunged`, `mailbox.created|renamed|deleted`

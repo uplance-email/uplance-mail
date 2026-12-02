@@ -10,6 +10,8 @@ import { adminRoutes } from "@/features/admin/routes";
 import { adminSupportRoutes } from "@/features/admin/support/routes";
 import { PasswordChangeGate } from "@/features/auth/PasswordChangeRequired";
 import { authRoutes } from "@/features/auth/routes";
+import { BookingSync } from "@/features/booking/BookingSync";
+import { bookingRoutes } from "@/features/booking/routes";
 import { RecoveryKeyGate } from "@/features/keys/RecoveryKey";
 import { ResetNoticeGate } from "@/features/keys/ResetNotice";
 import { UnlockProvider } from "@/features/keys/UnlockDialog";
@@ -50,6 +52,7 @@ import { NotFound } from "@/pages/NotFound";
 //   licenses  /licenses /lizenzen              (public third-party licences)
 //   jobs      /jobs /jobs/:slug                (public job board; postings on /admin/jobs)
 //   notices   /notices                         (decisions about the account, held mail)
+//   booking   /settings/booking /book/:slug    (booking pages; /book/cancel is the visitor's cancel link)
 //
 // The front page, the auth pages and 404 are in the main bundle; every other
 // route group is its own chunk, loaded on first visit (app/lazy.tsx).
@@ -59,6 +62,7 @@ const routes: RouteObject[] = [
   ...homeRoutes,
   ...authRoutes,
   ...mailRoutes,
+  ...bookingRoutes,
   ...settingsRoutes,
   ...domainsRoutes,
   ...contactsRoutes,
@@ -97,6 +101,7 @@ export function App() {
           <SessionProvider>
             <LanguageSync />
             <UnlockProvider />
+            <BookingSync />
             {/* After a reset by an administrator only the password change shows, whatever the route (docs/E2EE.md). */}
             <LazyPages><PasswordChangeGate><RecoveryKeyGate><ResetNoticeGate>{page}</ResetNoticeGate></RecoveryKeyGate></PasswordChangeGate></LazyPages>
           </SessionProvider>

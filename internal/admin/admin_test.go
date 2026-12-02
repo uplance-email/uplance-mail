@@ -198,16 +198,21 @@ func TestDomainsTiersSettings(t *testing.T) {
 		Name         string
 		MaxMailboxes int64
 		SendPerHour  int64
+		// Booking pages (internal/booking): a tier without its own limit
+		// has the default (1).
+		MaxBookingPages int64
 	}
 	in := map[string]any{"name": "Plus", "quotaBytes": 10 << 30, "sendPerHour": 1000, "sendPerDay": 5000, "maxRcpts": 100,
 		"maxDomains": 10, "maxAliases": -1, "maxMailboxes": 50}
-	if code := root.Post("/api/admin/tiers", in, &tier); code != http.StatusCreated || tier.Name != "plus" || tier.MaxMailboxes != 50 {
+	if code := root.Post("/api/admin/tiers", in, &tier); code != http.StatusCreated || tier.Name != "plus" || tier.MaxMailboxes != 50 ||
+		tier.MaxBookingPages != 1 {
 		t.Fatalf("create tier: HTTP %d %+v", code, tier)
 	}
 	in["maxMailboxes"] = -1
 	in["sendPerHour"] = 2000
+	in["maxBookingPages"] = 5
 	root.Put("/api/admin/tiers/"+strconv.FormatInt(tier.ID, 10), in, &tier)
-	if tier.MaxMailboxes != -1 || tier.SendPerHour != 2000 {
+	if tier.MaxMailboxes != -1 || tier.SendPerHour != 2000 || tier.MaxBookingPages != 5 {
 		t.Fatalf("update tier = %+v", tier)
 	}
 	in["maxDomains"] = -5

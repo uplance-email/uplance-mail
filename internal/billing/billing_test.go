@@ -430,6 +430,8 @@ func TestPlansAndPriceCache(t *testing.T) {
 				MaxAliases  int64 `json:"maxAliases"`
 				// Team mailboxes on own domains (domains 0007_business_mailboxes.sql).
 				MaxMailboxes int64 `json:"maxMailboxes"`
+				// Booking pages (booking 0001_init.sql).
+				MaxBookingPages int64 `json:"maxBookingPages"`
 			} `json:"limits"`
 			Prices []struct {
 				Interval string `json:"interval"`
@@ -451,15 +453,17 @@ func TestPlansAndPriceCache(t *testing.T) {
 		t.Fatalf("plans = %+v", p)
 	}
 	free, biz, pro := p.Plans[0], p.Plans[1], p.Plans[2]
-	if free.ID != "free" || free.Paid || len(free.Prices) != 0 || free.Limits.MaxDomains != 3 || free.Limits.MaxMailboxes != 10 {
+	if free.ID != "free" || free.Paid || len(free.Prices) != 0 || free.Limits.MaxDomains != 3 || free.Limits.MaxMailboxes != 10 ||
+		free.Limits.MaxBookingPages != 1 {
 		t.Errorf("free = %+v", free)
 	}
 	if biz.ID != "business" || !biz.Paid || biz.BulkEligible || biz.Limits.QuotaBytes != 100<<30 || biz.Limits.MaxDomains != 25 ||
 		biz.Limits.MaxAliases != 500 || biz.Limits.SendPerHour != 500 || biz.Limits.SendPerDay != 5000 || biz.Limits.MaxRcpts != 100 ||
-		biz.Limits.MaxMailboxes != 25 {
+		biz.Limits.MaxMailboxes != 25 || biz.Limits.MaxBookingPages != 10 {
 		t.Errorf("business = %+v", biz)
 	}
-	if pro.ID != "business_pro" || !pro.BulkEligible || pro.Limits.QuotaBytes != 250<<30 || pro.Limits.MaxMailboxes != -1 {
+	if pro.ID != "business_pro" || !pro.BulkEligible || pro.Limits.QuotaBytes != 250<<30 || pro.Limits.MaxMailboxes != -1 ||
+		pro.Limits.MaxBookingPages != -1 {
 		t.Errorf("business_pro = %+v", pro)
 	}
 	if len(biz.Prices) != 2 || biz.Prices[0].Interval != "month" || biz.Prices[0].Amount != 1900 || biz.Prices[1].Amount != 19000 ||

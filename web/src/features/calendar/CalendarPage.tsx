@@ -6,6 +6,8 @@ import { Alert, Button, ButtonLink, Dialog, Field, Input, Panel, PanelHead, Spin
 import { onKeyringChange, requestUnlock } from "@/crypto/keys";
 import { cx } from "@/lib/cx";
 import { wasmAvailable } from "@/lib/env";
+import { scheduleFreeBusySync } from "@/features/booking/freebusy";
+import { PendingBookings } from "@/features/booking/PendingBookings";
 import { addDays, cssColor, place, startOfWeek, step, TZ, viewRange, type Placed } from "./dates";
 import { EventDialog, type DialogState } from "./EventDialog";
 import { CalendarBackendContext, calendarBackend, setCalendarUser, useCalendarBackend, type CalendarBackend } from "./backend";
@@ -122,8 +124,11 @@ function Calendar() {
 
   useEffect(() => { void loadCals(); }, [loadCals]);
   useEffect(() => { void loadEvents(); }, [loadEvents]);
+  // Booking pages with busy times (features/booking/freebusy.ts): sent once the calendar has loaded, and again after every change below.
+  const synced = useRef(false);
+  useEffect(() => { if (items && !synced.current) { synced.current = true; scheduleFreeBusySync(); } }, [items]);
   // Changes from phones and other CalDAV clients show up without a reload (sealed: only what changed is fetched and decrypted).
-  useServerEvents(() => { void backend.refresh().then(() => { void loadEvents(); void loadCals(); }, fail); }, ["dav.changed"]);
+  useServerEvents(() => { void backend.refresh().then(() => { void loadEvents(); void loadCals(); scheduleFreeBusySync(); }, fail); }, ["dav.changed"]);
   const unlock = () => void requestUnlock().then(ok => { if (ok) { setLocked(false); setError(null); } });
 
   const colors = useMemo(() => new Map((cals ?? []).map(c => [c.id, cssColor(c.color)])), [cals]);
@@ -208,6 +213,7 @@ function Calendar() {
           ))}
           <Button size="sm" variant="plain" icon="plus" onClick={() => setCalDialog("new")}>{t("cals.new")}</Button>
           {cals && cals.length > 0 && <Button size="sm" variant="plain" icon="upload" disabled={noWasm} onClick={() => setImporting({})}>{t("cals.import")}</Button>}
+          <ButtonLink size="sm" variant="plain" icon="clock" to="/settings/booking">{t("nav.booking")}</ButtonLink>
         </div>
 
         {noWasm && <Alert tone="warn" icon="lock">{t("wasm.needed")}</Alert>}
@@ -221,6 +227,7 @@ function Calendar() {
           </Alert>
         )}
         {lockedCount > 0 && <Alert icon="lock">{t("sealed.locked", { count: lockedCount })}</Alert>}
+        {!noWasm && <PendingBookings onAdded={() => { void loadEvents(); void loadCals(); }} />}
         <div className={cx("cal-view", `cal-view-${view}`)} aria-busy={!items}>
           {!items && !error ? !locked && (
             <div className="btn-row cal-loading" role="status">
@@ -239,15 +246,15 @@ function Calendar() {
         <SyncPanel />
       </div>
       {dialog && cals && (
-        <EventDialog state={dialog} calendars={cals} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); void loadEvents(); void loadCals(); }} />
+        <EventDialog state={dialog} calendars={cals} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); void loadEvents(); void loadCals(); scheduleFreeBusySync(); }} />
       )}
       {calDialog && (
         <CalendarDialog cal={calDialog === "new" ? null : calDialog} onClose={() => setCalDialog(null)}
-          onSaved={() => { setCalDialog(null); void loadCals(); void loadEvents(); toast(t("cals.saved")); }}
+          onSaved={() => { setCalDialog(null); void loadCals(); void loadEvents(); scheduleFreeBusySync(); toast(t("cals.saved")); }}
           onImport={c => { setCalDialog(null); setImporting({ calendarId: c.id }); }} />
       )}
       {importing && cals && (
-        <ImportDialog calendars={cals} calendarId={importing.calendarId} onClose={() => setImporting(null)} onDone={() => { void loadEvents(); void loadCals(); }} />
+        <ImportDialog calendars={cals} calendarId={importing.calendarId} onClose={() => setImporting(null)} onDone={() => { void loadEvents(); void loadCals(); scheduleFreeBusySync(); }} />
       )}
     </AppPage>
   );

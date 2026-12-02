@@ -126,6 +126,8 @@ export type Tier = {
   maxMailboxes: number;
   /** Active hide-my-email aliases per user (internal/aliases); -1 = unlimited. */
   maxHideAliases: number;
+  /** Booking pages per user (internal/booking); -1 = unlimited. */
+  maxBookingPages: number;
   /** Sending pool of the tier's users ("" = the main address; docs/BULK.md). */
   sendPool: string;
   users: number;

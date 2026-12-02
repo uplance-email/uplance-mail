@@ -24,9 +24,10 @@ type Item = { href: string; label: CommonKey; icon: IconName | IconAlias; end?: 
 const ACCOUNT: Item[] = [
   { href: "/contacts", label: "nav.contacts", icon: "users" },
   { href: "/calendar", label: "nav.calendar", icon: "calendar" },
-  { href: "/settings", label: "nav.settings", icon: "settings", except: ["/settings/encryption", "/settings/aliases"] },
+  { href: "/settings", label: "nav.settings", icon: "settings", except: ["/settings/encryption", "/settings/aliases", "/settings/booking"] },
   { href: "/settings/encryption", label: "nav.encryption", icon: "shield" },
   { href: "/settings/aliases", label: "nav.aliases", icon: "eye-off" },
+  { href: "/settings/booking", label: "nav.booking", icon: "clock" },
   { href: "/domains", label: "nav.domains", icon: "globe" },
   { href: "/help", label: "nav.help", icon: "message" },
 ];

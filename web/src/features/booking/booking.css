@@ -1,0 +1,153 @@
+/* Booking pages: /settings/booking (owner) and /book/* (public card).
+   Hairlines, plain text, nothing wider than the screen; on touch screens
+   every control is a 44 px target and fields are 16 px. */
+
+.bk-err { color: var(--danger-text); }
+.bk-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; min-width: 0; }
+
+/* ---- the pending-bookings prompt */
+.bk-pending { margin-bottom: 1rem; }
+.bk-pending > span { min-width: 0; flex: 1; }
+.bk-pending-in { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 0.75rem; }
+
+/* ---- settings: the list of pages */
+.bk-editor-anchor { scroll-margin-top: 1rem; }
+.bk-pages .row, .bk-bookings .row { min-width: 0; align-items: flex-start; }
+.bk-pages .row-main, .bk-bookings .row-main { min-width: 0; flex: 1 1 auto; }
+.bk-pages .row-main b, .bk-bookings .row-main b { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.bk-pages .row-main small, .bk-bookings .row-main small { display: flex; flex-direction: column; gap: 0.2rem; white-space: normal; overflow: visible; }
+.bk-url { font-family: var(--font-mono); font-size: var(--fs-12h); color: var(--fg-soft); overflow-wrap: anywhere; word-break: break-all; }
+.bk-meta { display: flex; flex-wrap: wrap; gap: 0 0.5rem; color: var(--muted); }
+.bk-meta > span + span::before { content: "·"; margin-right: 0.5rem; color: var(--faint); }
+.bk-badges { display: inline-flex; flex-wrap: wrap; gap: 0.3rem; margin-right: auto; }
+.bk-badges:empty { display: none; }
+.bk-pages .row-actions, .bk-bookings .row-actions { align-items: center; gap: 0.35rem; flex-wrap: wrap; justify-content: flex-end; }
+.bk-pages .is-off .bk-page-title { color: var(--muted); }
+
+/* ---- settings: the form */
+.bk-form fieldset { min-width: 0; margin: 0; padding: 0; border: 0; display: grid; gap: 0.5rem; }
+.bk-form legend { padding: 0; margin-bottom: 0.35rem; font-size: var(--fs-13); font-weight: 500; color: var(--fg-soft); }
+.bk-form .two { align-items: start; }
+.bk-form .two > * { min-width: 0; }
+.bk-slug { display: flex; align-items: center; min-width: 0; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--input); }
+.bk-slug:focus-within { border-color: var(--line-focus); }
+.bk-slug-prefix { flex: 0 1 auto; min-width: 0; padding-left: 0.65rem; font-family: var(--font-mono); font-size: var(--fs-12h); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
+.bk-slug .input { flex: 1 1 6rem; min-width: 0; border: 0; background: transparent; box-shadow: none; padding-left: 0.15rem; font-family: var(--font-mono); }
+
+.bk-week { border-top: 1px solid var(--line) !important; padding-top: 0.75rem !important; }
+.bk-day { display: grid; grid-template-columns: 8rem minmax(0, 1fr) auto; align-items: start; gap: 0.5rem 0.75rem; padding: 0.5rem 0; border-bottom: 1px solid var(--line); }
+.bk-day.is-bad .input { border-color: var(--danger-line); }
+.bk-day-name { padding-top: 0.45rem; font-size: var(--fs-14); color: var(--strong); }
+.bk-day-wins { display: grid; gap: 0.4rem; min-width: 0; }
+.bk-day-off { padding-top: 0.45rem; color: var(--faint); font-size: var(--fs-13h); }
+.bk-win { display: flex; align-items: center; gap: 0.4rem; min-width: 0; flex-wrap: nowrap; }
+.bk-win .input { width: 9.5rem; min-width: 0; flex: 0 1 9.5rem; font-family: var(--font-mono); }
+.bk-win > span { color: var(--faint); }
+.bk-rules, .bk-cals { border-top: 1px solid var(--line) !important; padding-top: 0.75rem !important; }
+.bk-cal-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0.25rem 1rem; }
+.bk-cal-list .check-line span { overflow-wrap: anywhere; }
+.bk-switches { display: grid; gap: 0.75rem; border-top: 1px solid var(--line); padding-top: 0.75rem; }
+.bk-switches .switch-row { align-items: flex-start; }
+
+/* ---- settings: bookings */
+.bk-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
+.bk-filter .input { width: auto; max-width: 100%; min-width: 0; flex: 0 1 16rem; }
+.bk-when { font-variant-numeric: tabular-nums; }
+.bk-who { display: flex; flex-wrap: wrap; gap: 0 0.5rem; align-items: baseline; }
+.bk-who b { color: var(--strong); font-weight: 600; }
+.bk-mail { font-family: var(--font-mono); font-size: var(--fs-12h); color: var(--fg-soft); overflow-wrap: anywhere; word-break: break-all; }
+.bk-note { color: var(--fg-soft); white-space: pre-line; overflow-wrap: anywhere; }
+.bk-bookings .is-off .bk-when { color: var(--muted); text-decoration: line-through; }
+
+/* ---- the public card */
+.bk-card.auth-card { max-width: 40rem; min-width: 0; width: 100%; padding: 2.25rem 2.5rem; gap: 1.25rem; grid-template-columns: minmax(0, 1fr); }
+.auth:has(> .bk-card) { padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right)); }
+.bk-card > * { min-width: 0; }
+.bk-loading { display: grid; place-items: center; min-height: 6rem; }
+.bk-head { display: grid; gap: 0.3rem; }
+.bk-head h1 { margin: 0; font-size: 1.6rem; font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; color: var(--strong); overflow-wrap: anywhere; }
+.bk-sub { margin: 0; color: var(--muted); font-size: var(--fs-14); }
+.bk-desc { margin: 0; color: var(--fg-soft); line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
+
+.bk-slots { display: grid; gap: 0.85rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
+.bk-slots-head { display: grid; gap: 0.2rem; }
+.bk-slots h2, .bk-book h2, .bk-done h2 { margin: 0; font-size: 1.1rem; font-weight: 600; color: var(--strong); }
+.bk-zone { margin: 0; font-size: var(--fs-12h); color: var(--faint); overflow-wrap: anywhere; }
+.bk-weeknav { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.bk-range { flex: 1; min-width: 0; text-align: center; font-size: var(--fs-14); color: var(--strong); font-variant-numeric: tabular-nums; }
+.bk-none { display: grid; justify-items: start; gap: 0.6rem; color: var(--muted); }
+.bk-none p { margin: 0; }
+.bk-days { display: grid; gap: 1rem; }
+.bk-dayslots { display: grid; gap: 0.45rem; }
+.bk-dayslots h3 { margin: 0; font-size: var(--fs-13h); font-weight: 500; color: var(--fg-soft); }
+.bk-times { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: 0.4rem; }
+.bk-time {
+  min-height: 40px; padding: 0.45rem 0.5rem; border: 1px solid var(--line); border-radius: var(--r-md);
+  background: transparent; color: var(--strong); font: inherit; font-family: var(--font-mono); font-size: var(--fs-13h);
+  font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.bk-time:hover { background: var(--hover); border-color: var(--line-hover); }
+.bk-time:focus-visible { outline: 2px solid var(--line-focus); outline-offset: 1px; }
+
+.bk-book { display: grid; gap: 0.85rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
+.bk-chosen { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.85rem 1rem; border: 1px solid var(--line-hi); border-radius: var(--r-md); }
+.bk-chosen > div { display: grid; gap: 0.15rem; min-width: 0; }
+.bk-chosen small { color: var(--muted); font-size: var(--fs-12h); }
+.bk-chosen b { color: var(--strong); font-weight: 600; overflow-wrap: anywhere; }
+.bk-chosen span { color: var(--fg-soft); font-variant-numeric: tabular-nums; }
+.bk-captcha { gap: 0.35rem; }
+.bk-privacy { margin: 0; font-size: var(--fs-12h); line-height: 1.55; color: var(--faint); }
+.bk-privacy a { color: var(--fg-soft); }
+
+.bk-done { display: grid; gap: 0.75rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
+.bk-done p { margin: 0; color: var(--fg-soft); }
+.bk-facts { display: grid; gap: 0.6rem; margin: 0; }
+.bk-facts > div { display: grid; gap: 0.15rem; padding: 0.75rem 1rem; border: 1px solid var(--line); border-radius: var(--r-md); }
+.bk-facts dt { font-size: var(--fs-12h); color: var(--muted); }
+.bk-facts dd { margin: 0; color: var(--strong); line-height: 1.5; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.bk-loc { white-space: pre-line; }
+
+/* No iOS zoom: inputs at 16 px on the public card. */
+.bk-card :is(input, textarea, select) { font-size: 16px; }
+
+@media (max-width: 640px) {
+  .bk-card.auth-card { padding: 1.75rem 1.25rem; }
+  .bk-head h1 { font-size: 1.4rem; }
+  .bk-day { grid-template-columns: minmax(0, 1fr) auto; }
+  .bk-day-name { grid-column: 1; grid-row: 1; align-self: center; padding-top: 0; font-weight: 500; }
+  .bk-day-add { grid-column: 2; grid-row: 1; }
+  .bk-day-wins { grid-column: 1 / -1; grid-row: 2; }
+  .bk-day-off { padding-top: 0; }
+  .bk-win { gap: 0.3rem; }
+  .bk-win .input { flex: 1 1 0; width: auto; padding-inline: 0.4rem; font-family: var(--font-sans); font-variant-numeric: tabular-nums; }
+  .bk-win .input::-webkit-calendar-picker-indicator { display: none; }
+  .bk-win .input::-webkit-datetime-edit, .bk-win .input::-webkit-datetime-edit-fields-wrapper { padding: 0; }
+  .bk-win .btn-square { flex: none; }
+  .bk-meta { flex-direction: column; }
+  .bk-meta > span + span::before { content: none; }
+  .bk-badges { flex: 1 1 100%; }
+  .bk-pages .row, .bk-bookings .row { flex-wrap: wrap; }
+  .bk-pages .row-main, .bk-bookings .row-main { flex: 1 1 calc(100% - 3rem); }
+  .bk-pages .row-actions, .bk-bookings .row-actions { flex: 1 1 100%; margin-left: 0; }
+  .bk-slug-prefix { max-width: 45%; }
+  .bk-filter > * { flex: 1 1 100%; }
+  .bk-filter .input { flex: 1 1 100%; }
+}
+
+/* The narrowest phones: the dash between two times goes. */
+@media (max-width: 380px) {
+  .bk-win > span { display: none; }
+  /* 12-hour times ("09:00 AM") need the room: the remove button wraps. */
+  .bk-win { gap: 0.25rem; flex-wrap: wrap; justify-content: flex-end; }
+  .bk-win .input { padding-inline: 0.3rem; flex: 1 1 7.25rem; min-width: 7.25rem; }
+}
+
+/* Touch: every control is at least 44 px. */
+@media (max-width: 900px), (pointer: coarse) {
+  .bk-card :is(.btn, input:not([type="checkbox"])), .bk-form :is(.btn, input:not([type="checkbox"]), select),
+  .bk-pages .btn, .bk-bookings .btn, .bk-pending .btn, .bk-filter :is(select, .segmented label) { min-height: 44px; }
+  .bk-card .btn-square, .bk-form .btn-square, .bk-pages .btn-square, .bk-bookings .btn-square { min-width: 44px; width: 44px; height: 44px; }
+  .bk-time { min-height: 44px; }
+  .bk-cal-list .check-line, .bk-form .switch-row { min-height: 44px; }
+  .bk-privacy a { display: inline-block; padding-block: 0.8rem; margin-block: -0.8rem; }
+}

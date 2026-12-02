@@ -310,6 +310,12 @@ function features(t: ReturnType<typeof useT>, p: Plan): Feature[] {
   if (l.maxDomains !== 0) {
     out.splice(5, 0, { text: l.maxMailboxes < 0 ? t("limit.mailboxesUnlimited") : t("limit.mailboxes", { count: l.maxMailboxes }) });
   }
+  // Booking pages right after the team mailboxes (or the domains when there are none).
+  if (typeof l.maxBookingPages === "number") {
+    out.splice(l.maxDomains !== 0 ? 6 : 5, 0, {
+      text: l.maxBookingPages < 0 ? t("limit.bookingPagesUnlimited") : t("limit.bookingPages", { count: l.maxBookingPages }),
+    });
+  }
   if (p.bulkEligible) out.push({ text: t("limit.bulk"), pro: true });
   return out;
 }
