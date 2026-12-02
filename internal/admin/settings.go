@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"uplancemail/internal/aliases"
+	"uplancemail/internal/booking"
 	"uplancemail/internal/domains"
 	"uplancemail/internal/httpapi"
 	"uplancemail/internal/keyring"
@@ -98,6 +99,8 @@ type TierDTO struct {
 	MaxMailboxes int64  `json:"maxMailboxes"`
 	// MaxHideAliases caps the user's active hide-my-email aliases (internal/aliases).
 	MaxHideAliases int64 `json:"maxHideAliases"`
+	// MaxBookingPages caps the user's booking pages (internal/booking).
+	MaxBookingPages int64 `json:"maxBookingPages"`
 	// SendPool is the sending pool of the tier's users ("" = the main
 	// address; docs/BULK.md).
 	SendPool  string    `json:"sendPool"`
@@ -115,6 +118,10 @@ func (h *handlers) tiers(ctx context.Context) ([]TierDTO, error) {
 		return nil, err
 	}
 	ha, haDef, err := aliases.AllMaxActive(ctx, h.st)
+	if err != nil {
+		return nil, err
+	}
+	bp, bpDef, err := booking.AllMaxPages(ctx, h.st)
 	if err != nil {
 		return nil, err
 	}
@@ -142,7 +149,11 @@ func (h *handlers) tiers(ctx context.Context) ([]TierDTO, error) {
 		if !ok {
 			hm = haDef
 		}
-		out = append(out, TierDTO{MaxHideAliases: hm, ID: t.ID, Name: t.Name, IsDefault: t.IsDefault, QuotaBytes: t.QuotaBytes, SendPerHour: t.SendPerHour,
+		bm, ok := bp[t.ID]
+		if !ok {
+			bm = bpDef
+		}
+		out = append(out, TierDTO{MaxHideAliases: hm, MaxBookingPages: bm, ID: t.ID, Name: t.Name, IsDefault: t.IsDefault, QuotaBytes: t.QuotaBytes, SendPerHour: t.SendPerHour,
 			SendPerDay: t.SendPerDay, MaxRcpts: t.MaxRcpts, MaxDomains: t.MaxDomains, MaxAliases: t.MaxAliases, MaxMailboxes: m,
 			SendPool: t.SendPool, Users: counts[t.ID], CreatedAt: t.CreatedAt.UTC()})
 	}
@@ -170,6 +181,8 @@ type tierInput struct {
 	MaxMailboxes int64  `json:"maxMailboxes"`
 	// MaxHideAliases nil = keep (clients that do not know the field).
 	MaxHideAliases *int64 `json:"maxHideAliases"`
+	// MaxBookingPages nil = keep (clients that do not know the field).
+	MaxBookingPages *int64 `json:"maxBookingPages"`
 	// SendPool nil = keep; "" = the main address, else a configured pool.
 	SendPool *string `json:"sendPool"`
 }
@@ -190,6 +203,9 @@ func (in *tierInput) validate() error {
 	}
 	if in.MaxHideAliases != nil && *in.MaxHideAliases < store.Unlimited {
 		f["maxHideAliases"] = "Use -1 for unlimited."
+	}
+	if in.MaxBookingPages != nil && *in.MaxBookingPages < store.Unlimited {
+		f["maxBookingPages"] = "Use -1 for unlimited."
 	}
 	if len(f) > 0 {
 		return httpapi.Invalid(f)
@@ -235,6 +251,11 @@ func (h *handlers) saveTier(w http.ResponseWriter, r *http.Request, id int64) er
 	}
 	if in.MaxHideAliases != nil {
 		if err := aliases.SetMaxActive(ctx, h.st, t.ID, *in.MaxHideAliases); err != nil {
+			return err
+		}
+	}
+	if in.MaxBookingPages != nil {
+		if err := booking.SetMaxPages(ctx, h.st, t.ID, *in.MaxBookingPages); err != nil {
 			return err
 		}
 	}

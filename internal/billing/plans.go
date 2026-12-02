@@ -10,6 +10,7 @@ import (
 
 	"github.com/stripe/stripe-go/v87"
 
+	"uplancemail/internal/booking"
 	"uplancemail/internal/domains"
 	"uplancemail/internal/httpapi"
 	"uplancemail/internal/store"
@@ -205,6 +206,9 @@ type LimitsDTO struct {
 	// MaxMailboxes are the team mailboxes the account may create on its own
 	// domains (they share its storage; domains_tier_limits).
 	MaxMailboxes int64 `json:"maxMailboxes"`
+	// MaxBookingPages are the booking pages the account may publish
+	// (internal/booking, booking_tier_limits).
+	MaxBookingPages int64 `json:"maxBookingPages"`
 }
 
 func (s *service) limitsOf(ctx context.Context, t *store.Tier) (LimitsDTO, error) {
@@ -212,8 +216,12 @@ func (s *service) limitsOf(ctx context.Context, t *store.Tier) (LimitsDTO, error
 	if err != nil {
 		return LimitsDTO{}, err
 	}
+	bp, err := booking.MaxPages(ctx, s.st, t.ID)
+	if err != nil {
+		return LimitsDTO{}, err
+	}
 	return LimitsDTO{QuotaBytes: t.QuotaBytes, SendPerHour: t.SendPerHour, SendPerDay: t.SendPerDay, MaxRcpts: t.MaxRcpts,
-		MaxDomains: t.MaxDomains, MaxAliases: t.MaxAliases, MaxMailboxes: mm}, nil
+		MaxDomains: t.MaxDomains, MaxAliases: t.MaxAliases, MaxMailboxes: mm, MaxBookingPages: bp}, nil
 }
 
 // PriceDTO is a plan's price for one interval.
