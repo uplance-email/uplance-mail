@@ -313,6 +313,11 @@ func (s *service) listBookings(w http.ResponseWriter, r *http.Request) error {
 		q += ` AND b.status = 'confirmed' AND b.added_at IS NULL AND b.end_at > ?`
 		args = append(args, s.now().UnixMilli())
 	}
+	if r.URL.Query().Get("removable") == "1" {
+		// Cancelled after the owner put them into their calendar: the
+		// browser removes the event (same UID) and reports it removed.
+		q += ` AND b.status = 'cancelled' AND b.added_at IS NOT NULL`
+	}
 	q += ` ORDER BY b.start_at, b.id LIMIT ?`
 	args = append(args, maxListBookings)
 	rows, err := s.st.Reader().QueryContext(r.Context(), q, args...)
@@ -379,6 +384,33 @@ func (s *service) markAdded(w http.ResponseWriter, r *http.Request) error {
 	err = s.st.Write(ctx, func(tx *store.Tx) error {
 		res, err := tx.ExecContext(ctx, `UPDATE booking_bookings SET added_at = COALESCE(added_at, ?) WHERE id = ? AND user_id = ?
 			AND status != 'held'`, tx.Now(), id, u.ID)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return store.ErrNotFound
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	httpapi.NoContent(w)
+	return nil
+}
+
+// markRemoved is POST /api/booking/bookings/{id}/removed: the browser took
+// a cancelled booking out of the owner's calendar.
+func (s *service) markRemoved(w http.ResponseWriter, r *http.Request) error {
+	u := userOf(r)
+	id, err := httpapi.PathInt64(r, "id")
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	err = s.st.Write(ctx, func(tx *store.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE booking_bookings SET added_at = NULL WHERE id = ? AND user_id = ? AND status = 'cancelled'`,
+			id, u.ID)
 		if err != nil {
 			return err
 		}

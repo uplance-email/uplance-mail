@@ -12,9 +12,11 @@
 //	DELETE /api/booking/pages/{id}               user: 204; upcoming bookings are cancelled (the visitors get mail)
 //	PUT    /api/booking/pages/{id}/busy          user: BusyInput → {count}: the browser's free/busy upload
 //	DELETE /api/booking/pages/{id}/busy          user: 204, forgets the uploaded busy times
-//	GET    /api/booking/bookings                 user: {items: [BookingDTO]} (?pageId, ?pending=1: not yet in the calendar)
+//	GET    /api/booking/bookings                 user: {items: [BookingDTO]} (?pageId, ?pending=1: not yet in the calendar,
+//	                                             ?removable=1: cancelled but still in the calendar)
 //	POST   /api/booking/bookings/{id}/cancel     user: 204, mail to the visitor and a notice to the owner
-//	POST   /api/booking/bookings/{id}/added      user: 204, the owner put it into their calendar
+//	POST   /api/booking/bookings/{id}/added      user: 204, the owner put it into their calendar (event UID = BookingDTO.uid)
+//	POST   /api/booking/bookings/{id}/removed    user: 204, a cancelled booking was taken out of the calendar again
 //	GET    /api/public/booking/{slug}            public: PublicPage (404 unless the owner is active)
 //	GET    /api/public/booking/{slug}/slots      public: ?from&to (RFC 3339, at most 42 days) → {slots: [time]}
 //	POST   /api/public/booking/{slug}/book       public: BookInput → 201 HeldDTO: the slot is held, the confirm link mailed
@@ -185,6 +187,7 @@ func (s *service) routes() {
 	api.User("GET /api/booking/bookings", s.listBookings)
 	api.User("POST /api/booking/bookings/{id}/cancel", s.ownerCancel)
 	api.User("POST /api/booking/bookings/{id}/added", s.markAdded)
+	api.User("POST /api/booking/bookings/{id}/removed", s.markRemoved)
 	api.Public("GET /api/public/booking/{slug}", s.publicPage)
 	api.Public("GET /api/public/booking/{slug}/slots", s.publicSlots)
 	api.Public("POST /api/public/booking/{slug}/book", s.book)

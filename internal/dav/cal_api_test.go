@@ -184,6 +184,19 @@ func TestCalendarAPI(t *testing.T) {
 	if code := c.Get("/api/calendar/events?start=2026-01-01&end=2028-01-01", nil); code != 400 {
 		t.Fatalf("long range: %d", code)
 	}
+	// A UID of the client's own (a booking keeps the UID of its .ics files).
+	var withUID struct{ UID string }
+	if code := c.Post("/api/calendar/events", map[string]any{"title": "Booked", "start": "2026-11-12T12:00", "end": "2026-11-12T12:30",
+		"tz": "UTC", "uid": "ab12@uplance.test"}, &withUID); code != 201 || withUID.UID != "ab12@uplance.test" {
+		t.Fatalf("own uid: %d %+v", code, withUID)
+	}
+	if code := c.Post("/api/calendar/events", map[string]any{"title": "Again", "start": "2026-11-12T12:00", "end": "2026-11-12T12:30",
+		"tz": "UTC", "uid": "ab12@uplance.test"}, nil); code != 409 {
+		t.Fatalf("same uid again: %d", code)
+	}
+	if code := c.Post("/api/calendar/events", map[string]any{"title": "x", "start": "2026-11-12T12:00", "tz": "UTC", "uid": "a b/c"}, nil); code != 422 {
+		t.Fatalf("bad uid: %d", code)
+	}
 
 	// Another user sees none of it: 404 everywhere.
 	b := env.Login("bob@dav.test", pw)

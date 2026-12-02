@@ -361,12 +361,35 @@ func (m *module) saveCal(r *http.Request, c *collection, name string, cal *ical.
 	return o, nil
 }
 
+// createEventInput is an event with an optional UID of its own (a booking
+// added to the calendar keeps the UID of its .ics files, so a later
+// cancellation finds it).
+type createEventInput struct {
+	eventInput
+	UID string `json:"uid"`
+}
+
+// validEventUID accepts a UID a client chose: printable ASCII, no spaces
+// or slashes, at most 255 bytes.
+func validEventUID(uid string) bool {
+	if uid == "" || len(uid) > 255 {
+		return false
+	}
+	for _, c := range uid {
+		if c <= ' ' || c > '~' || c == '/' || c == '\\' {
+			return false
+		}
+	}
+	return true
+}
+
 func (m *module) apiCreateEvent(w http.ResponseWriter, r *http.Request) error {
 	u := httpapi.UserFrom(r.Context())
-	var in eventInput
-	if err := httpapi.Decode(w, r, &in); err != nil {
+	var body createEventInput
+	if err := httpapi.Decode(w, r, &body); err != nil {
 		return err
 	}
+	in := body.eventInput
 	p, err := validateEvent(&in)
 	if err != nil {
 		return err
@@ -375,9 +398,16 @@ func (m *module) apiCreateEvent(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	uid := davcore.NewUID()
+	name := davcore.NewUID()
+	uid := name
+	if body.UID != "" {
+		if !validEventUID(body.UID) {
+			return httpapi.Invalid(map[string]string{"uid": "invalid"})
+		}
+		uid = body.UID
+	}
 	cal := davcore.NewEvent(uid, p, m.now())
-	o, err := m.saveCal(r, c, uid+".ics", cal, putCond{IfNoneMatch: "*"})
+	o, err := m.saveCal(r, c, name+".ics", cal, putCond{IfNoneMatch: "*"})
 	if err != nil {
 		return calErr(err)
 	}

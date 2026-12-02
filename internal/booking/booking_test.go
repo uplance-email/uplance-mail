@@ -738,6 +738,19 @@ func TestOwnerCancelAndAdded(t *testing.T) {
 	if f.ownerC.Get("/api/booking/bookings", &all); len(all.Items) != 1 || all.Items[0].Status != "cancelled" || all.Items[0].CancelledBy != "owner" {
 		t.Fatalf("after cancel = %+v", all.Items)
 	}
+	// Added, then cancelled: to be taken out of the calendar.
+	if f.ownerC.Get("/api/booking/bookings?removable=1", &all); len(all.Items) != 1 {
+		t.Fatalf("removable = %d", len(all.Items))
+	}
+	if st := f.otherC.Post("/api/booking/bookings/"+id+"/removed", nil, nil); st != http.StatusNotFound {
+		t.Fatalf("other removed: %d", st)
+	}
+	if st := f.ownerC.Post("/api/booking/bookings/"+id+"/removed", nil, nil); st != http.StatusNoContent {
+		t.Fatalf("removed: %d", st)
+	}
+	if f.ownerC.Get("/api/booking/bookings?removable=1", &all); len(all.Items) != 0 {
+		t.Fatal("still removable")
+	}
 }
 
 func TestDeletingAPageCancelsItsBookingsOnce(t *testing.T) {
