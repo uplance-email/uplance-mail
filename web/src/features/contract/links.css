@@ -1,0 +1,40 @@
+/* "Vertrag widerrufen" · "Verträge hier kündigen" (ContractLinks.tsx): bright
+   and underlined, larger than the quiet legal links, never grey or tiny. */
+
+.contract-links {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 0.25rem 1.5rem;
+  max-width: 100%; font: 500 14px/1.4 var(--font-sans); text-align: center;
+}
+.contract-links a {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 32px;
+  color: var(--strong); text-decoration: underline; text-decoration-color: var(--line-focus); text-underline-offset: 4px;
+  overflow-wrap: anywhere;
+}
+.contract-links a:hover { text-decoration-color: currentColor; }
+/* The homepage, /status and /preise are always black. */
+.home .contract-links a { color: var(--strong); text-decoration-color: var(--faint); }
+.home .contract-links a:hover { color: var(--strongest); text-decoration-color: var(--strong); }
+.contract-links a:focus-visible { outline: 2px solid var(--line-focus, #858585); outline-offset: 2px; border-radius: 4px; }
+@media (pointer: coarse) {
+  .contract-links a { min-height: 44px; min-width: 44px; }
+}
+/* Under the cards of the auth and legal pages, the homepage, /status and /preise. */
+.auth > .contract-links { margin-top: -0.5rem; }
+.home-end .contract-links { margin-top: 0.75rem; }
+
+/* In the app's menu: two items under the account group. */
+.contract-sb { display: flex; flex-direction: column; gap: 1px; }
+.sb-item.contract-sb-item { color: var(--fg-2); }
+.sb-item.contract-sb-item .i { color: var(--muted); }
+.sb-item.contract-sb-item:hover { color: var(--strongest); }
+@media (pointer: coarse) {
+  .sb-item.contract-sb-item { height: 44px; }
+}
+/* Phones: still one row, the two links clearly apart (they only wrap where
+   even the smaller size cannot fit them side by side). */
+@media (max-width: 420px) {
+  .contract-links { gap: 0 1.25rem; }
+}
+@media (max-width: 350px) {
+  .contract-links { gap: 0 0.9rem; font-size: var(--fs-13); }
+}

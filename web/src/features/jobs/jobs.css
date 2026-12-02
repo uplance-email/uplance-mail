@@ -1,0 +1,71 @@
+/* /jobs and /jobs/:slug: one black card, hairlines, plain text. Nothing wider than the screen. */
+
+.jobs-card.auth-card { max-width: 46rem; min-width: 0; width: 100%; padding: 2.25rem 2.5rem; gap: 1.5rem; grid-template-columns: minmax(0, 1fr); }
+.auth:has(> .jobs-card) { padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right)); }
+.jobs-card > * { min-width: 0; }
+.jobs-head p { color: var(--muted); }
+.jobs-loading { display: grid; place-items: center; min-height: 6rem; }
+
+/* The list of openings. */
+.jobs-list { display: grid; list-style: none; margin: 0; padding: 0; }
+.jobs-list li { border-top: 1px solid var(--line); }
+.jobs-list li:last-child { border-bottom: 1px solid var(--line); }
+.jobs-list a {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1rem;
+  min-height: 44px; padding: 1rem 0.25rem; color: inherit; text-decoration: none;
+}
+.jobs-list a:hover { background: var(--hover); }
+.jobs-list a > .i { color: var(--muted); }
+.jobs-item { display: grid; gap: 0.25rem; min-width: 0; }
+.jobs-item b { font-size: var(--fs-15); font-weight: 600; color: var(--strong); overflow-wrap: anywhere; }
+.jobs-item small { font-size: var(--fs-13); color: var(--muted); overflow-wrap: anywhere; }
+.jobs-summary { font-size: var(--fs-14); line-height: 1.55; color: var(--fg-soft); overflow-wrap: anywhere; }
+
+/* One posting. */
+.jobs-back { display: inline-flex; align-items: center; min-height: 44px; justify-self: start; font-size: var(--fs-13h); color: var(--muted); text-decoration: none; }
+.jobs-back:hover { color: var(--strong); }
+.jobs-card .jobs-back { margin: -0.75rem 0 -0.75rem; }
+.jobs-detail-head { display: grid; gap: 0.4rem; }
+.jobs-detail-head h1 { margin: 0; font-size: 1.75rem; font-weight: 600; letter-spacing: -0.025em; line-height: 1.15; color: var(--strong); overflow-wrap: anywhere; }
+.jobs-meta { margin: 0; font-size: var(--fs-14); color: var(--fg-soft); overflow-wrap: anywhere; }
+.jobs-date { margin: 0; font-size: var(--fs-12h); color: var(--faint); }
+.jobs-lead { margin: 0; font-size: var(--fs-15); line-height: 1.6; color: var(--strong); white-space: pre-line; overflow-wrap: anywhere; }
+.jobs-body { line-height: 1.65; color: var(--fg-soft); font-size: var(--fs-14h); }
+.jobs-body p, .jobs-body ul { margin: 0 0 0.85rem; white-space: pre-line; overflow-wrap: anywhere; }
+.jobs-body ul { padding-left: 1.25rem; white-space: normal; }
+.jobs-body > :last-child { margin-bottom: 0; }
+
+/* The application form. */
+.jobs-apply { display: grid; gap: 0.75rem; padding-top: 1.5rem; border-top: 1px solid var(--line); }
+.jobs-apply h2 { margin: 0; font-size: 1.15rem; font-weight: 600; color: var(--strong); }
+.jobs-apply-text { margin: 0; color: var(--muted); font-size: var(--fs-14); }
+.jobs-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; }
+.jobs-grid > * { min-width: 0; }
+.jobs-links { min-width: 0; margin: 0; padding: 0; border: 0; display: grid; gap: 0.5rem; }
+.jobs-links legend { padding: 0; margin-bottom: 0.4rem; font-size: var(--fs-13); font-weight: 500; color: var(--fg-soft); }
+.jobs-link-row { display: flex; gap: 0.5rem; align-items: center; min-width: 0; }
+.jobs-link-row .input { flex: 1; min-width: 0; }
+.jobs-err { color: var(--danger-text); }
+.jobs-err-line { margin: 0.35rem 0 0; font-size: var(--fs-13); }
+.jobs-privacy { margin: 0; font-size: var(--fs-12h); line-height: 1.55; color: var(--faint); }
+.jobs-privacy a { color: var(--fg-soft); }
+.jobs-done { display: grid; gap: 0.6rem; }
+.jobs-done h2 { margin: 0; font-size: 1.15rem; color: var(--strong); }
+.jobs-done p { margin: 0; color: var(--fg-soft); }
+
+/* No iOS zoom: inputs at 16 px. */
+.jobs-card :is(input, textarea, select) { font-size: 16px; }
+
+@media (max-width: 640px) {
+  .jobs-card.auth-card { padding: 1.75rem 1.25rem; }
+  .jobs-detail-head h1 { font-size: 1.45rem; }
+  .jobs-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Touch: every control is at least 44 px. */
+@media (max-width: 900px), (pointer: coarse) {
+  .jobs-card :is(.btn, input:not([type="checkbox"])) { min-height: 44px !important; }
+  .jobs-card .btn-square { min-width: 44px; width: 44px; height: 44px; }
+  .jobs-card .check-line { min-height: 44px; align-items: center; }
+  .jobs-privacy a { display: inline-block; padding-block: 0.8rem; margin-block: -0.8rem; }
+}

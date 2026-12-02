@@ -1,0 +1,30 @@
+# Uplance Mail onion service (docs/RAMOS.md, "Tor"). Only an onion service
+# for the web app: no SOCKS client, no relay, no exit.
+#
+# Not in a runlevel on purpose: uplance-unlock starts tor once the encrypted
+# data volume is mounted, because the service's private key (its .onion
+# name) lives there. Started before that, tor would make a new key in RAM.
+SocksPort 0
+ORPort 0
+# State and the cached network directory on the encrypted volume (made by
+# tor_start): after a reboot tor is back in about a minute instead of
+# downloading the whole directory again.
+DataDirectory /data/tor/state
+HiddenServiceDir /data/tor/onion
+# Port 80 of the onion name goes to the app's onion listener
+# (UPLANCEMAIL_ONION_ADDR); each connection carries the Tor circuit id in a
+# PROXY header, so the app's limits hold per circuit.
+HiddenServicePort 80 127.0.0.1:8088
+HiddenServiceExportCircuitID haproxy
+# Denial-of-service limits: at most 32 open streams per circuit (a circuit
+# asking for more is closed), on top of the app's own connection cap
+# (UPLANCEMAIL_ONION_MAX_CONN) and its rate limits.
+HiddenServiceMaxStreams 32
+HiddenServiceMaxStreamsCloseCircuit 1
+# Proof-of-work defence against introduction floods: only if this tor build
+# has the module ("tor --list-modules" shows "pow: yes"); an unknown option
+# would stop tor from starting. Checked when tor is set up (docs/RAMOS.md).
+#HiddenServicePoWDefensesEnabled 1
+# Notices only; tor never sees addresses of the people who connect.
+Log notice syslog
+AvoidDiskWrites 1

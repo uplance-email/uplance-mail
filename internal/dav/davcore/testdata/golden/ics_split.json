@@ -1,0 +1,39 @@
+{
+  "fn": "splitICS",
+  "input": {
+    "components": [
+      "VEVENT"
+    ],
+    "data": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Other//EN\r\nBEGIN:VTIMEZONE\r\nTZID:Europe/Berlin\r\nBEGIN:STANDARD\r\nDTSTART:19701025T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:19700329T020000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTAMP:20261001T000000Z\r\nDTSTART;TZID=Europe/Berlin:20261126T100000\r\nDTEND;TZID=Europe/Berlin:20261126T110000\r\nSUMMARY:Review\r\nEND:VEVENT\r\nBEGIN:VTODO\r\nUID:b\r\nDTSTAMP:20261001T000000Z\r\nSUMMARY:A task\r\nEND:VTODO\r\nBEGIN:VEVENT\r\nUID:c\r\nDTSTAMP:20261001T000000Z\r\nDTSTART:20261127T120000Z\r\nRRULE:FREQ=FOO\r\nSUMMARY:Broken rule\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+  },
+  "output": {
+    "ok": true,
+    "result": {
+      "errors": [
+        {
+          "uid": "b",
+          "title": "A task",
+          "code": "unsupported_component",
+          "reason": "This calendar does not accept this kind of entry."
+        },
+        {
+          "uid": "c",
+          "title": "Broken rule",
+          "code": "invalid_rrule",
+          "reason": "The repeat rule is not valid: undefined frequency: FOO."
+        }
+      ],
+      "moreErrors": 0,
+      "objects": [
+        {
+          "uid": "a",
+          "name": "a.ics",
+          "component": "VEVENT",
+          "title": "Review",
+          "data": "BEGIN:VCALENDAR\r\nPRODID:-//Other//EN\r\nVERSION:2.0\r\nBEGIN:VTIMEZONE\r\nTZID:Europe/Berlin\r\nBEGIN:STANDARD\r\nDTSTART:19701025T030000\r\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:19700329T020000\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nDTEND;TZID=Europe/Berlin:20261126T110000\r\nDTSTAMP:20261001T000000Z\r\nDTSTART;TZID=Europe/Berlin:20261126T100000\r\nSUMMARY:Review\r\nUID:a\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+        }
+      ],
+      "skipped": 2
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "fn": "splitICS",
+  "input": {
+    "data": "not a calendar"
+  },
+  "output": {
+    "ok": false,
+    "error": {
+      "code": "invalid_ical",
+      "message": "The file is not a valid iCalendar (.ics) file"
+    }
+  }
+}

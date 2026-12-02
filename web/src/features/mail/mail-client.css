@@ -1,0 +1,420 @@
+﻿/* The mail client's layout. Only the tokens of styles/drop.css and
+   styles/mail.css: flat surfaces, one hairline, no ornaments. Every class
+   starts with "mc-". The folders live in the app sidebar (app/AppSidebar). */
+
+/* The client fills the main panel (main.main-app): the message list (380px)
+   and the reading pane, then one pane at a time on a phone. */
+.mc {
+  position: relative; flex: 1; min-height: 0;
+  display: grid; grid-template-columns: minmax(15rem, 380px) minmax(0, 1fr);
+}
+.mc-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.mc-reader { border-left: 1px solid var(--line); }
+.mc-drawer-only { display: none !important; }
+
+/* ── List ────────────────────────────────────────────────────────────────── */
+
+.mc-bar {
+  display: flex; align-items: center; gap: 0.35rem; min-height: 3.25rem; padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--line); flex: none;
+}
+.mc-bar h2 { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-15); font-weight: 600; color: var(--strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mc-bar .mc-grow { flex: 1; }
+.mc-bar-title { display: none; }
+.mc-bar .input { height: 2rem; padding-top: 0; padding-bottom: 0; }
+.mc-bar select.input { width: auto; max-width: 9.5rem; }
+.mc-search { display: flex; align-items: center; gap: 0.4rem; flex: 1; min-width: 0; }
+.mc-search .input { width: 100%; }
+
+.mc-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.mc-list { margin: 0; padding: 0; list-style: none; }
+.mc-item {
+  position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.15rem 0.65rem; align-items: start;
+  padding: 0.7rem 0.75rem; border-bottom: 1px solid var(--line); cursor: pointer; outline: none;
+}
+.mc-item:hover { background: var(--glass); }
+.mc-item:focus-visible { box-shadow: inset 0 0 0 2px var(--line-focus); }
+.mc-item.is-open { background: var(--tint); }
+.mc-item.is-selected { background: var(--tint-hi); }
+.mc-item-lead { display: flex; flex-direction: column; align-items: center; gap: 0.35rem; padding-top: 0.1rem; }
+.mc-item-main { min-width: 0; }
+.mc-item-top { display: flex; align-items: baseline; gap: 0.5rem; min-width: 0; }
+.mc-from, .mc-subject, .mc-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mc-from { flex: 1; font-size: var(--fs-13h); color: var(--fg-soft); }
+.mc-subject { font-size: var(--fs-13h); color: var(--fg-soft); }
+.mc-preview { font-size: var(--fs-12h); color: var(--muted); }
+.mc-item.is-unread .mc-from, .mc-item.is-unread .mc-subject { color: var(--strong); font-weight: 600; }
+.mc-item.is-unread::before { content: ""; position: absolute; left: 0; top: 0.7rem; bottom: 0.7rem; width: 2px; border-radius: 2px; background: var(--strong); }
+.mc-item-side { display: flex; flex-direction: column; align-items: flex-end; gap: 0.3rem; }
+.mc-time { font-size: var(--fs-12); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mc-item.is-unread .mc-time { color: var(--strong); }
+.mc-icons { display: flex; gap: 0.3rem; color: var(--faint); }
+.mc-icons .i { width: 13px; height: 13px; }
+.mc-star { display: inline-grid; place-items: center; width: 1.4rem; height: 1.4rem; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--faint); cursor: pointer; }
+.mc-star:hover { color: var(--strong); background: var(--tint); }
+.mc-star .i { width: 15px; height: 15px; }
+.mc-star.is-on { color: var(--warning); }
+.mc-star.is-on .i { fill: currentColor; }
+.mc-more { display: flex; justify-content: center; padding: 1rem; color: var(--muted); font-size: var(--fs-13); }
+.mc-pad { padding: 1rem; }
+
+/* ── Reading ─────────────────────────────────────────────────────────────── */
+
+.mc-read-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 1.25rem 1.5rem 2rem; }
+.mc-read-subject { margin: 0 0 1rem; font-size: 1.3rem; line-height: 1.3; font-weight: 600; letter-spacing: -0.01em; color: var(--strong); overflow-wrap: anywhere; }
+.mc-msg { border: 1px solid var(--line); border-radius: var(--r-md); margin-bottom: 0.75rem; }
+.mc-msg-head { display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.8rem 1rem; }
+.mc-msg.is-collapsed .mc-msg-head { cursor: pointer; }
+.mc-msg.is-collapsed:hover { background: var(--glass); }
+.mc-msg-who { flex: 1; min-width: 0; font-size: var(--fs-13h); overflow-wrap: anywhere; }
+.mc-msg-who b { color: var(--strong); font-weight: 600; }
+.mc-msg-who .muted, .mc-msg-who small { color: var(--muted); }
+.mc-msg-who small { display: block; margin-top: 0.15rem; font-size: var(--fs-12h); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mc-msg-content { padding: 0 1rem 1rem; }
+.mc-frame { display: block; width: 100%; height: min(70vh, 44rem); min-height: 16rem; border: 1px solid var(--line); border-radius: var(--r-sm); background: #fff; }
+.mc-text { margin: 0; font: 14px/1.6 var(--font-sans); color: var(--fg); white-space: pre-wrap; overflow-wrap: anywhere; unicode-bidi: plaintext; }
+.mc-notice { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 0.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: var(--r-sm); font-size: var(--fs-13); color: var(--muted); }
+.mc-atts { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.85rem; }
+.mc-att {
+  display: inline-flex; align-items: center; gap: 0.5rem; max-width: 100%; padding: 0.45rem 0.7rem; border: 1px solid var(--line-hi);
+  border-radius: var(--r-sm); color: var(--fg); font-size: var(--fs-13); text-decoration: none;
+}
+.mc-att:hover { border-color: var(--line-hover); background: var(--glass); }
+.mc-att span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mc-att small { color: var(--muted); white-space: nowrap; }
+
+/* ── Compose ─────────────────────────────────────────────────────────────── */
+
+.mc-compose {
+  position: fixed; right: 1.5rem; bottom: 1.5rem; z-index: var(--z-compose); display: flex; flex-direction: column;
+  width: min(40rem, calc(100vw - 2rem)); height: min(42rem, calc(100dvh - 3rem));
+  border: 1px solid var(--line-hi); border-radius: var(--r-lg); background: var(--panel); box-shadow: var(--shadow-pop);
+}
+.mc-compose.is-min { height: auto; }
+.mc-compose-head { display: flex; align-items: center; gap: 0.35rem; padding: 0.55rem 0.6rem 0.55rem 1rem; border-bottom: 1px solid var(--line); }
+.mc-compose-head h2 { flex: 1; margin: 0; font-size: var(--fs-14); font-weight: 600; color: var(--strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mc-compose-fields { flex: none; }
+.mc-cline { display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.3rem 1rem; border-bottom: 1px solid var(--line); min-height: 2.5rem; }
+.mc-cline > label { flex: none; width: 3.2rem; padding-top: 0.45rem; font-size: var(--fs-13); color: var(--muted); }
+.mc-cline > .mc-grow { flex: 1; min-width: 0; }
+.mc-cline .mc-plain, .mc-cline select.mc-plain {
+  width: 100%; height: 2rem; padding: 0 0.1rem; border: 0; background: none; color: var(--fg); font: inherit; font-size: var(--fs-14); outline: none;
+}
+.mc-cline select.mc-plain option { background: var(--panel); color: var(--fg); }
+.mc-cline.is-invalid > label { color: var(--danger-text); }
+.mc-chips { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; min-height: 2rem; }
+.mc-chips input { flex: 1; min-width: 8rem; height: 2rem; padding: 0; border: 0; background: none; color: var(--fg); font: inherit; font-size: var(--fs-14); outline: none; }
+.mc-chip {
+  display: inline-flex; align-items: center; gap: 0.25rem; max-width: 100%; padding: 0.1rem 0.25rem 0.1rem 0.55rem;
+  border: 1px solid var(--line-hi); border-radius: var(--pill); font-size: var(--fs-13); color: var(--fg);
+}
+.mc-chip.is-bad { border-color: var(--danger-line); color: var(--danger-text); }
+.mc-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mc-chip button { display: inline-grid; place-items: center; width: 1.15rem; height: 1.15rem; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+.mc-chip button:hover { background: var(--tint-hi); color: var(--strong); }
+.mc-chip .i { width: 12px; height: 12px; }
+.mc-suggest {
+  position: absolute; left: 0; top: 100%; z-index: var(--z-sticky); width: min(24rem, 100%); margin: 0.2rem 0 0; padding: 0.25rem; list-style: none;
+  border: 1px solid var(--line-hi); border-radius: var(--r-md); background: var(--raised); box-shadow: var(--shadow-pop);
+}
+.mc-suggest li { display: flex; flex-direction: column; padding: 0.4rem 0.6rem; border-radius: var(--r-sm); font-size: var(--fs-13); cursor: pointer; }
+.mc-suggest li small { color: var(--muted); }
+/* While sealed contacts are still decrypted (RecipientInput pending). */
+.mc-suggest-wait { padding: 0.5rem 0.7rem; font-size: var(--fs-13); color: var(--muted); }
+.mc-suggest li[aria-selected="true"], .mc-suggest li:hover { background: var(--tint-hi); }
+.mc-cc-toggle { flex: none; padding-top: 0.35rem; }
+.mc-cc-toggle button { padding: 0.1rem 0.3rem; border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--fs-13); cursor: pointer; }
+.mc-cc-toggle button:hover { color: var(--strong); }
+/* The reader's "To …" line: a text button, cut with an ellipsis; 44px tall on touch. */
+button.mc-to-toggle {
+  all: unset; display: inline-block; max-width: 100%; vertical-align: top; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;
+}
+button.mc-to-toggle:focus-visible { box-shadow: 0 0 0 2px var(--line-focus); border-radius: var(--r-sm); }
+@media (pointer: coarse) { button.mc-to-toggle { min-height: 44px; line-height: 44px; } }
+
+.mc-tools { display: flex; align-items: center; gap: 0.15rem; padding: 0.35rem 0.75rem; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.mc-tools .btn { min-width: 2rem; font-size: var(--fs-13); }
+.mc-tools .mc-sep { width: 1px; height: 1.2rem; margin: 0 0.3rem; background: var(--line-hi); }
+.mc-editor-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.mc-editor-wrap.is-drop::after {
+  content: "Drop files to attach"; position: absolute; inset: 0.5rem; display: grid; place-items: center; z-index: var(--z-raise-2);
+  border: 1.5px dashed var(--line-focus); border-radius: var(--r-md); background: var(--panel); color: var(--fg-soft); font-size: var(--fs-14);
+}
+.mc-editor { flex: 1; min-height: 8rem; overflow-y: auto; padding: 0.85rem 1rem; outline: none; font-size: var(--fs-14); line-height: 1.6; color: var(--fg); overflow-wrap: anywhere; }
+.mc-editor:empty::before { content: attr(data-placeholder); color: var(--faint); }
+.mc-editor blockquote { margin: 0.5rem 0; padding-left: 0.85rem; border-left: 2px solid var(--line-hi); color: var(--fg-soft); }
+.mc-editor a { color: var(--info); }
+.mc-editor img { max-width: 100%; height: auto; }
+.mc-editor ul, .mc-editor ol { padding-left: 1.4rem; }
+textarea.mc-editor { width: 100%; border: 0; background: none; resize: none; font: 14px/1.6 var(--font-sans); }
+.mc-compose-atts { display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0.5rem 1rem 0; }
+.mc-upload { position: relative; overflow: hidden; }
+.mc-upload i { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--strong); transition: width 0.2s; }
+.mc-compose-foot { display: flex; align-items: center; gap: 0.4rem; padding: 0.65rem 0.75rem 0.75rem 1rem; flex-wrap: wrap; }
+.mc-compose-foot .alert { flex-basis: 100%; margin: 0 0 0.4rem; }
+.mc-saved { min-width: 0; font-size: var(--fs-12h); color: var(--muted); overflow-wrap: anywhere; }
+.mc-saved.is-bad { color: var(--warning); }
+/* The session ended while composing: the banner under the head. */
+.mc-session .mc-e2e-choices button { font-size: var(--fs-13); }
+
+/* Compose on touch: every control a 44px target, fields at 16px (no zoom on
+   focus); on a phone the same, as there is no hover there either. */
+@media (pointer: coarse), (max-width: 760px) {
+  .mc-compose-head .btn-square, .mc-compose-head .btn-square.btn-sm { width: 44px; height: 44px; }
+  /* The label stays on the first line when the chips wrap. */
+  .mc-cline { padding-top: 0; padding-bottom: 0; min-height: 44px; }
+  .mc-cline > label { padding-top: 0; line-height: 44px; }
+  .mc-cline .mc-plain, .mc-cline select.mc-plain { height: 44px; font-size: var(--fs-16); }
+  .mc-chips { min-height: 44px; }
+  .mc-chips input { height: 44px; font-size: var(--fs-16); }
+  /* A chip line is 44px high, like the label beside it. */
+  .mc-chip { height: 32px; margin-block: 6px; padding-block: 0; font-size: var(--fs-14); }
+  /* The remove "x": a 44px target, the chip keeps its height. */
+  .mc-chip button { flex: none; width: 44px; height: 44px; margin: -7px -0.45rem -7px -0.35rem; border-radius: var(--pill); }
+  .mc-cc-toggle { padding-top: 0; }
+  .mc-cc-toggle button { min-width: 44px; min-height: 44px; padding: 0 0.5rem; font-size: var(--fs-14); }
+  .mc-tools .btn-square, .mc-tools .btn-square.btn-sm { width: 44px; height: 44px; }
+  .mc-tools .btn { min-height: 44px; }
+  .mc-editor, textarea.mc-editor { font-size: var(--fs-16); }
+  .mc-e2e-choices button, .mc-e2e-choices a { min-height: 44px; }
+}
+
+.mc-empty { flex: 1; display: grid; place-items: center; padding: 1.5rem; }
+.mc-empty .empty { width: 100%; max-width: 22rem; }
+.mc-loading { display: grid; place-items: center; padding: 2.5rem; color: var(--muted); }
+.mc-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0; }
+.mc-only-phone { display: none !important; }
+
+/* ── Smaller screens ─────────────────────────────────────────────────────── */
+
+@media (max-width: 1100px) {
+  .mc { grid-template-columns: minmax(15rem, 320px) minmax(0, 1fr); }
+}
+
+/* The sidebar is a drawer: the list bar gets the menu button and Compose. */
+@media (max-width: 900px) {
+  .mc-drawer-only { display: inline-flex !important; }
+}
+
+@media (max-width: 760px) {
+  .mc { grid-template-columns: minmax(0, 1fr); }
+  .mc-reader { border-left: 0; }
+  .mc[data-view="list"] .mc-reader { display: none; }
+  .mc[data-view="read"] .mc-listpane { display: none; }
+  .mc-only-phone { display: inline-flex !important; }
+  .mc-hide-phone { display: none !important; }
+  /* Every pixel goes to the mail: the frame runs to the card's edges and the
+     page keeps a slim margin (a fixed-width newsletter shrinks less). */
+  .mc-read-body { padding: 1rem 0.5rem; }
+  .mc-read-subject { padding-inline: 0.5rem; }
+  .mc-msg-head { padding: 0.75rem; }
+  .mc-msg-content { padding: 0 0.75rem 0.75rem; }
+  .mc-msg-content > .mc-frame { width: calc(100% + 1.5rem); margin-inline: -0.75rem; border-inline: 0; border-radius: 0; }
+  /* Full screen on a phone, clear of the notch and the home indicator. */
+  .mc-compose {
+    inset: 0; width: auto; height: auto; border-radius: 0; border: 0;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  /* The full-screen compose keeps its footer (Send, attach) in view under the undo toast. */
+  body:has(.mc-compose) .mc-undo { bottom: calc(env(safe-area-inset-bottom) + 4.75rem); }
+}
+
+/* Keyboard shortcuts under "No message selected". */
+.mc-keys { display: grid; grid-template-columns: repeat(2, minmax(0, max-content)); justify-content: center; gap: 0.35rem 1rem; margin: 0; font-size: var(--fs-12h); color: var(--muted); }
+.mc-keys > div { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
+.mc-keys dt { flex: none; min-width: 2.6rem; text-align: right; }
+.mc-keys dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+/* No keyboard on a touch screen: no shortcut list. */
+@media (pointer: coarse) { .mc-keys { display: none; } }
+.mc-keys kbd { font: 500 11.5px/1 var(--font-mono); color: var(--fg-soft); white-space: pre; }
+
+/* Conversation view: the number of messages in a thread. */
+.mc-count { flex: none; min-width: 1.35rem; padding: 0 0.35rem; border-radius: 999px; background: var(--glass); box-shadow: inset 0 0 0 1px var(--line); font-size: var(--fs-11h); line-height: 1.25rem; text-align: center; color: var(--fg-soft); font-variant-numeric: tabular-nums; }
+.mc-item.is-unread .mc-count { color: var(--strong); font-weight: 600; }
+
+/* Undo send: "Sending… Undo" with the seconds left. */
+.mc-undo { position: fixed; left: 50%; bottom: max(1.25rem, calc(env(safe-area-inset-bottom) + 0.5rem)); transform: translateX(-50%); z-index: var(--z-undo); display: flex; align-items: center; gap: 0.75rem;
+  width: max-content; max-width: calc(100vw - 2rem); padding: 0.55rem 0.6rem 0.55rem 1rem; border-radius: var(--r-lg); border: 1px solid var(--line-hi); background: var(--raised); color: var(--strong);
+  box-shadow: var(--edge), var(--shadow-pop); font-size: var(--fs-14); animation: toast-in 0.25s var(--ease) both; }
+.mc-undo-time { color: var(--fg-soft); font-variant-numeric: tabular-nums; min-width: 2.2rem; }
+.mc-undo-bar { position: absolute; left: 0.6rem; right: 0.6rem; bottom: 0.25rem; height: 2px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.mc-undo-bar > i { display: block; height: 100%; background: var(--strong); transform-origin: left; }
+
+/* The signature editor (Settings): the compose editor in a box. */
+.mc-richfield { display: flex; flex-direction: column; border: 1px solid var(--line-hi); border-radius: var(--r-md); background: var(--input); overflow: hidden; }
+.mc-richfield:focus-within { border-color: var(--line-focus); }
+.mc-richfield .mc-editor { min-height: 7rem; max-height: 16rem; }
+
+/* Sealed mail (docs/E2EE.md, stage B) */
+.mc-sealed { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--muted); font-weight: 400; }
+.mc-sealed .i { flex: none; width: 13px; height: 13px; }
+.mc-sealed { max-width: 100%; vertical-align: top; }
+.mc-sealed > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mc-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.6rem 1rem; border-bottom: 1px solid var(--line); font-size: var(--fs-12h); color: var(--muted); }
+.mc-banner > span { flex: 1 1 12rem; min-width: 0; }
+.mc-source { margin: 0; padding: 0.75rem; max-height: 60vh; overflow: auto; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--line); border-radius: var(--r-sm); }
+
+/* ── End to end (docs/E2EE.md, stage C) ──────────────────────────────────── */
+
+/* Compose: the lock state under the fields. */
+.mc-e2e { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.6rem; padding: 0.55rem 1rem; border-bottom: 1px solid var(--line); font-size: var(--fs-13); color: var(--muted); min-width: 0; }
+.mc-e2e > .i, .mc-e2e-row > .i { flex: none; width: 15px; height: 15px; }
+.mc-e2e b { display: block; font-weight: 600; color: var(--fg); }
+.mc-e2e small { display: block; color: var(--muted); font-size: var(--fs-12h); }
+.mc-e2e span { min-width: 0; overflow-wrap: anywhere; }
+.mc-e2e.is-locked { color: var(--success); background: color-mix(in srgb, var(--success) 7%, transparent); }
+.mc-e2e.is-locked b { color: var(--success); }
+.mc-e2e.is-mixed { background: color-mix(in srgb, var(--warning) 7%, transparent); }
+.mc-e2e.is-mixed .mc-e2e-row > .i { color: var(--warning); }
+.mc-e2e-row { display: flex; align-items: flex-start; gap: 0.6rem; flex: 1 1 100%; min-width: 0; }
+.mc-e2e-row > .i { margin-top: 0.1rem; }
+.mc-e2e-choices { display: flex; flex-wrap: wrap; gap: 0.35rem; flex: 1 1 100%; }
+.mc-e2e-choices button, .mc-e2e-choices a {
+  display: inline-flex; align-items: center; gap: 0.35rem; min-height: 2rem; padding: 0.3rem 0.7rem; max-width: 100%;
+  border: 1px solid var(--line-hi); border-radius: var(--pill); background: none; color: var(--fg-soft); font: inherit; font-size: var(--fs-12h); cursor: pointer; text-align: left;
+}
+.mc-e2e-choices a { text-decoration: none; }
+.mc-e2e-choices button:hover, .mc-e2e-choices a:hover { border-color: var(--line-hover); color: var(--strong); }
+.mc-e2e-choices button[aria-pressed="true"] { border-color: var(--line-focus); background: var(--tint-hi); color: var(--strong); }
+.mc-e2e-choices .i { flex: none; width: 13px; height: 13px; }
+.mc-e2e-form { flex: 1 1 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.55rem 0.75rem; min-width: 0; }
+.mc-e2e-for { grid-column: 1 / -1; margin: 0; color: var(--fg-soft); }
+.mc-e2e-field { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+.mc-e2e-field > span { font-size: var(--fs-12h); color: var(--fg-soft); }
+.mc-e2e-field .input { width: 100%; min-width: 0; }
+.mc-e2e-field small.is-ok { color: var(--success); }
+.mc-e2e-field small.is-bad { color: var(--danger-text); }
+.mc-e2e-note { grid-column: 1 / -1; display: flex; align-items: flex-start; gap: 0.4rem; margin: 0; font-size: var(--fs-12h); color: var(--fg-soft); }
+.mc-e2e-note .i { flex: none; width: 13px; height: 13px; margin-top: 0.15rem; }
+/* With the password form open the window scrolls as a whole; the editor keeps room. */
+.mc-compose.has-e2e-form { overflow-y: auto; overscroll-behavior: contain; }
+.mc-compose.has-e2e-form .mc-editor-wrap { flex: 1 0 auto; min-height: 10rem; }
+
+/* Reader: encrypted / signature badges. */
+.mc-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin-bottom: 0.75rem; }
+.mc-badge {
+  display: inline-flex; align-items: center; gap: 0.3rem; max-width: 100%; padding: 0.2rem 0.6rem; border: 1px solid var(--line-hi);
+  border-radius: var(--pill); font-size: var(--fs-12); color: var(--fg-soft); overflow-wrap: anywhere;
+}
+.mc-badge .i { flex: none; width: 13px; height: 13px; }
+.mc-badge.is-lock { color: var(--fg); }
+.mc-badge.is-ok { border-color: color-mix(in srgb, var(--success) 45%, transparent); color: var(--success); }
+.mc-badge.is-bad { border-color: var(--danger-line); background: var(--danger-glass); color: var(--danger-text); font-weight: 600; }
+.mc-badge-text { flex: 1 1 100%; margin: 0; font-size: var(--fs-12h); color: var(--danger-text); }
+
+/* Reader: a password-protected message the user sent. */
+.mc-secure { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; margin-bottom: 0.75rem; padding: 0.65rem 0.75rem; border: 1px solid var(--line-hi); border-radius: var(--r-sm); font-size: var(--fs-13); color: var(--fg-soft); min-width: 0; }
+.mc-secure > .i { width: 14px; height: 14px; }
+.mc-secure-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; }
+.mc-secure-head .i { width: 14px; height: 14px; }
+.mc-secure-head b { color: var(--strong); font-weight: 600; }
+.mc-secure-head small { color: var(--muted); }
+.mc-secure ul { display: flex; flex-direction: column; gap: 0.2rem; width: 100%; margin: 0; padding: 0; list-style: none; }
+.mc-secure li { display: flex; flex-wrap: wrap; gap: 0.1rem 0.6rem; min-width: 0; }
+.mc-secure-who { color: var(--fg); overflow-wrap: anywhere; min-width: 0; }
+.mc-secure li small { color: var(--muted); }
+
+@media (max-width: 760px) {
+  .mc-e2e-form { grid-template-columns: minmax(0, 1fr); }
+  .mc-e2e-choices button, .mc-e2e-choices a { min-height: 44px; font-size: var(--fs-14); }
+  .mc-secure .btn { min-height: 44px; }
+}
+@media (pointer: coarse) {
+  .mc-e2e-choices button, .mc-e2e-choices a { min-height: 44px; }
+}
+
+/* ── Later: snooze and scheduled send ────────────────────────────────────── */
+
+/* "Snoozed until …" in a list row and under the reader's subject. */
+.mc-snooze-chip {
+  display: inline-flex; align-items: center; gap: 0.3rem; max-width: 100%; margin-top: 0.3rem; padding: 0.1rem 0.5rem;
+  border: 1px solid var(--line-hi); border-radius: var(--pill); font-size: var(--fs-11h); color: var(--fg-soft); min-width: 0;
+}
+.mc-snooze-chip .i { flex: none; width: 12px; height: 12px; }
+.mc-snooze-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mc-snooze-chip.is-reader { margin: -0.25rem 0 0.75rem; font-size: var(--fs-12); }
+
+/* The dialog: the presets as rows, then a date-and-time field. */
+.mc-later { width: min(26rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow-y: auto; overscroll-behavior: contain; }
+.mc-later > p { margin: 0.4rem 0 0; font-size: var(--fs-13); }
+.mc-later-presets { display: flex; flex-direction: column; gap: 0.35rem; margin: 1rem 0 0; padding: 0; list-style: none; }
+.mc-later-preset {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; width: 100%; min-height: 44px; padding: 0.5rem 0.8rem;
+  border: 1px solid var(--line-hi); border-radius: var(--r-sm); background: none; color: var(--fg); font: inherit; font-size: var(--fs-14); text-align: left; cursor: pointer;
+}
+.mc-later-preset:hover:not(:disabled) { border-color: var(--line-hover); background: var(--tint); color: var(--strong); }
+.mc-later-preset:disabled { opacity: 0.6; cursor: default; }
+.mc-later-preset time { flex: none; color: var(--muted); font-size: var(--fs-13); font-variant-numeric: tabular-nums; }
+.mc-later-custom { display: flex; flex-direction: column; gap: 0.4rem; margin-top: 1rem; }
+.mc-later-custom > label { font-size: var(--fs-13); color: var(--fg-soft); }
+.mc-later-custom .input { width: 100%; min-width: 0; height: 44px; min-height: 44px; }
+.mc-later-custom .btn-row { margin-top: 0.6rem; }
+.mc-later-custom .btn { min-height: 44px; }
+.mc-later-note { display: flex; align-items: flex-start; gap: 0.4rem; margin: 0.2rem 0 0 !important; font-size: var(--fs-12h); color: var(--fg-soft) !important; }
+.mc-later-note .i { flex: none; width: 13px; height: 13px; margin-top: 0.15rem; }
+/* Phone landscape: little height, so the presets sit side by side. */
+@media (max-height: 520px) {
+  .mc-later { width: min(44rem, calc(100vw - 2rem)); padding: 1rem; }
+  .mc-later-presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); margin-top: 0.75rem; }
+  .mc-later-preset { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0.1rem; }
+  .mc-later-custom .btn-row { flex-direction: row; }
+  .mc-later-custom .btn-row .btn { flex: 1 1 0; }
+}
+
+/* /mail/scheduled: one row per waiting message, with its two actions. */
+.mc-sched { grid-template-columns: minmax(0, 1fr); cursor: default; }
+.mc-sched:hover { background: none; }
+.mc-sched-actions { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.5rem; }
+
+/* A key that is not the one the user pinned (compose). */
+.mc-e2e.is-pinwarn b { color: var(--warning); }
+
+/* Touch: every button of the bars and the compose footer is at least 44px;
+   a bar that runs out of room wraps instead of widening the page. */
+@media (pointer: coarse), (max-width: 760px) {
+  .mc-bar { flex-wrap: wrap; row-gap: 0.25rem; }
+  .mc-bar .btn-square, .mc-bar .btn-square.btn-sm, .mc-bar a.btn-square { width: 44px; height: 44px; min-height: 44px; }
+  .mc-bar .btn { min-height: 44px; }
+  .mc-bar .input, .mc-bar select.input { height: 44px !important; }
+  .mc-compose-foot .btn { min-height: 44px; }
+  .mc-compose-foot .btn-square { width: 44px; height: 44px; }
+  .mc-sched-actions .btn { min-height: 44px; }
+}
+
+/* ── List and reader bars on small and touch screens ────────────────────── */
+
+/* The row's checkbox sits in a label that is its hit area (44px on touch). */
+.mc-check { display: inline-grid; place-items: center; cursor: pointer; }
+/* "Move to…": a select; where the bar is narrow a folder icon over it. */
+.mc-move { position: relative; display: inline-flex; flex: none; }
+.mc-move > .i { display: none; }
+.mc-move select.input { width: auto; max-width: 9.5rem; height: 2rem; padding-top: 0; padding-bottom: 0; font-size: var(--fs-13); }
+.mc-when-short { display: none; }
+
+@media (max-width: 1100px), (pointer: coarse) {
+  .mc-move > .i { display: block; position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; transform: translate(-50%, -50%); pointer-events: none; color: var(--fg-soft); }
+  .mc-move select.input { width: 2rem; max-width: 2rem; padding: 0; color: transparent; background-image: none; cursor: pointer; }
+  .mc-move select.input option { color: var(--fg); }
+}
+/* Below the full layout the folder name takes the bar's first row with the
+   buttons; the search gets a row of its own. */
+@media (max-width: 900px) {
+  .mc-bar { flex-wrap: wrap; row-gap: 0.4rem; }
+  /* The same boxed menu button as every other page, then the folder as the title. */
+  .mc-bar > .menu-btn { flex: none; background: var(--panel); border-color: var(--line); }
+  .mc-bar-title { display: block; }
+  .mc-bar-title small { margin-left: 0.5rem; font-size: var(--fs-12); font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .mc-bar > .mc-search { order: 10; flex: 1 1 100%; }
+}
+@media (pointer: coarse) {
+  .mc-item-lead { gap: 0; margin: -0.7rem 0 -0.7rem -0.75rem; padding-top: 0; }
+  .mc-check, .mc-item-lead .mc-star { width: 44px; height: 44px; }
+  .mc-bar > .mc-check { width: 44px; height: 44px; margin-left: -0.5rem; }
+  .mc-move select.input { width: 44px; max-width: 44px; height: 44px; font-size: var(--fs-16); }
+  .mc-att { min-height: 44px; }
+}
+/* The short date where the list is narrow: a phone, or the 320px list column. */
+@media (max-width: 430px), (min-width: 761px) and (max-width: 1100px) {
+  .mc-item .mc-when-long { display: none; }
+  .mc-item .mc-when-short { display: inline; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}

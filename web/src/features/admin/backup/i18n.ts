@@ -1,0 +1,176 @@
+import { defineMessages, type Translation } from "@/i18n";
+
+const en = {
+  // Page
+  "page.title": "Backups",
+  "page.text": "Encrypted copies of the database, all mail and the certificates, uploaded off-site every day.",
+  "page.started": "Backup started. It runs in the background.",
+  "page.running": "Backing up…",
+  "page.now": "Back up now",
+
+  // Status
+  "status.title": "Status",
+  "status.runningSince": "Backup running since {date}",
+  "status.lastFailed": "The last backup failed: {error}",
+  "status.lastSuccess": "Last successful backup",
+  "status.next": "Next backup",
+  "status.scheduleOff": "Schedule off (manual only)",
+  "status.schedule": "Schedule",
+  "status.off": "off",
+  "status.daily": "daily at {time} ({zone})",
+  "status.bucket": "Bucket",
+  "status.prefix": "Prefix",
+  "status.none": "(none)",
+  "status.encryption": "Encryption",
+  "status.age": { one: "age, {count} public key", other: "age, {count} public keys" },
+  "status.passphrase": "age passphrase (scrypt)",
+  "status.recipient": "Recipient",
+  "status.retention": "Retention",
+  "status.keep": "{daily} daily · {weekly} weekly · {monthly} monthly",
+
+  // Not configured
+  "setup.title": "Backups are not configured",
+  "setup.warn": "No backups are made until the bucket, its credentials and an encryption key are set. Nothing is ever uploaded unencrypted.",
+  "setup.envText": "Set these environment variables on the server and restart it (see docs/BACKUP.md):",
+  "setup.set": "set",
+  "setup.missing": "missing",
+  "setup.default": "default {value}",
+
+  // History
+  "run.okWarning": "OK, with warning",
+  "run.failed": "Failed",
+  "run.running": "Running",
+  "run.seconds": "{s} s",
+  "run.minutes": "{m} min {s} s",
+  "trigger.schedule": "Scheduled",
+  "trigger.admin": "Manual",
+  "history.title": "History",
+  "history.empty": "No backups yet",
+  "history.sha256Hint": "Fingerprint of this archive. Restore with: backup restore -sha256 <this value>",
+  "history.emptyText": "Every run is listed here.",
+  "history.status": "Status",
+  "history.started": "Started",
+  "history.trigger": "Trigger",
+  "history.size": "Size",
+  "history.files": "Files",
+  "history.took": "Took",
+  "history.messages": { one: "{count} message", other: "{count} messages" },
+  "history.messagesPruned": { one: "{count} message, {pruned} pruned", other: "{count} messages, {pruned} pruned" },
+
+  // Bucket
+  "remote.title": "In the bucket",
+  "remote.count": { one: "{count} archive · {size}", other: "{count} archives · {size}" },
+  "remote.listing": "Listing the bucket",
+  "remote.empty": "The bucket is empty",
+  "remote.emptyText": "Archives appear here after the first backup.",
+  "remote.archive": "Archive",
+  "remote.made": "Made",
+  "remote.host": "Host",
+  "remote.incomplete": "incomplete",
+  "remote.restore": "Restore with {command} (docs/BACKUP.md).",
+
+  // The help column of the env table, by variable (UPLANCEMAIL_BACKUP_ + key);
+  // the server's English text is the fallback for one not listed here.
+  "env.S3_ENDPOINT": "S3 endpoint, e.g. https://s3.example.net",
+  "env.S3_BUCKET": "Bucket name",
+  "env.S3_ACCESS_KEY": "Access key ID",
+  "env.S3_SECRET_KEY": "Secret key",
+  "env.S3_REGION": "Region (\"garage\" for Garage)",
+  "env.S3_PATH_STYLE": "Path-style bucket URLs",
+  "env.S3_PREFIX": "Key prefix inside the bucket",
+  "env.AGE_RECIPIENTS": "age public keys (age1…), comma separated, or a passphrase:",
+  "env.PASSPHRASE": "Passphrase (age scrypt, 16+ characters) if no age key is set",
+  "env.SCHEDULE": "Daily time (server time) or \"off\"",
+  "env.KEEP_DAILY": "Daily archives to keep",
+  "env.KEEP_WEEKLY": "Weekly archives to keep",
+  "env.KEEP_MONTHLY": "Monthly archives to keep",
+} as const;
+
+const de: Translation<typeof en> = {
+  "page.title": "Backups",
+  "page.text": "Verschlüsselte Kopien der Datenbank, aller Mails und der Zertifikate, jeden Tag extern hochgeladen.",
+  "page.started": "Backup gestartet. Es läuft im Hintergrund.",
+  "page.running": "Backup läuft…",
+  "page.now": "Jetzt sichern",
+
+  "status.title": "Status",
+  "status.runningSince": "Backup läuft seit {date}",
+  "status.lastFailed": "Das letzte Backup ist fehlgeschlagen: {error}",
+  "status.lastSuccess": "Letztes erfolgreiches Backup",
+  "status.next": "Nächstes Backup",
+  "status.scheduleOff": "Zeitplan aus (nur manuell)",
+  "status.schedule": "Zeitplan",
+  "status.off": "aus",
+  "status.daily": "täglich um {time} ({zone})",
+  "status.bucket": "Bucket",
+  "status.prefix": "Präfix",
+  "status.none": "(keins)",
+  "status.encryption": "Verschlüsselung",
+  "status.age": { one: "age, {count} öffentlicher Schlüssel", other: "age, {count} öffentliche Schlüssel" },
+  "status.passphrase": "age-Passphrase (scrypt)",
+  "status.recipient": "Empfänger",
+  "status.retention": "Aufbewahrung",
+  "status.keep": "{daily} täglich · {weekly} wöchentlich · {monthly} monatlich",
+
+  "setup.title": "Backups sind nicht eingerichtet",
+  "setup.warn": "Es werden keine Backups erstellt, bis der Bucket, seine Zugangsdaten und ein Schlüssel zur Verschlüsselung gesetzt sind. Unverschlüsselt wird nie etwas hochgeladen.",
+  "setup.envText": "Setz diese Umgebungsvariablen auf dem Server und starte ihn neu (siehe docs/BACKUP.md):",
+  "setup.set": "gesetzt",
+  "setup.missing": "fehlt",
+  "setup.default": "Standard {value}",
+
+  "run.okWarning": "OK, mit Warnung",
+  "run.failed": "Fehlgeschlagen",
+  "run.running": "Läuft",
+  "run.seconds": "{s} s",
+  "run.minutes": "{m} min {s} s",
+  "trigger.schedule": "Geplant",
+  "trigger.admin": "Manuell",
+  "history.title": "Verlauf",
+  "history.empty": "Noch keine Backups",
+  "history.sha256Hint": "Fingerabdruck dieses Archivs. Wiederherstellen mit: backup restore -sha256 <dieser Wert>",
+  "history.emptyText": "Jeder Durchlauf wird hier aufgeführt.",
+  "history.status": "Status",
+  "history.started": "Gestartet",
+  "history.trigger": "Auslöser",
+  "history.size": "Größe",
+  "history.files": "Dateien",
+  "history.took": "Dauer",
+  "history.messages": { one: "{count} Nachricht", other: "{count} Nachrichten" },
+  "history.messagesPruned": { one: "{count} Nachricht, {pruned} entfernt", other: "{count} Nachrichten, {pruned} entfernt" },
+
+  "remote.title": "Im Bucket",
+  "remote.count": { one: "{count} Archiv · {size}", other: "{count} Archive · {size}" },
+  "remote.listing": "Bucket wird gelistet",
+  "remote.empty": "Der Bucket ist leer",
+  "remote.emptyText": "Archive erscheinen hier nach dem ersten Backup.",
+  "remote.archive": "Archiv",
+  "remote.made": "Erstellt",
+  "remote.host": "Host",
+  "remote.incomplete": "unvollständig",
+  "remote.restore": "Wiederherstellen mit {command} (docs/BACKUP.md).",
+
+  "env.S3_ENDPOINT": "S3-Endpunkt, z. B. https://s3.example.net",
+  "env.S3_BUCKET": "Name des Buckets",
+  "env.S3_ACCESS_KEY": "Access-Key-ID",
+  "env.S3_SECRET_KEY": "Secret Key",
+  "env.S3_REGION": "Region (bei Garage „garage“)",
+  "env.S3_PATH_STYLE": "Bucket-URLs im Pfad-Stil",
+  "env.S3_PREFIX": "Präfix der Schlüssel im Bucket",
+  "env.AGE_RECIPIENTS": "Öffentliche age-Schlüssel (age1…), durch Kommas getrennt, oder eine Passphrase:",
+  "env.PASSPHRASE": "Passphrase (age scrypt, mindestens 16 Zeichen), falls kein age-Schlüssel gesetzt ist",
+  "env.SCHEDULE": "Tägliche Uhrzeit (Serverzeit) oder „off“",
+  "env.KEEP_DAILY": "Tägliche Archive, die bleiben",
+  "env.KEEP_WEEKLY": "Wöchentliche Archive, die bleiben",
+  "env.KEEP_MONTHLY": "Monatliche Archive, die bleiben",
+};
+
+export const { useT, t } = defineMessages(en, de);
+
+const ENV_PREFIX = "UPLANCEMAIL_BACKUP_";
+/** The i18n key of an env variable's help text, or null when there is none. */
+type EnvKey = Extract<keyof typeof en, `env.${string}`>;
+export function envHelpKey(name: string): EnvKey | null {
+  const k = `env.${name.startsWith(ENV_PREFIX) ? name.slice(ENV_PREFIX.length) : name}`;
+  return k in en ? (k as EnvKey) : null;
+}

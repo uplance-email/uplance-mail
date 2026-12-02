@@ -1,0 +1,71 @@
+// The words of the referral program (InvitePage.tsx, /settings/invite).
+
+import { defineMessages, type Translation } from "@/i18n";
+
+const en = {
+  "invite.title": "Invite friends",
+  "invite.homeText": "Share your link, you both get more storage",
+  "invite.text": "Share your personal link. When someone signs up with it and uses the new account, you both get extra storage.",
+  "invite.link": "Your invite link",
+  "invite.linkText": "We never send invitations ourselves: share the link wherever you like.",
+  "invite.copy": "Copy link",
+  "invite.create": "Create link",
+  "invite.renew": "New link",
+  "invite.renewTitle": "Make a new link?",
+  "invite.renewBody": "Your current link stops working at once. Friends who already signed up with it are not affected.",
+  "invite.renewed": "New link created",
+  "invite.stats": "Your invitations",
+  "invite.statsText": "Only numbers: you never see who signed up with your link.",
+  "invite.pending": "Waiting",
+  "invite.pendingHint": "signed up, not confirmed yet",
+  "invite.qualified": "Confirmed",
+  "invite.qualifiedHint": "bonus granted",
+  "invite.earned": "Storage earned",
+  "invite.earnedOf": "of at most {cap}",
+  "invite.received": "You were invited and got {bytes} extra storage.",
+  "invite.rules": "How it works",
+  "invite.rule.bonus": "For every friend who signs up with your link, you get {referrer} and your friend gets {referred} extra storage.",
+  "invite.rule.cap": "You can earn up to {cap} this way. The extra storage stays when you change your plan.",
+  "invite.rule.qualify": {
+    one: "The bonus comes once the new account is at least {count} day old, active and in use (signed in again at least a day after signing up, or mail sent after the first day).",
+    other: "The bonus comes once the new account is at least {count} days old, active and in use (signed in again at least a day after signing up, or mail sent after the first day).",
+  },
+  "invite.rule.fair": "Inviting yourself does not count, nor do mailboxes on a customer's own domain. A bonus is taken back when the account is suspended for abuse, but never below the storage you already use.",
+  "invite.unavailable": "Inviting friends is not available right now.",
+  "invite.domainMailbox": "Team mailboxes on custom domains do not take part in the invite program.",
+};
+
+const de: Translation<typeof en> = {
+  "invite.title": "Freunde einladen",
+  "invite.homeText": "Teile deinen Link, ihr bekommt beide mehr Speicher",
+  "invite.text": "Teile deinen persönlichen Link. Wenn sich jemand darüber registriert und das neue Konto nutzt, bekommt ihr beide zusätzlichen Speicher.",
+  "invite.link": "Dein Einladungslink",
+  "invite.linkText": "Wir verschicken selbst keine Einladungen: Teile den Link, wo du möchtest.",
+  "invite.copy": "Link kopieren",
+  "invite.create": "Link erstellen",
+  "invite.renew": "Neuer Link",
+  "invite.renewTitle": "Neuen Link erstellen?",
+  "invite.renewBody": "Dein bisheriger Link funktioniert dann sofort nicht mehr. Freunde, die sich schon darüber registriert haben, betrifft das nicht.",
+  "invite.renewed": "Neuer Link erstellt",
+  "invite.stats": "Deine Einladungen",
+  "invite.statsText": "Nur Zahlen: Wer sich über deinen Link registriert hat, siehst du nie.",
+  "invite.pending": "Ausstehend",
+  "invite.pendingHint": "registriert, noch nicht bestätigt",
+  "invite.qualified": "Bestätigt",
+  "invite.qualifiedHint": "Bonus gutgeschrieben",
+  "invite.earned": "Verdienter Speicher",
+  "invite.earnedOf": "von höchstens {cap}",
+  "invite.received": "Du wurdest eingeladen und hast {bytes} zusätzlichen Speicher bekommen.",
+  "invite.rules": "So funktioniert es",
+  "invite.rule.bonus": "Für jeden Freund, der sich über deinen Link registriert, bekommst du {referrer} und dein Freund {referred} zusätzlichen Speicher.",
+  "invite.rule.cap": "So kannst du bis zu {cap} verdienen. Der zusätzliche Speicher bleibt, wenn du deinen Tarif wechselst.",
+  "invite.rule.qualify": {
+    one: "Der Bonus kommt, sobald das neue Konto mindestens {count} Tag alt, aktiv und in Benutzung ist (frühestens einen Tag nach der Registrierung wieder angemeldet oder nach dem ersten Tag eine E-Mail gesendet).",
+    other: "Der Bonus kommt, sobald das neue Konto mindestens {count} Tage alt, aktiv und in Benutzung ist (frühestens einen Tag nach der Registrierung wieder angemeldet oder nach dem ersten Tag eine E-Mail gesendet).",
+  },
+  "invite.rule.fair": "Dich selbst einzuladen zählt nicht, Postfächer auf der eigenen Domain eines Kunden auch nicht. Wird ein Konto wegen Missbrauchs gesperrt, wird der Bonus zurückgenommen, aber nie unter den Speicher, den du schon belegst.",
+  "invite.unavailable": "Freunde einladen ist gerade nicht verfügbar.",
+  "invite.domainMailbox": "Team-Postfächer auf eigenen Domains nehmen nicht am Einladungsprogramm teil.",
+};
+
+export const { useT, t } = defineMessages(en, de);

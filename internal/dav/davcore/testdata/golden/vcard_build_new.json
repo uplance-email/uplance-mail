@@ -1,0 +1,94 @@
+{
+  "fn": "buildVCard",
+  "input": {
+    "fields": {
+      "fullName": "Clara; Test",
+      "givenName": "Clara",
+      "familyName": "Test",
+      "nickname": "",
+      "emails": [
+        {
+          "type": "work",
+          "value": "clara@example.test"
+        }
+      ],
+      "phones": [
+        {
+          "type": "cell",
+          "value": "+1 555 0100"
+        }
+      ],
+      "org": "ACME",
+      "title": "",
+      "birthday": "--0229",
+      "note": "line one\r\nline two",
+      "addresses": [
+        {
+          "type": "home",
+          "street": "Main St 1",
+          "city": "Springfield",
+          "region": "",
+          "postalCode": "",
+          "country": "US"
+        }
+      ],
+      "urls": [
+        "https://x.test/?a,b"
+      ],
+      "categories": [
+        "Family",
+        "family",
+        "VIP"
+      ]
+    },
+    "now": "2026-11-27T10:00:00Z",
+    "uid": "new-1"
+  },
+  "output": {
+    "ok": true,
+    "result": {
+      "data": "BEGIN:VCARD\r\nVERSION:3.0\r\nADR;TYPE=home:;;Main St 1;Springfield;;;US\r\nBDAY:--02-29\r\nCATEGORIES:Family\r\nCATEGORIES:VIP\r\nEMAIL;TYPE=work:clara@example.test\r\nFN:Clara\\; Test\r\nN:Test;Clara;;;\r\nNOTE:line one\\nline two\r\nORG:ACME\r\nPRODID:-//Uplance Mail//Contacts//EN\r\nREV:20261127T100000Z\r\nTEL;TYPE=cell:+1 555 0100\r\nUID:new-1\r\nURL:https://x.test/?a,b\r\nEND:VCARD\r\n",
+      "summary": {
+        "fullName": "Clara; Test",
+        "givenName": "Clara",
+        "familyName": "Test",
+        "nickname": "",
+        "emails": [
+          {
+            "type": "work",
+            "value": "clara@example.test"
+          }
+        ],
+        "phones": [
+          {
+            "type": "cell",
+            "value": "+1 555 0100"
+          }
+        ],
+        "org": "ACME",
+        "title": "",
+        "birthday": "--02-29",
+        "note": "line one\nline two",
+        "addresses": [
+          {
+            "type": "home",
+            "street": "Main St 1",
+            "city": "Springfield",
+            "region": "",
+            "postalCode": "",
+            "country": "US"
+          }
+        ],
+        "urls": [
+          "https://x.test/?a,b"
+        ],
+        "categories": [
+          "Family",
+          "VIP"
+        ],
+        "hasPhoto": false
+      },
+      "uid": "new-1"
+    }
+  }
+}

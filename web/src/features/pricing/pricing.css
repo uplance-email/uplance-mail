@@ -1,0 +1,110 @@
+/* /preise and /pricing: the black page of /status (features/home/home.css:
+   .home, .home-rest, .st-head, .home-card, .home-end), a little wider, with
+   the plans as cards side by side. One column below 960px. */
+
+.pr-rest {
+  max-width: 70rem; padding-top: clamp(3rem, 9vh, 6rem);
+  padding-left: max(clamp(1rem, 4vw, 2rem), env(safe-area-inset-left));
+  padding-right: max(clamp(1rem, 4vw, 2rem), env(safe-area-inset-right));
+  padding-bottom: max(2rem, env(safe-area-inset-bottom));
+}
+.pr-head { margin-bottom: 2rem; }
+.pr-head .home-lead { max-width: 34rem; }
+.pr-loading { display: flex; justify-content: center; padding: 3rem 0; }
+
+/* Monthly | Yearly −17 % */
+.pr-toggle { display: flex; justify-content: center; margin: 0 0 1.5rem; }
+.pr-toggle .segmented { border-color: var(--track); background: var(--panel); border-radius: 999px; }
+.pr-toggle .segmented span { min-height: 36px; padding: 0 1rem; border-radius: 999px; font-size: var(--fs-13h); }
+.pr-save { margin-left: 0.15rem; font: 500 11.5px/1 var(--font-mono); color: var(--success-text); }
+
+.pr-note { max-width: 34rem; margin: 0 auto 1.25rem; text-align: center; font-size: var(--fs-13h); line-height: 1.6; color: var(--muted); }
+.pr-grid + .pr-note { margin: 1.5rem auto 0; }
+.pr-notice { display: grid; justify-items: center; gap: 0.6rem; max-width: 34rem; margin: 0 auto 1.25rem; }
+.pr-notice .alert { width: 100%; margin: 0; }
+
+/* The cards */
+.pr-grid { display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 auto; }
+.pr-grid-1 { grid-template-columns: minmax(0, 1fr); max-width: 24rem; }
+.pr-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 48rem; }
+.pr-card { display: flex; flex-direction: column; gap: 1.1rem; min-width: 0; padding: 1.5rem 1.5rem 1.6rem; text-align: left; }
+.pr-card-current { border-color: var(--line-strong); }
+.pr-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem 0.75rem; }
+.pr-card h2 { margin: 0; font: 500 1.15rem/1.3 var(--font-sans); letter-spacing: -0.015em; color: var(--heading); overflow-wrap: anywhere; }
+.pr-badge {
+  padding: 0.15rem 0.6rem; border: 1px solid var(--line-hover); border-radius: 999px;
+  font: 500 11.5px/1.4 var(--font-mono); color: var(--fg-2); white-space: nowrap;
+}
+.pr-tagline { margin: -0.4rem 0 0; font-size: var(--fs-13h); line-height: 1.6; color: var(--muted); }
+.pr-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.45rem; margin: 0; }
+.pr-amount { font: 600 2.4rem/1.05 var(--font-sans); letter-spacing: -0.035em; color: var(--heading); font-variant-numeric: tabular-nums; }
+.pr-amount-none { color: var(--disabled); }
+.pr-per { font-size: var(--fs-14); color: var(--faint); }
+.pr-price-sub { margin: 0.4rem 0 0; font-size: var(--fs-12h); line-height: 1.5; color: var(--faint); }
+.pr-features, .pr-all ul { display: grid; gap: 0.6rem; margin: 0; padding: 0; list-style: none; font-size: var(--fs-13h); line-height: 1.5; color: var(--fg-2); }
+.pr-features { align-content: start; padding-top: 1.1rem; border-top: 1px solid var(--line-soft); }
+.pr-features li, .pr-all li { display: flex; align-items: flex-start; gap: 0.6rem; min-width: 0; overflow-wrap: anywhere; }
+.pr-features .i, .pr-all .i { flex: none; width: 14px; height: 14px; margin-top: 0.15rem; color: var(--faint); }
+.pr-feature-pro, .pr-feature-pro .i { color: var(--heading); }
+/* The buttons sit at the foot of every card, level across the row. */
+.pr-actions { display: grid; gap: 0.5rem; margin-top: auto; padding-top: 0.4rem; }
+
+.pr-manage { display: grid; justify-items: center; gap: 0.75rem; margin-top: 1.75rem; }
+.pr-manage .pr-note { margin: 0 auto; }
+.pr-login { margin: 1.5rem 0 0; text-align: center; font-size: var(--fs-13h); color: var(--faint); }
+.pr-login a { color: var(--strong); text-underline-offset: 3px; }
+/* The link to voluntary support under Plan & billing. */
+.pr-support { max-width: 36rem; margin-left: auto; margin-right: auto; overflow-wrap: anywhere; }
+
+/* In every plan */
+.pr-all { max-width: 48rem; margin: 3rem auto 0; padding: 1.4rem 1.5rem 1.5rem; text-align: left; }
+.pr-all h2 { margin: 0 0 1rem; font: 500 1.05rem/1.3 var(--font-sans); letter-spacing: -0.01em; color: var(--heading); }
+.pr-all ul { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1.5rem; }
+.pr-all-more { display: flex; flex-wrap: wrap; gap: 0.35rem 1.25rem; margin: 1rem 0 0; font-size: var(--fs-13); line-height: 1.5; }
+.pr-all-more a { color: var(--muted); text-decoration: underline; text-decoration-color: var(--disabled); text-underline-offset: 3px; }
+.pr-all-more a:hover { color: var(--fg-2); text-decoration-color: currentColor; }
+
+/* A price's term under it ("Erstes Jahr 190 €, danach monatlich 19 €, monatlich kündbar"). */
+.pr-price-term { margin: 0.35rem 0 0; font-size: var(--fs-12h); line-height: 1.5; color: var(--fg-2); }
+
+/* Prices and contract terms (Art. 246a EGBGB): right under the cards. */
+.pr-terms { max-width: 48rem; margin: 1.5rem auto 0; padding: 1.2rem 1.5rem 1.3rem; text-align: left; }
+.pr-terms h2 { margin: 0 0 0.75rem; font: 500 1rem/1.3 var(--font-sans); letter-spacing: -0.01em; color: var(--heading); }
+.pr-terms ul { display: grid; gap: 0.4rem; margin: 0; padding-left: 1.1rem; font-size: var(--fs-13h); line-height: 1.55; color: var(--fg-2); }
+.pr-terms li { overflow-wrap: anywhere; }
+.pr-terms-links { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1.1rem; margin: 0.9rem 0 0; font-size: var(--fs-13h); color: var(--faint); }
+.pr-terms-links a { color: var(--strong); text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 3px; }
+.pr-terms-links a:hover { color: var(--strongest); text-decoration-color: var(--strong); }
+.pr-terms-note { margin: 0.5rem 0 0; font-size: var(--fs-12h); line-height: 1.6; color: var(--faint); }
+
+/* Side by side: name, line, price, list and buttons line up across the cards. */
+@media (min-width: 960px) {
+  .pr-grid-2 > .pr-card, .pr-grid-3 > .pr-card { display: grid; grid-template-rows: subgrid; grid-row: span 5; row-gap: 1.1rem; }
+}
+@media (max-width: 959px) {
+  .pr-grid, .pr-grid-2 { grid-template-columns: minmax(0, 1fr); max-width: 30rem; }
+}
+/* One column (and a lone card): no empty line or button row. */
+@media (max-width: 959px) {
+  .pr-tagline:empty, .pr-actions:empty { display: none; }
+}
+.pr-grid-1 .pr-tagline:empty, .pr-grid-1 .pr-actions:empty { display: none; }
+@media (max-width: 640px) {
+  .pr-head { margin-bottom: 1.5rem; }
+  .pr-card { padding: 1.25rem 1.2rem 1.35rem; }
+  .pr-amount { font-size: 2.1rem; }
+  .pr-all { margin-top: 2.25rem; padding: 1.2rem 1.15rem 1.25rem; }
+  .pr-all ul { grid-template-columns: minmax(0, 1fr); }
+  .pr-terms { padding: 1.1rem 1.15rem 1.2rem; }
+}
+@media (pointer: coarse) {
+  .pr-toggle .segmented span { min-height: 44px; }
+  .pr-login a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
+  .pr-terms-links a { display: inline-flex; align-items: center; min-height: 44px; }
+  .pr-all-more { row-gap: 0; }
+  .pr-all-more a { display: inline-flex; align-items: center; min-height: 44px; }
+}
+
+/* The onion host: where to book instead (PricingPage OnionBuy). */
+.pr-onion { margin: 1.5rem auto 0; }
+.pr-onion a { color: var(--strong); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }

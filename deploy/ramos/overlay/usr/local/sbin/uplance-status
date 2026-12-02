@@ -1,0 +1,50 @@
+#!/bin/sh
+# uplance-status: one screen of what this RAM-only host is doing.
+. /usr/local/lib/uplance/common.sh
+
+case ${1:-} in
+-h | --help)
+	usage_header "$0"
+	exit 0
+	;;
+esac
+
+# While the volume is suspended every read below /data blocks: nothing here
+# touches it then.
+suspended=
+if data_suspended; then
+	suspended=1
+	echo "data:      SUSPENDED – uplance-unlock (the tamper watcher locked it; or reboot)"
+elif data_mounted; then
+	echo "data:      unlocked, $(df -Ph "$DATA_MNT" | awk 'NR == 2 { print $3 " used, " $4 " free (" $5 ")" }')"
+else
+	echo "data:      LOCKED (run uplance-unlock)"
+fi
+if [ -n "$suspended" ]; then
+	pinned="SUSPENDED – uplance-unlock"
+else
+	pinned=$(pinned_version 2>/dev/null)
+fi
+if [ -x "$BIN" ]; then
+	echo "release:   $("$BIN" version 2>/dev/null | awk '{ print $2 }') (pinned: $pinned)"
+else
+	echo "release:   not installed"
+fi
+printf 'service:   '
+rc-service uplancemail status 2>/dev/null | sed 's/^ \* //' || true
+if [ -n "$suspended" ]; then
+	echo "health:    SUSPENDED – uplance-unlock"
+elif [ -r "$ENV_FILE" ] && health 1; then
+	echo "health:    https /api/health OK"
+else
+	echo "health:    no answer"
+fi
+for s in sshd unbound chronyd nftables syslog; do
+	printf '%-10s %s\n' "$s:" "$(rc-service "$s" status 2>/dev/null | sed 's/^ \* status: //' || echo '?')"
+done
+tamper=$(sed -n 's/^state=//p' "$TAMPER_DIR/state" 2>/dev/null || true)
+tamper_err=$(sed -n 's/^error=//p' "$TAMPER_DIR/state" 2>/dev/null || true)
+echo "tamper:    ${tamper:-not running}${tamper_err:+ (error: $tamper_err)} (uplance-tamper status)"
+echo "memory:    $(free -m | awk '/^Mem:/ { print $3 " MiB used of " $2 " MiB, " $7 " MiB available" }')"
+echo "root fs:   $(df -Ph / | awk 'NR == 2 { print $3 " used of " $2 " (RAM)" }')"
+echo "uptime:    $(uptime)"

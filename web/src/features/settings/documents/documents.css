@@ -1,0 +1,115 @@
+/* Documents the team signs: the rendered Markdown (.md), the signing form,
+   the owner's pages and the printable proof (.es-sheet). Long hashes and
+   addresses wrap; on phones the forms stack and every control is a 44 px
+   target. */
+
+.md { display: grid; gap: 0.75rem; min-width: 0; color: var(--fg); line-height: 1.6; overflow-wrap: anywhere; }
+.md > * { margin: 0; }
+.md :is(h2, h3, h4, h5, h6) { color: var(--strong); line-height: 1.3; margin-top: 0.5rem; }
+.md h2 { font-size: 1.2rem; }
+.md h3 { font-size: 1.05rem; }
+.md :is(h4, h5, h6) { font-size: 0.95rem; }
+.md :is(ul, ol) { padding-left: 1.4rem; display: grid; gap: 0.3rem; }
+.md hr { border: 0; border-top: 1px solid var(--line-hi); width: 100%; }
+.md blockquote { border-left: 3px solid var(--line-hi); padding-left: 0.9rem; color: var(--fg-soft); display: grid; gap: 0.5rem; }
+.md code { font-family: var(--font-mono); font-size: 0.92em; }
+.md pre { padding: 0.75rem 0.9rem; border: 1px solid var(--line-hi); border-radius: var(--r-md); background: var(--input); white-space: pre-wrap; overflow-wrap: anywhere; }
+.md pre code { background: none; border: 0; padding: 0; font-size: inherit; }
+.md-table { overflow-x: auto; max-width: 100%; }
+.md table { border-collapse: collapse; width: 100%; font-size: var(--fs-13, 0.85rem); }
+.md :is(th, td) { border: 1px solid var(--line-hi); padding: 0.4rem 0.55rem; text-align: left; vertical-align: top; }
+/* Cells break between words only: "anywhere" (from .md) would let a column
+   shrink to one letter ("O|wn|er") instead of the table scrolling in .md-table. */
+.md :is(th, td) { overflow-wrap: break-word; }
+.md th { color: var(--strong); font-weight: 600; }
+
+/* The text scrolls with the page (one scroller), and the whole SHA-256 shows. */
+.es-doc-facts .facts dd.mono { white-space: normal; text-overflow: clip; overflow-wrap: anywhere; word-break: break-all; }
+.es-hash { font-family: var(--font-mono); font-size: var(--fs-12h, 0.8rem); overflow-wrap: anywhere; word-break: break-all; }
+.es-form { display: grid; gap: 0.9rem; max-width: 32rem; }
+.es-form > .field { margin: 0; }
+.es-list .row-main { min-width: 0; }
+.es-list .row-main b { white-space: normal; overflow-wrap: anywhere; }
+.es-list .row-actions { align-items: center; gap: 0.35rem; flex-wrap: wrap; }
+
+.es-editor { display: grid; gap: 0.9rem; }
+.es-editor textarea { min-height: 16rem; font-family: var(--font-mono); font-size: var(--fs-13, 0.85rem); }
+.es-editor .btn-row { flex-wrap: wrap; }
+.es-search { display: grid; gap: 0.75rem; }
+
+.es-proof-list { overflow-x: auto; }
+.es-proof-list table { border-collapse: collapse; width: 100%; font-size: var(--fs-13, 0.85rem); }
+.es-proof-list :is(th, td) { border-bottom: 1px solid var(--line); padding: 0.5rem 0.5rem; text-align: left; vertical-align: top; }
+.es-proof-list th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+.es-proof-list td small { display: block; color: var(--muted); overflow-wrap: anywhere; }
+.es-check-ok { margin: 0; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; color: var(--fg-soft); }
+
+/* The proof: a page of its own. */
+.es-sheet { max-width: 52rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; min-height: 100vh; min-height: 100dvh; background: var(--bg); color: var(--fg); }
+.es-proof { display: grid; gap: 1.25rem; min-width: 0; }
+.es-proof header { display: grid; gap: 0.35rem; }
+.es-proof h1 { margin: 0; font-size: 1.5rem; color: var(--strong); }
+.es-proof section > h2 { margin: 0 0 0.6rem; font-size: 1.05rem; color: var(--strong); }
+.es-brand { margin: 0; font-weight: 600; color: var(--muted); }
+.es-facts { display: grid; margin: 0; border: 1px solid var(--line-hi); border-radius: var(--r-md); overflow: hidden; }
+.es-facts > div { display: grid; grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr); gap: 0.75rem; padding: 0.5rem 0.8rem; border-bottom: 1px solid var(--line); }
+.es-facts > div:last-child { border-bottom: 0; }
+.es-facts dt { color: var(--muted); }
+.es-facts dd { margin: 0; overflow-wrap: anywhere; word-break: break-word; }
+.es-facts dd.mono { font-family: var(--font-mono); font-size: 0.85em; word-break: break-all; }
+.es-facts dd .chip { margin-left: 0.35rem; vertical-align: middle; }
+.es-json { margin: 0 0 0.6rem; padding: 0.75rem 0.9rem; border: 1px solid var(--line-hi); border-radius: var(--r-md); background: var(--input);
+  font: 12px/1.6 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-all; }
+
+@media (max-width: 600px) {
+  .es-facts > div { grid-template-columns: minmax(0, 1fr); gap: 0.15rem; }
+  /* The proof list as cards: each row a card, each cell "label  value". */
+  .es-proof-list { overflow-x: visible; }
+  .es-proof-list :is(table, tbody, tr, td) { display: block; }
+  .es-proof-list thead { display: none; }
+  .es-proof-list tr { border: 1px solid var(--line-hi); border-radius: var(--r-md); padding: 0.35rem 0.75rem; }
+  .es-proof-list tr + tr { margin-top: 0.6rem; }
+  .es-proof-list td { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 0.5rem; padding: 0.35rem 0; overflow-wrap: anywhere; }
+  .es-proof-list tr > td:last-child { border-bottom: 0; }
+  .es-proof-list td::before { content: attr(data-label); color: var(--muted); font-weight: 600; }
+  .es-proof-list td small { grid-column: 2; }
+  .es-form { max-width: none; }
+  .es-form .btn, .es-editor .btn-row .btn, .es-sheet .btn { min-height: 44px; justify-content: center; }
+  .es-list .row { flex-wrap: wrap; }
+  .es-list .row-main { flex: 1 1 calc(100% - 3rem); }
+  .es-list .row-actions { flex: 1 1 100%; justify-content: flex-end; margin-left: 0; }
+}
+
+/* Checkbox labels (the tick on the signing form, "required" in the editor)
+   are a 44 px target on touch and small screens; the desktop look stays. */
+@media (pointer: coarse), (max-width: 600px) {
+  :is(.es-form, .es-editor, .es-dialog, .es-search) .check-line { min-height: 44px; align-items: center; }
+}
+
+@media (pointer: coarse) {
+  .es-form.es-form input:not([type="checkbox"]):not([type="radio"]),
+  .es-editor.es-editor :is(input, select):not([type="checkbox"]):not([type="radio"]),
+  .es-search.es-search :is(input, select) { min-height: 44px; }
+  .es-form .btn, .es-editor .btn, .es-sheet .btn, .es-dialog .btn-row .btn { min-height: 44px; }
+  .es-list .row-actions .btn { min-height: 44px; }
+  .es-list .row-actions .btn-square, .es-list .row-actions .btn-square.btn-sm { width: 44px; height: 44px; }
+  .es-noprint a, .es-back, .es-proof-list a { display: inline-flex; align-items: center; min-height: 44px; }
+}
+
+/* Print ("Drucken → Als PDF speichern"): the proof only, black on white. */
+@media print {
+  @page { size: A4; margin: 16mm; }
+  html:has(.es-sheet), html:has(.es-sheet) body { background: #fff !important; color: #000 !important; color-scheme: light; }
+  #root:has(.es-sheet) > :is(canvas, dialog, .toasts) { display: none !important; }
+  .es-sheet {
+    --strong: #000; --fg: #111; --fg-soft: #222; --muted: #444; --faint: #555;
+    --line: #c8c8c8; --line-hi: #c8c8c8; --input: #fff; --raised: #f2f2f2;
+    max-width: none; padding: 0; min-height: 0; background: #fff; color: #000;
+  }
+  .es-noprint { display: none !important; }
+  .es-proof { display: block; }
+  .es-proof > * + * { margin-top: 6mm; }
+  .es-facts > div { break-inside: avoid; }
+  .es-proof .md { font-size: 10.5pt; }
+  .es-json { font-size: 8.5pt; }
+}

@@ -1,0 +1,14 @@
+# Release signing key(s) the server accepts (ssh-keygen -Y verify; see
+# ALLOWED SIGNERS in ssh-keygen(1)). The private half is the GitHub Actions
+# secret RELEASE_SIGNING_KEY (.github/workflows/release.yml); creating it is
+# described in docs/RAMOS.md, "Release signing key".
+#
+# Insert exactly one line (the public key, uplance-release.pub) below:
+#
+#   release@uplance namespaces="uplance-release" ssh-ed25519 AAAA... uplance-release
+#
+# Until a key is here, uplance-unlock / uplance-update refuse every release.
+# Rotating the key: add the new line, `lbu commit` on the server, release
+# with the new key, then remove the old line (and lbu commit again).
+release@uplance namespaces="uplance-release" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILz22l6E10QFVh9/0mV5+y6Ys7uC9zkj2up4P7Ps462T uplance-release
+release@uplance namespaces="uplance-release" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJIUPF4GA6jWVVwFNN48oCrYGJpjr+2enoyqNBS3GiH4 uplance-release-local

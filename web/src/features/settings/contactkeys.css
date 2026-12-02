@@ -1,0 +1,29 @@
+/* Settings → Encryption: contact keys. Long addresses and fingerprints wrap;
+   on phones the remove button goes under the key and is a full touch target. */
+
+.ck-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--r-md); }
+.ck-item, .ck-found { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 0.9rem; min-width: 0; }
+.ck-item + .ck-item { border-top: 1px solid var(--line); }
+.ck-found { border: 1px solid var(--line-hi); border-radius: var(--r-md); }
+.ck-main { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; }
+.ck-email { color: var(--strong); font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
+.ck-chips { display: inline-flex; flex-wrap: wrap; gap: 0.3rem; }
+.ck-fp { flex: 1 1 100%; font: 12px/1.5 var(--font-mono); color: var(--fg-soft); overflow-wrap: anywhere; word-break: break-all; }
+.ck-main small { flex: 1 1 100%; }
+.ck-remove, .ck-found .btn { flex: none; }
+.ck-pinned { display: inline-flex; align-items: center; gap: 0.3rem; font-size: var(--fs-13); }
+.ck-pinned .i { width: 14px; height: 14px; }
+.ck-armor { font: 12px/1.45 var(--font-mono); min-height: 7rem; resize: vertical; }
+.ck-lookup .inline-form input { min-width: 0; }
+
+@media (max-width: 600px) {
+  .ck-item, .ck-found { flex-direction: column; align-items: stretch; }
+  .ck-remove, .ck-found .btn { min-height: 44px; justify-content: center; }
+  .ck-lookup .inline-form .btn, .ck-import .btn { min-height: 44px; }
+  .ck-lookup .inline-form .btn { flex: 1 1 100%; justify-content: center; }
+}
+/* The replace dialog: address, stored and new fingerprint, one per line. */
+.ck-replace { display: flex; flex-wrap: wrap; gap: 2px 8px; margin: 0; min-width: 0; }
+.ck-replace .ck-email { flex: 1 1 100%; }
+.ck-replace .muted { flex: 0 0 auto; font-size: var(--fs-12); }
+.ck-replace .ck-fp { flex: 1 1 0; min-width: 0; }

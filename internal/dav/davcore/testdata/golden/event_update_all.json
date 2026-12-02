@@ -1,0 +1,31 @@
+{
+  "fn": "updateEvent",
+  "input": {
+    "calendarId": 7,
+    "data": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\nUID:standup\r\nDTSTAMP:20261001T000000Z\r\nDTSTART;TZID=Europe/Berlin:19900104T093000\r\nDTEND;TZID=Europe/Berlin:19900104T100000\r\nRRULE:FREQ=WEEKLY;BYDAY=MO,TH\r\nEXDATE;TZID=Europe/Berlin:20261102T093000\r\nSUMMARY:Standup\r\nORGANIZER;CN=Anna:mailto:anna@example.test\r\nATTENDEE;PARTSTAT=ACCEPTED;CN=Bert:mailto:bert@other.test\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT15M\r\nDESCRIPTION:Standup\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:standup\r\nDTSTAMP:20261001T000000Z\r\nRECURRENCE-ID;TZID=Europe/Berlin:20261105T093000\r\nDTSTART;TZID=Europe/Berlin:20261105T150000\r\nDTEND;TZID=Europe/Berlin:20261105T153000\r\nSUMMARY:Standup (moved)\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+    "input": {
+      "calendarId": 0,
+      "title": "Standup",
+      "location": "",
+      "notes": "",
+      "allDay": false,
+      "start": "2026-11-10T09:00",
+      "end": "2026-11-10T09:30",
+      "tz": "Europe/Berlin",
+      "rrule": null,
+      "reminders": null,
+      "scope": "all",
+      "recurrenceId": "2026-11-09T08:30:00Z",
+      "etag": ""
+    },
+    "me": "anna@example.test",
+    "now": "2026-11-27T10:00:00Z"
+  },
+  "output": {
+    "ok": true,
+    "result": {
+      "data": "BEGIN:VCALENDAR\r\nPRODID:-//t//EN\r\nVERSION:2.0\r\nBEGIN:VTIMEZONE\r\nTZID:Europe/Berlin\r\nBEGIN:DAYLIGHT\r\nDTSTART:19900325T020000\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\r\nTZNAME:CEST\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nEND:DAYLIGHT\r\nBEGIN:STANDARD\r\nDTSTART:19900930T030000\r\nRRULE:FREQ=YEARLY;BYMONTH=9;BYDAY=-1SU\r\nTZNAME:CET\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nATTENDEE;CN=Bert;PARTSTAT=ACCEPTED:mailto:bert@other.test\r\nDTEND;TZID=Europe/Berlin:19900105T093000\r\nDTSTAMP:20261127T100000Z\r\nDTSTART;TZID=Europe/Berlin:19900105T090000\r\nEXDATE;TZID=Europe/Berlin:20261103T090000\r\nLAST-MODIFIED:20261127T100000Z\r\nORGANIZER;CN=Anna:mailto:anna@example.test\r\nRRULE:FREQ=WEEKLY;BYDAY=MO,TH\r\nSEQUENCE:1\r\nSUMMARY:Standup\r\nUID:standup\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:Standup\r\nTRIGGER:-PT15M\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nDTEND;TZID=Europe/Berlin:20261105T153000\r\nDTSTAMP:20261001T000000Z\r\nDTSTART;TZID=Europe/Berlin:20261105T150000\r\nRECURRENCE-ID;TZID=Europe/Berlin:20261106T090000\r\nSUMMARY:Standup (moved)\r\nUID:standup\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+      "title": "Standup"
+    }
+  }
+}

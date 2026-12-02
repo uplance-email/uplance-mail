@@ -1,0 +1,31 @@
+/* /admin/home: list items with a hairline, fields side by side on wide screens. */
+
+.ha-error { color: var(--danger-text); }
+.ha-lang { display: flex; justify-content: flex-start; }
+.ha-pair { display: grid; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+.ha-item { display: grid; gap: 0.85rem; min-width: 0; margin: 0; padding: 1rem; border: 1px solid var(--line); border-radius: var(--r-sm); }
+fieldset.ha-item legend { padding: 0 0.35rem; font-size: var(--fs-12h); font-weight: 500; color: var(--muted); }
+/* A feature or link row: icon, fields, mover. The row is a container, so it
+   stacks by its own width (the two-column Section on a tablet is narrow too). */
+.ha-row { display: flex; align-items: flex-start; container: ha-row / inline-size; }
+.ha-row > .ha-fields { flex: 1 1 auto; }
+.ha-icon {
+  display: grid; place-items: center; width: 2.25rem; height: 2.25rem; margin-top: 1.6rem;
+  border: 1px solid var(--line-hi); border-radius: var(--r-sm); color: var(--fg-soft);
+}
+.ha-icon .i { width: 16px; height: 16px; }
+.ha-fields { display: grid; gap: 0.85rem; min-width: 0; align-items: start; }
+.ha-feature { grid-template-columns: 9rem minmax(0, 1fr) minmax(0, 1.6fr); }
+.ha-link { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+.ha-mover { display: flex; gap: 0.1rem; margin-top: 1.6rem; }
+.ha-up .i { transform: rotate(180deg); }
+
+@media (max-width: 900px) {
+  .ha-pair { grid-template-columns: minmax(0, 1fr); }
+}
+@container ha-row (max-width: 640px) {
+  .ha-feature, .ha-link { grid-template-columns: minmax(0, 1fr); }
+  .ha-icon { display: none; }
+  .ha-mover { flex-direction: column; margin-top: 1.6rem; }
+}

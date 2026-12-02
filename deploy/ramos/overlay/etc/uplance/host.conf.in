@@ -1,0 +1,14 @@
+# /etc/uplance/host.conf (deploy/ramos): read by the uplance-* commands.
+# Part of the OS config on the (unencrypted) boot partition: no secrets.
+
+# GitHub repository whose signed releases this host runs (owner/name).
+RELEASE_REPO=@@RELEASE_REPO@@
+# The signature must be by this identity in /etc/uplance/allowed_signers,
+# made with this ssh-keygen -Y namespace (.github/workflows/release.yml).
+RELEASE_SIGNER=release@uplance
+RELEASE_NAMESPACE=uplance-release
+
+# Label of the boot partition; the encrypted data partition is partition 2
+# of the same disk unless DATA_DEVICE is set.
+BOOT_LABEL=UPLANCEBOOT
+#DATA_DEVICE=/dev/sda2

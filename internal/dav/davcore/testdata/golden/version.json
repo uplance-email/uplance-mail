@@ -1,0 +1,10 @@
+{
+  "fn": "version",
+  "input": {},
+  "output": {
+    "ok": true,
+    "result": {
+      "api": 1
+    }
+  }
+}

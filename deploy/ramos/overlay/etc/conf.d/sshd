@@ -1,0 +1,4 @@
+# /etc/conf.d/sshd (deploy/ramos): the Ed25519 host key comes with the OS
+# config (created by install-from-ubuntu-debian.sh, so its fingerprint stays
+# the same across reboots); never generate other host keys.
+sshd_disable_keygen="yes"

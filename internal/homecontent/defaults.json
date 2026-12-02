@@ -1,0 +1,61 @@
+{
+  "sections": { "steps": true, "features": true, "status": true, "community": true },
+  "de": {
+    "hero": {
+      "title": "Private E-Mail. Nur du kannst sie lesen.",
+      "text": "Jede Nachricht wird beim Eingang mit deinem eigenen Schlüssel versiegelt. In der Web-App entschlüsselt sie nur dein Browser.",
+      "primary": "Adresse holen",
+      "secondary": "Anmelden"
+    },
+    "steps": [
+      { "title": "Deine Mail kommt an", "text": "Eingehende Nachrichten werden nur im Arbeitsspeicher geprüft und versiegelt, bevor sie gespeichert werden – sobald dein Konto seinen Schlüssel hat (ab Registrierung oder erster Anmeldung in der Web-App)." },
+      { "title": "Mit deinem Schlüssel versiegelt", "text": "Jede Nachricht wird mit deinem persönlichen OpenPGP-Schlüssel verschlüsselt, bevor sie gespeichert wird." },
+      { "title": "Verschlüsselt gespeichert", "text": "Versiegelte Mails liegen auf einem verschlüsselten Volume, auf einem RAM-only-Server in Frankfurt." },
+      { "title": "In deinem Browser geöffnet", "text": "In der Web-App entsperrt nur dein Browser deine Mails; Mail-Apps (IMAP) tun das auf dem Server, solange sie verbunden sind. Dein Passwort selbst geht nicht an den Server (Ausnahmen im Whitepaper)." }
+    ],
+    "features": [
+      { "icon": "user-check", "title": "Keine persönlichen Daten", "text": "Anmeldung mit Kontonummer. IP-Adressen werden nicht gespeichert." },
+      { "icon": "memory", "title": "RAM-only-Server", "text": "Gehostet in Frankfurt. Logs verschwinden bei jedem Neustart." },
+      { "icon": "archive", "title": "Verschlüsselte Backups", "text": "Verschlüsselt, bevor sie den Server verlassen." },
+      { "icon": "monitor", "title": "Webmail", "text": "Schnell auf Desktop und Handy, als App installierbar." },
+      { "icon": "inbox", "title": "Deine Mail-Apps", "text": "IMAP, SMTP, CardDAV und CalDAV." },
+      { "icon": "globe", "title": "Eigene Domains", "text": "DKIM, SPF, DMARC, MTA-STS und DANE." },
+      { "icon": "key", "title": "Zwei-Faktor-Anmeldung", "text": "Authenticator-Apps und Passkeys." },
+      { "icon": "eye-off", "title": "Tracker blockiert", "text": "Externe Bilder laden über einen privaten Proxy." },
+      { "icon": "filter", "title": "Lernender Spamfilter", "text": "Lernt aus dem, was du markierst." }
+    ],
+    "links": [
+      { "label": "Discord", "url": "https://discord.gg/58w8NU54bq" },
+      { "label": "Telegram", "url": "https://t.me/uplancemail" }
+    ]
+  },
+  "en": {
+    "hero": {
+      "title": "Private email. Only you can read it.",
+      "text": "Every message is sealed with your own key the moment it arrives. In the web app, only your browser unlocks it.",
+      "primary": "Get your address",
+      "secondary": "Sign in"
+    },
+    "steps": [
+      { "title": "Your mail arrives", "text": "Incoming messages are checked in memory only and sealed with your key before they are stored – once your account has its key (at sign-up or your first sign-in to the web app)." },
+      { "title": "Sealed with your key", "text": "Every message is encrypted with your personal OpenPGP key before it is stored." },
+      { "title": "Stored encrypted", "text": "Sealed mail rests on an encrypted volume, on a RAM-only server in Frankfurt." },
+      { "title": "Opened in your browser", "text": "In the web app only your browser unlocks your mail; mail apps (IMAP) do so on the server while connected. Your password itself is not sent to the server (exceptions in the whitepaper)." }
+    ],
+    "features": [
+      { "icon": "user-check", "title": "No personal data", "text": "Sign in with an account number. No IP addresses are stored." },
+      { "icon": "memory", "title": "RAM-only server", "text": "Hosted in Frankfurt. Logs vanish at every reboot." },
+      { "icon": "archive", "title": "Encrypted backups", "text": "Encrypted before they leave the server." },
+      { "icon": "monitor", "title": "Webmail", "text": "Fast on desktop and phone, installable as an app." },
+      { "icon": "inbox", "title": "Your mail apps", "text": "IMAP, SMTP, CardDAV and CalDAV." },
+      { "icon": "globe", "title": "Custom domains", "text": "DKIM, SPF, DMARC, MTA-STS and DANE." },
+      { "icon": "key", "title": "Two-factor sign-in", "text": "Authenticator apps and passkeys." },
+      { "icon": "eye-off", "title": "Trackers blocked", "text": "Remote images load through a private proxy." },
+      { "icon": "filter", "title": "Learning spam filter", "text": "Learns from what you mark." }
+    ],
+    "links": [
+      { "label": "Discord", "url": "https://discord.gg/58w8NU54bq" },
+      { "label": "Telegram", "url": "https://t.me/uplancemail" }
+    ]
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "fn": "createEvent",
+  "input": {
+    "input": {
+      "calendarId": 0,
+      "title": "Planning",
+      "location": "Room 1",
+      "notes": "Agenda\nfirst",
+      "allDay": false,
+      "start": "2026-11-26T10:00",
+      "end": "2026-11-26T11:30",
+      "tz": "Europe/Berlin",
+      "rrule": "FREQ=WEEKLY;COUNT=4",
+      "reminders": [
+        10,
+        1440
+      ],
+      "scope": "",
+      "recurrenceId": "",
+      "etag": ""
+    },
+    "now": "2026-11-27T10:00:00Z",
+    "uid": "ev-1"
+  },
+  "output": {
+    "ok": true,
+    "result": {
+      "data": "BEGIN:VCALENDAR\r\nPRODID:-//Uplance Mail//Calendar//EN\r\nVERSION:2.0\r\nBEGIN:VTIMEZONE\r\nTZID:Europe/Berlin\r\nBEGIN:DAYLIGHT\r\nDTSTART:20260329T020000\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\r\nTZNAME:CEST\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nEND:DAYLIGHT\r\nBEGIN:STANDARD\r\nDTSTART:20261025T030000\r\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU\r\nTZNAME:CET\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nCREATED:20261127T100000Z\r\nDESCRIPTION:Agenda\\nfirst\r\nDTEND;TZID=Europe/Berlin:20261126T113000\r\nDTSTAMP:20261127T100000Z\r\nDTSTART;TZID=Europe/Berlin:20261126T100000\r\nLAST-MODIFIED:20261127T100000Z\r\nLOCATION:Room 1\r\nRRULE:FREQ=WEEKLY;COUNT=4\r\nSEQUENCE:0\r\nSUMMARY:Planning\r\nUID:ev-1\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:Planning\r\nTRIGGER:-PT10M\r\nEND:VALARM\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:Planning\r\nTRIGGER:-P1D\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+      "title": "Planning",
+      "uid": "ev-1"
+    }
+  }
+}

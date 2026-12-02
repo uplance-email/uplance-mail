@@ -1,0 +1,59 @@
+/* Delivery log and activity log (features/admin/logs). Dense 13px tables in the console style. */
+.lg-table { width: 100%; border-collapse: collapse; font-size: var(--fs-13); }
+.lg-table th { text-align: left; font-weight: 500; color: var(--muted); padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.lg-table td { padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+.lg-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.lg-table .nowrap { white-space: nowrap; }
+.lg-table tr.lg-click { cursor: pointer; }
+.lg-table tr.lg-click:hover td, .lg-table tr.lg-click:focus-visible td { background: var(--tint); }
+.lg-table tr.lg-current td { background: var(--tint); }
+.lg-scroll { overflow-x: auto; max-width: 100%; }
+.lg-sub { color: var(--muted); font-size: var(--fs-12); overflow-wrap: anywhere; }
+.lg-addr { max-width: 18rem; overflow-wrap: anywhere; }
+.lg-reason { max-width: 24rem; overflow-wrap: anywhere; }
+.lg-mono { font-family: var(--font-mono); font-size: var(--fs-12); }
+.lg-dir { display: inline-flex; align-items: center; gap: 0.3rem; color: var(--muted); }
+.lg-filters { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+.lg-filters .input { width: auto; flex: 1 1 11rem; min-width: 0; }
+.lg-filters .lg-narrow { flex: 0 1 9rem; }
+.lg-filters select.input { flex: 0 0 auto; }
+.lg-totals { display: flex; gap: 1.25rem; flex-wrap: wrap; font-size: var(--fs-13); color: var(--muted); }
+.lg-totals b { color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.dialog.lg-dialog { width: min(56rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); overflow-y: auto; }
+.lg-pre { margin: 0; padding: 0.6rem 0.75rem; border: 1px solid var(--line); border-radius: var(--r-sm); font-size: var(--fs-12); white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .lg-filters .input, .lg-filters .lg-narrow { flex: 1 1 100%; }
+  .lg-filters select.input { flex: 1 1 100%; }
+  .lg-hide-sm { display: none; }
+  /* "anywhere" lets an address column shrink to a few letters, one row
+     filling a screen: give them room and let the table scroll sideways. */
+  .lg-table .lg-addr { min-width: 10rem; }
+  .lg-table .lg-reason { min-width: 12rem; }
+  /* Tighter cells, so a short table (the activity on Settings → Security) fits a 375px screen. */
+  .lg-table th, .lg-table td { padding-left: 0.45rem; padding-right: 0.45rem; }
+}
+
+/* Phones: the date column may break after the comma, so the activity table
+   (When, Event, Via, Times) fits the card without scrolling sideways. */
+@media (max-width: 480px) {
+  .lg-table td.nowrap:first-child { white-space: normal; }
+}
+
+/* Touch: a clickable row is at least 44 px tall (a cell's height is its minimum). */
+@media (pointer: coarse) {
+  .lg-table tr.lg-click > td { height: 44px; vertical-align: middle; }
+}
+
+/* Phones: the delivery log is a list of small cards (time, direction, status; from; to; details), no sideways scroll. */
+@media (max-width: 640px) {
+  .lg-scroll:has(> .lg-cards) { overflow-x: visible; }
+  .lg-table.lg-cards, .lg-cards tbody { display: block; }
+  .lg-cards thead { display: none; }
+  .lg-cards tr { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.6rem; padding: 0.6rem 0.45rem; border-bottom: 1px solid var(--line); }
+  .lg-table.lg-cards td, .lg-table.lg-cards tr.lg-click > td { display: block; padding: 0; border: 0; min-width: 0; max-width: 100%; height: auto; }
+  .lg-table.lg-cards td.lg-addr, .lg-table.lg-cards td.lg-reason { flex: 1 1 100%; min-width: 0; }
+  .lg-table.lg-cards td.lg-hide-sm { display: none; }
+  .lg-cards td[data-label]::before { content: attr(data-label) " "; color: var(--muted); }
+  .lg-cards tr:hover td, .lg-cards tr:focus-visible td, .lg-cards tr.lg-current td { background: none; }
+  .lg-cards tr.lg-click:hover, .lg-cards tr.lg-click:focus-visible, .lg-cards tr.lg-current { background: var(--tint); }
+}

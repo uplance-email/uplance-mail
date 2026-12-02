@@ -1,0 +1,18 @@
+{
+  "fn": "validateICal",
+  "input": {
+    "components": [
+      "VEVENT",
+      "VTODO"
+    ],
+    "data": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\nUID:standup\r\nDTSTAMP:20261001T000000Z\r\nDTSTART;TZID=Europe/Berlin:19900104T093000\r\nDTEND;TZID=Europe/Berlin:19900104T100000\r\nRRULE:FREQ=WEEKLY;BYDAY=MO,TH\r\nEXDATE;TZID=Europe/Berlin:20261102T093000\r\nSUMMARY:Standup\r\nORGANIZER;CN=Anna:mailto:anna@example.test\r\nATTENDEE;PARTSTAT=ACCEPTED;CN=Bert:mailto:bert@other.test\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT15M\r\nDESCRIPTION:Standup\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:standup\r\nDTSTAMP:20261001T000000Z\r\nRECURRENCE-ID;TZID=Europe/Berlin:20261105T093000\r\nDTSTART;TZID=Europe/Berlin:20261105T150000\r\nDTEND;TZID=Europe/Berlin:20261105T153000\r\nSUMMARY:Standup (moved)\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+  },
+  "output": {
+    "ok": true,
+    "result": {
+      "component": "VEVENT",
+      "title": "Standup",
+      "uid": "standup"
+    }
+  }
+}

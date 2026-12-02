@@ -1,0 +1,12 @@
+
+ Uplance Mail - RAM-only host (Alpine diskless). Runbook: docs/RAMOS.md
+
+   uplance-status        what is running, is /data unlocked
+   uplance-unlock        open the encrypted volume, fetch + verify the
+                         release, start the mail server (after every boot)
+   uplance-update [vX]   fetch + verify a release, restart (no reboot)
+   uplance-lock          stop the server, close the volume
+   uplancemail ...       the server's CLI (user list, backup list, ...)
+   logread -f            logs (RAM only, gone at reboot)
+   lbu commit            keep changes under /etc across reboots (no secrets!)
+

@@ -1,0 +1,16 @@
+#!/bin/sh
+# uplancemail CLI on the RAM-only server: runs the installed binary as the
+# service user with the server's environment, e.g.
+#
+#   uplancemail user list
+#   uplancemail backup list
+#   uplancemail backup restore -from <key> -to /data/mail -identity - < key   (docs/RAMOS.md)
+#
+# (The binary itself lives in RAM at /run/uplancemail/bin/uplancemail.)
+set -eu
+if [ "$(id -u)" != 0 ]; then
+	echo "uplancemail: run as root (it switches to the uplancemail user)" >&2
+	exit 1
+fi
+cd /
+exec su-exec uplancemail:uplancemail /usr/local/libexec/uplancemail-run "$@"

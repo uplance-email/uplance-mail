@@ -1,0 +1,53 @@
+{
+  "organization-name": "Google Inc.",
+  "date-range": {
+    "start-datetime": "{{START}}",
+    "end-datetime": "{{STOP}}"
+  },
+  "contact-info": "smtp-tls-reporting@google.com",
+  "report-id": "2026-11-24T00:00:00Z_uplance.test",
+  "policies": [
+    {
+      "policy": {
+        "policy-type": "sts",
+        "policy-string": ["version: STSv1", "mode: enforce", "mx: mail.uplance.test", "max_age: 604800"],
+        "policy-domain": "uplance.test",
+        "mx-host": ["mail.uplance.test"]
+      },
+      "summary": {
+        "total-successful-session-count": 120,
+        "total-failure-session-count": 5
+      },
+      "failure-details": [
+        {
+          "result-type": "certificate-expired",
+          "sending-mta-ip": "198.51.100.77",
+          "receiving-mx-hostname": "mail.uplance.test",
+          "receiving-mx-helo": "mail.uplance.test",
+          "receiving-ip": "2001:db8::77",
+          "failed-session-count": 3,
+          "additional-information": "https://reports.example/details?src=198.51.100.77&dst=[2001:db8::77]:25",
+          "failure-reason-code": "X509_V_ERR_CERT_HAS_EXPIRED at 203.0.113.99:25"
+        },
+        {
+          "result-type": "validation-failure",
+          "sending-mta-ip": "198.51.100.78",
+          "receiving-mx-hostname": "mx2.uplance.test",
+          "receiving-mx-helo": "[192.0.2.199]",
+          "receiving-ip": "192.0.2.199",
+          "failed-session-count": 2
+        }
+      ]
+    },
+    {
+      "policy": {
+        "policy-type": "no-policy-found",
+        "policy-domain": "Uplance.TEST."
+      },
+      "summary": {
+        "total-successful-session-count": 10,
+        "total-failure-session-count": 0
+      }
+    }
+  ]
+}

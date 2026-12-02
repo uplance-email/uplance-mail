@@ -1,0 +1,104 @@
+{
+  "fn": "parseVCard",
+  "input": {
+    "data": "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:card-1\r\nFN:Anna Example\r\nN:Example;Anna;;;\r\nEMAIL;TYPE=work:anna@example.test\r\nEMAIL;TYPE=home:anna@home.test\r\nTEL;TYPE=cell:+49 30 1234\r\nORG:Example GmbH;Sales\r\nTITLE:Head of Sales\\; EMEA\r\nBDAY:19900102\r\nNOTE:Met at the fair\\nCall back in spring\r\nADR;TYPE=work:;;Street 1;Berlin;;10115;Germany\r\nURL:https://example.test/?a=1\\,2\r\nCATEGORIES:Friends,Work\r\nX-CUSTOM:keep me\r\nEND:VCARD\r\nBEGIN:VCARD\r\nVERSION:4.0\r\nUID:card-2\r\nFN:Bert Other\r\nEMAIL:bert@other.test\r\nPHOTO:data:image/png;base64,iVBORw0KGgoAAAAN\r\nEND:VCARD\r\n"
+  },
+  "output": {
+    "ok": true,
+    "result": {
+      "cards": [
+        {
+          "uid": "card-1",
+          "fullName": "Anna Example",
+          "search": "anna example  example gmbh;sales anna@example.test anna@home.test +49 30 1234 friends work",
+          "emails": [
+            {
+              "email": "anna@example.test",
+              "name": "Anna Example"
+            },
+            {
+              "email": "anna@home.test",
+              "name": "Anna Example"
+            }
+          ],
+          "summary": {
+            "fullName": "Anna Example",
+            "givenName": "Anna",
+            "familyName": "Example",
+            "nickname": "",
+            "emails": [
+              {
+                "type": "work",
+                "value": "anna@example.test"
+              },
+              {
+                "type": "home",
+                "value": "anna@home.test"
+              }
+            ],
+            "phones": [
+              {
+                "type": "cell",
+                "value": "+49 30 1234"
+              }
+            ],
+            "org": "Example GmbH, Sales",
+            "title": "Head of Sales; EMEA",
+            "birthday": "19900102",
+            "note": "Met at the fair\nCall back in spring",
+            "addresses": [
+              {
+                "type": "work",
+                "street": "Street 1",
+                "city": "Berlin",
+                "region": "",
+                "postalCode": "10115",
+                "country": "Germany"
+              }
+            ],
+            "urls": [
+              "https://example.test/?a=1,2"
+            ],
+            "categories": [
+              "Friends",
+              "Work"
+            ],
+            "hasPhoto": false
+          }
+        },
+        {
+          "uid": "card-2",
+          "fullName": "Bert Other",
+          "search": "bert other   bert@other.test",
+          "emails": [
+            {
+              "email": "bert@other.test",
+              "name": "Bert Other"
+            }
+          ],
+          "summary": {
+            "fullName": "Bert Other",
+            "givenName": "",
+            "familyName": "",
+            "nickname": "",
+            "emails": [
+              {
+                "type": "",
+                "value": "bert@other.test"
+              }
+            ],
+            "phones": [],
+            "org": "",
+            "title": "",
+            "birthday": "",
+            "note": "",
+            "addresses": [],
+            "urls": [],
+            "categories": [],
+            "hasPhoto": true
+          }
+        }
+      ]
+    }
+  }
+}

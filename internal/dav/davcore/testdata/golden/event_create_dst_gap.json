@@ -1,0 +1,30 @@
+{
+  "fn": "createEvent",
+  "input": {
+    "input": {
+      "calendarId": 0,
+      "title": "Early",
+      "location": "",
+      "notes": "",
+      "allDay": false,
+      "start": "2027-03-28T02:30",
+      "end": "2027-03-28T03:00",
+      "tz": "Europe/Berlin",
+      "rrule": null,
+      "reminders": null,
+      "scope": "",
+      "recurrenceId": "",
+      "etag": ""
+    },
+    "now": "2026-11-27T10:00:00Z",
+    "uid": "ev-3"
+  },
+  "output": {
+    "ok": true,
+    "result": {
+      "data": "BEGIN:VCALENDAR\r\nPRODID:-//Uplance Mail//Calendar//EN\r\nVERSION:2.0\r\nBEGIN:VTIMEZONE\r\nTZID:Europe/Berlin\r\nBEGIN:DAYLIGHT\r\nDTSTART:20270328T020000\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\r\nTZNAME:CEST\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nEND:DAYLIGHT\r\nBEGIN:STANDARD\r\nDTSTART:20271031T030000\r\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU\r\nTZNAME:CET\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nCREATED:20261127T100000Z\r\nDTEND;TZID=Europe/Berlin:20270328T040000\r\nDTSTAMP:20261127T100000Z\r\nDTSTART;TZID=Europe/Berlin:20270328T033000\r\nLAST-MODIFIED:20261127T100000Z\r\nSEQUENCE:0\r\nSUMMARY:Early\r\nUID:ev-3\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+      "title": "Early",
+      "uid": "ev-3"
+    }
+  }
+}

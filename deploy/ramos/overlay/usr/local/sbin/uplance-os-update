@@ -1,0 +1,54 @@
+#!/bin/sh
+# uplance-os-update: security updates for the RAM-only OS (Alpine).
+#
+#   uplance-os-update            upgrade the installed packages (in RAM, now)
+#                                and refresh the package cache on the boot
+#                                partition, so the next boot installs them too
+#   uplance-os-update --kernel   additionally install the newest linux-virt
+#                                kernel + initramfs + modloop to the boot
+#                                partition (Alpine's update-kernel); the old
+#                                ones are kept in /media/boot/boot/prev and
+#                                offered as "previous" in the boot menu.
+#                                Takes effect at the next reboot (= unlock).
+#
+# Services keep running the old code until they are restarted: restart the
+# ones that were upgraded (rc-service sshd restart, ...) or reboot (mail is
+# down until uplance-unlock). Moving to a new Alpine branch (e.g. v3.24 ->
+# v3.25): docs/RAMOS.md, "OS updates".
+set -eu
+. /usr/local/lib/uplance/common.sh
+
+kernel=
+case ${1:-} in
+--kernel) kernel=1 ;;
+'') ;;
+-h | --help)
+	usage_header "$0"
+	exit 0
+	;;
+*) die "unknown option $1 (see --help)" ;;
+esac
+
+need_root
+lock
+
+boot=/media/boot
+mountpoint -q "$boot" || mount "$boot"
+mount -o remount,rw "$boot"
+trap 'sync; mount -o remount,ro "$boot" 2>/dev/null || true' EXIT
+
+apk update
+apk upgrade --available
+apk cache -v sync
+
+if [ -n "$kernel" ]; then
+	mkdir -p "$boot/boot/prev"
+	for f in vmlinuz-virt initramfs-virt modloop-virt config-virt System.map-virt; do
+		[ -f "$boot/boot/$f" ] && cp -f "$boot/boot/$f" "$boot/boot/prev/$f"
+	done
+	# Initramfs features: what the boot partition (vfat via "usb") and the
+	# disk drivers need; update-kernel adds base + squashfs.
+	update-kernel -F ata -F nvme -F scsi -F usb -F virtio "$boot/boot"
+	say "New kernel installed; it boots at the next reboot. The previous one stays in $boot/boot/prev."
+fi
+say "OS packages are up to date. Restart upgraded services or reboot (then uplance-unlock)."

@@ -1,0 +1,16 @@
+{
+  "fn": "expandEvents",
+  "input": {
+    "end": "2028-01-01",
+    "objects": [],
+    "start": "2026-01-01",
+    "tz": "UTC"
+  },
+  "output": {
+    "ok": false,
+    "error": {
+      "code": "invalid_range",
+      "message": "The range is too long"
+    }
+  }
+}

@@ -1,0 +1,58 @@
+/* Diagnostics (admin + domain owners). Builds on admin/mail.css (.mq-table, .mq-sub, .mq-legend). */
+.dg-muted { color: var(--muted); font-size: var(--fs-13); margin: 0; }
+.dg-mono { font-family: var(--font-mono); font-size: var(--fs-12h); overflow-wrap: anywhere; }
+.dg-label { display: block; font-size: var(--fs-11h); text-transform: uppercase; letter-spacing: 0.04em; color: var(--faint); margin-bottom: 0.25rem; }
+.dg-text { margin: 0; color: var(--fg-soft); font-size: var(--fs-13); line-height: 1.5; overflow-wrap: anywhere; }
+.dg-err { color: var(--danger); font-size: var(--fs-12h); }
+.dg-link { color: var(--accent-text); font-size: var(--fs-13); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+
+.dg-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--faint); }
+.dg-dot-ok { background: var(--success); }
+.dg-dot-warn { background: var(--warning); }
+.dg-dot-fail { background: var(--danger); }
+.dg-dot-unknown { background: var(--faint); }
+
+.dg-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin-bottom: 0.75rem; }
+.dg-meta .btn { margin-left: auto; }
+.dg-tally { display: flex; gap: 0.85rem; flex-wrap: wrap; font-size: var(--fs-13); color: var(--muted); }
+.dg-tally > span { display: inline-flex; align-items: center; gap: 0.4rem; }
+
+.dg-checks { border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
+.dg-check + .dg-check { border-top: 1px solid var(--line); }
+.dg-check-head {
+  display: grid; grid-template-columns: auto minmax(9rem, 14rem) minmax(0, 1fr); gap: 0.75rem; align-items: baseline;
+  width: 100%; padding: 0.6rem 0.8rem; background: transparent; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.dg-check-head:hover { background: var(--tint); }
+.dg-check-head:focus-visible { outline: 1px solid var(--line-focus); outline-offset: -1px; }
+.dg-check-head .dg-dot { align-self: center; }
+.dg-check-title { font-weight: 500; color: var(--strong); font-size: var(--fs-13h); }
+.dg-check-sum { color: var(--muted); font-size: var(--fs-13); min-width: 0; overflow-wrap: anywhere; }
+/* One column that never grows past the card (a long resolver error widened it, and .dg-checks clipped it). */
+.dg-check-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.65rem; padding: 0.15rem 0.8rem 0.85rem 2.15rem; }
+.dg-found { margin: 0; padding: 0; list-style: none; font: 12.5px/1.6 var(--font-mono); color: var(--fg-soft); overflow-wrap: anywhere; }
+.dg-code {
+  font: 12.5px/1.5 var(--font-mono); background: var(--tint); border: 1px solid var(--line); border-radius: var(--r-md);
+  padding: 0.5rem 0.65rem; overflow-wrap: anywhere; display: flex; gap: 0.5rem; align-items: start; justify-content: space-between;
+}
+.dg-code code { min-width: 0; white-space: pre-wrap; }
+@media (max-width: 640px) {
+  .dg-check-head { grid-template-columns: auto minmax(0, 1fr); }
+  .dg-check-sum { grid-column: 2; }
+  .dg-check-body { padding-left: 0.8rem; }
+}
+
+.dg-picked td { background: var(--tint-hi); }
+
+.dg-listings { display: grid; gap: 0.6rem; }
+.dg-listing { border: 1px solid var(--line); border-left: 2px solid var(--danger); border-radius: var(--r-md); padding: 0.65rem 0.8rem; display: grid; gap: 0.2rem; }
+
+.dg-hist { display: flex; gap: 3px; height: 28px; align-items: stretch; }
+.dg-hist i, .mq-legend i.dg-hist-ok, .mq-legend i.dg-hist-unk, .mq-legend i.dg-hist-bad { display: inline-block; border-radius: 2px; }
+.dg-hist i { flex: 1; min-width: 3px; max-width: 14px; }
+.dg-hist-ok { background: var(--success); opacity: 0.55; }
+.dg-hist-unk { background: var(--faint); }
+.dg-hist-bad { background: var(--danger); }
+
+.dg-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 0.75rem 1rem; }
+.dg-settings .btn-row { grid-column: 1 / -1; }

@@ -1,0 +1,61 @@
+.mq-table { width: 100%; border-collapse: collapse; font-size: var(--fs-13h); }
+.mq-table th { text-align: left; font-weight: 500; color: var(--muted); padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.mq-table td { padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+.mq-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.mq-scroll { overflow-x: auto; max-width: 100%; }
+/* A wide table scrolls sideways: a soft edge shows on the side that has more
+   (the "local" covers hide it once that edge is reached). */
+.mq-scroll {
+  background:
+    linear-gradient(to right, var(--panel), var(--panel)) 0 0 / 28px 100% no-repeat local,
+    linear-gradient(to left, var(--panel), var(--panel)) 100% 0 / 28px 100% no-repeat local,
+    linear-gradient(to right, rgb(var(--ink) / 0.14), transparent) 0 0 / 16px 100% no-repeat scroll,
+    linear-gradient(to left, rgb(var(--ink) / 0.14), transparent) 100% 0 / 16px 100% no-repeat scroll;
+}
+/* A table whose first column is a date or other short key: it stays on one line. */
+.mq-keycol td:first-child, .mq-keycol td.num { white-space: nowrap; }
+.mq-click { cursor: pointer; }
+.mq-click:hover td { background: var(--tint); }
+.mq-sub { color: var(--muted); font-size: var(--fs-12h); overflow-wrap: anywhere; }
+.mq-bars { display: flex; align-items: flex-end; gap: 3px; height: 72px; }
+.mq-bar { flex: 1; min-width: 3px; display: flex; flex-direction: column-reverse; border-radius: 2px; overflow: hidden; background: transparent; }
+.mq-bar i { display: block; width: 100%; }
+.mq-legend { display: flex; gap: 1rem; flex-wrap: wrap; font-size: var(--fs-12h); color: var(--muted); margin-top: 0.5rem; }
+.mq-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 0.35rem; }
+.mq-dnsbl { display: grid; grid-template-columns: minmax(0, 1fr) 6rem auto auto; gap: 0.5rem; align-items: center; }
+@media (max-width: 640px) { .mq-dnsbl { grid-template-columns: minmax(0, 1fr) 5rem auto; } }
+.dm-num-row { align-items: start; }
+.mq-bars { margin-top: 0.25rem; }
+
+/* Users list on phones: the chips (encrypted, admin, suspended) go under the
+   address instead of squeezing it to a few letters. */
+@media (max-width: 480px) {
+  .users-list .row { flex-wrap: wrap; row-gap: 0.35rem; }
+  .users-list .row-main { flex: 1 1 calc(100% - 28px - 0.85rem); }
+  .users-list .row-main + :is(.chip, .status) { margin-left: calc(28px + 0.85rem); }
+}
+
+/* Forward review (ForwardReviewSection): long addresses wrap, and Approve /
+   Remove are 44px targets at every width. */
+.fr-row .row-main small { overflow-wrap: anywhere; }
+.fr-row .row-actions { flex-wrap: wrap; gap: 0.5rem; }
+.fr-row .row-actions .btn { min-height: 44px; }
+
+/* Team (TeamPage): the owner command wraps on a phone; a role's text is a
+   whole sentence under its chip. */
+.tm-command { display: block; margin-top: 0.5rem; font: 13px/1.5 var(--font-mono); color: var(--strong); overflow-wrap: anywhere; user-select: all; }
+.tm-role .row-main { gap: 0.4rem; justify-items: start; }
+.tm-role .row-main b { overflow: visible; }
+
+/* The staff two-factor notice (StaffTwoFactor.tsx): the button under the
+   text, on the left; the frame's grid gap spaces it. */
+.alert.staff-2fa { margin: 0; }
+.staff-2fa > span { display: grid; gap: 0.6rem; justify-items: start; min-width: 0; }
+.staff-2fa .btn { margin-left: 0; white-space: normal; }
+
+/* A long address in a section's text or hint (the ownership handover) wraps
+   instead of running out of its card on a phone. */
+.dm-panels .section-head p, .dm-panels .section p.faint { overflow-wrap: break-word; }
+
+/* The first row never touches the filters above it (the phone filters stack and the rows rule zeroes the margin). */
+.dm-filters + .users-list { margin-top: 1rem; }

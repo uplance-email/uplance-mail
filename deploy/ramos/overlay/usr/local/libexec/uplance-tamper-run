@@ -1,0 +1,48 @@
+#!/bin/sh
+# Started by the uplance-tamper service (supervise-daemon, root). Waits
+# until uplance-unlock has unlocked /data (it writes
+# /run/uplance-tamper/unlocked), then becomes the watcher from the verified
+# binary in RAM: `uplancemail tamper watch "$@"`.
+#
+# The watcher keeps running from the binary it was started from when
+# uplance-update replaces it (uplance-update restarts it afterwards; the
+# baseline in /run/uplance-tamper survives the restart).
+#
+# When it starts (at boot, before the unlock) it lists the devices present
+# (tamper_snapshot: /run/uplance-tamper/devices.start); the watcher reports
+# watched devices that appear between then and its baseline, and devices
+# whose identity changed. The list records identities through the binary
+# (uplancemail tamper snapshot); at boot the binary is not installed yet, so
+# it has paths only ("# paths only") until uplance-unlock adds the
+# identities right after installing the binary.
+set -u
+. /usr/local/lib/uplance/common.sh
+
+state=/run/uplance-tamper
+bin=${UPLANCEMAIL_BIN:-/run/uplancemail/bin/uplancemail}
+# shellcheck disable=SC2034 # read by tamper_snapshot (common.sh)
+BIN=$bin
+said=
+
+note() {
+	[ "$1" = "$said" ] && return
+	said=$1
+	echo "$1" >&2
+	printf 'state=waiting\nnote=%s\n' "$1" >"$state/state" 2>/dev/null || true
+}
+
+mkdir -p "$state"
+chmod 0700 "$state"
+tamper_snapshot || echo "warning: could not list the devices for the grace window" >&2
+while :; do
+	if [ -f "$state/unlocked" ] && mountpoint -q /data && [ -x "$bin" ]; then
+		if [ "$("$bin" tamper probe 2>/dev/null)" = "tamper ok" ]; then
+			exec "$bin" tamper watch "$@"
+		fi
+		note "the installed release has no tamper watcher (uplancemail tamper); not armed until a newer release is installed"
+		sleep 60
+		continue
+	fi
+	note "waiting for uplance-unlock; not armed"
+	sleep 5
+done

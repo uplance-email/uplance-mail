@@ -1,0 +1,53 @@
+#!/sbin/openrc-run
+# Uplance Mail on the RAM-only server (deploy/ramos, docs/RAMOS.md).
+#
+# Not in any runlevel: the data lives on an encrypted volume that only
+# exists after `uplance-unlock`, which installs the verified binary to
+# /run/uplancemail/bin, writes /run/uplancemail/env and starts this service.
+#
+# Runs as the unprivileged user uplancemail; the only capability it keeps is
+# CAP_NET_BIND_SERVICE (ambient) for ports 25, 80, 143, 443, 465, 587, 993.
+# Output goes to syslog (busybox circular buffer in RAM: `logread`).
+
+name="Uplance Mail"
+description="Uplance Mail server (SMTP, IMAP, HTTPS)"
+
+supervisor="supervise-daemon"
+command="/usr/local/libexec/uplancemail-run"
+command_args="serve"
+command_user="uplancemail:uplancemail"
+capabilities="^cap_net_bind_service"
+no_new_privs="yes"
+umask="027"
+directory="/data/mail"
+output_logger="logger -t uplancemail -p daemon.info"
+error_logger="logger -t uplancemail -p daemon.info"
+respawn_delay=5
+respawn_max=10
+respawn_period=600
+# The server drains connections for up to 60 s on SIGTERM.
+retry="TERM/75/KILL/5"
+
+# Limits (core dumps off): rc_ulimit in /etc/conf.d/uplancemail.
+
+depend() {
+	need net localmount
+	use dns logger
+	after firewall unbound chronyd
+}
+
+start_pre() {
+	if ! mountpoint -q /data; then
+		eerror "/data is not mounted: run uplance-unlock"
+		return 1
+	fi
+	if [ ! -x /run/uplancemail/bin/uplancemail ] || [ ! -r /run/uplancemail/env ]; then
+		eerror "no verified binary/env in /run/uplancemail: run uplance-unlock"
+		return 1
+	fi
+	checkpath -d -o uplancemail:uplancemail -m 0750 /data/mail
+	# Plaintext staging of incoming mail before it is sealed (docs/E2EE.md):
+	# RAM only, on /run (larger than /tmp), emptied at every start.
+	rm -rf /run/uplancemail-spool
+	checkpath -d -o uplancemail:uplancemail -m 0700 /run/uplancemail-spool
+}

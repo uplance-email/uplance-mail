@@ -1,0 +1,96 @@
+/* The public consumer-law forms (/kuendigen, /widerrufen) and their receipt:
+   the auth layout with a wider card, like the legal pages. One column at
+   every width; nothing wider than the card. */
+
+.auth:has(> .ct-card) { padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right)); }
+.ct-card.auth-card { max-width: 40rem; min-width: 0; padding: 2.25rem 2.5rem; gap: 1.25rem; grid-template-columns: minmax(0, 1fr); }
+.ct-card > * { min-width: 0; }
+.ct-head h1 { margin: 0; font-size: 1.75rem; font-weight: 600; letter-spacing: -0.025em; line-height: 1.15; color: var(--strong); overflow-wrap: anywhere; }
+.ct-lead { display: grid; gap: 0.35rem; margin-top: 0.6rem; color: var(--muted); font-size: var(--fs-14h); line-height: 1.6; }
+.ct-lead p { margin: 0; }
+
+.ct-form { display: grid; gap: 1.15rem; min-width: 0; }
+.ct-set { display: grid; gap: 0.6rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.ct-set > legend { margin-bottom: 0.6rem; padding: 0; }
+.ct-options { display: grid; gap: 0.5rem; }
+.ct-option {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.75rem; align-items: start; min-height: 44px;
+  padding: 0.7rem 0.9rem; border: 1px solid var(--line-hi); border-radius: var(--r-md); background: var(--glass); cursor: pointer;
+}
+.ct-option:hover { border-color: var(--line-hover); }
+.ct-option:has(input:checked) { border-color: var(--line-focus); background: var(--tint); }
+.ct-option:has(input:focus-visible) { outline: 2px solid var(--line-focus); outline-offset: 2px; }
+.ct-option input { width: 18px; height: 18px; margin: 0.15rem 0 0; accent-color: var(--strong); cursor: pointer; }
+.ct-option b { display: block; font-weight: 500; color: var(--strong); overflow-wrap: anywhere; }
+.ct-option small { display: block; margin-top: 0.1rem; font-size: var(--fs-13); line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+.ct-date { margin-top: 0.15rem; }
+.ct-date input { max-width: 14rem; }
+.ct-set .check-line { min-height: 32px; align-items: center; color: var(--fg); }
+.ct-set .check-line .checkbox { margin-top: 0; }
+.ct-err { color: var(--danger-text); }
+.ct-form [aria-invalid="true"] { border-color: var(--danger-line); }
+.ct-submit { margin-top: 0.25rem; }
+.ct-submit .btn { flex: 1; }
+
+.ct-muted { margin: 0; font-size: var(--fs-13h); line-height: 1.6; color: var(--muted); overflow-wrap: anywhere; }
+.ct-muted a, .ct-links a { color: var(--strong); text-decoration: underline; text-underline-offset: 3px; }
+.ct-links { display: flex; flex-wrap: wrap; gap: 0.25rem 1.1rem; align-items: center; margin: 0; font-size: var(--fs-13h); color: var(--faint); }
+@media (pointer: coarse) {
+  .ct-muted a, .ct-links a { display: inline-flex; align-items: center; min-height: 44px; }
+  .ct-option input { width: 22px; height: 22px; }
+}
+
+/* Withdrawal: the review step. */
+.ct-review { display: grid; gap: 0.85rem; }
+.ct-review h2 { margin: 0; font-size: 1.05rem; font-weight: 600; color: var(--strong); outline: none; }
+.ct-review p { margin: 0; color: var(--muted); }
+.ct-statement {
+  margin: 0; padding: 0.9rem 1rem; border-left: 2px solid var(--strong); border-radius: 0 var(--r-md) var(--r-md) 0;
+  background: var(--glass); color: var(--strong); line-height: 1.6; overflow-wrap: anywhere;
+}
+.ct-dl { display: grid; gap: 0.55rem; margin: 0; }
+.ct-dl > div { display: grid; grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr); gap: 0.15rem 1rem; }
+.ct-dl dt { color: var(--faint); font-size: var(--fs-13h); }
+.ct-dl dd { margin: 0; color: var(--fg); overflow-wrap: anywhere; }
+.ct-review-actions { display: grid; gap: 0.6rem; }
+
+/* The receipt. */
+.ct-receipt { display: grid; gap: 1rem; min-width: 0; }
+.ct-receipt .facts { min-width: 0; }
+.ct-declaration { display: grid; gap: 0.5rem; min-width: 0; }
+.ct-declaration h2 { margin: 0; font-size: 0.95rem; font-weight: 600; color: var(--strong); }
+.ct-declaration pre {
+  margin: 0; padding: 0.9rem 1rem; border: 1px solid var(--line-hi); border-radius: var(--r-md); background: var(--input);
+  font: 13px/1.65 var(--font-mono); color: var(--fg); white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word;
+}
+.ct-actions .btn { flex: 1 1 12rem; }
+
+@media (max-width: 767px) {
+  .ct-card.auth-card { padding: 1.6rem 1.15rem; }
+  .ct-head h1 { font-size: 1.45rem; }
+  .ct-dl > div { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Printing the receipt: the card only, black on white. */
+@media print {
+  @page { margin: 16mm; }
+  html:has(.ct-print), html:has(.ct-print) body { background: #fff !important; color: #000 !important; color-scheme: light; }
+  #root:has(.ct-print) > :is(canvas, dialog, .toasts) { display: none !important; }
+  .auth:has(> .ct-print) { display: block; min-height: 0; padding: 0; background: none !important; }
+  .auth:has(> .ct-print)::before { content: none; }
+  .auth:has(> .ct-print) > :not(.ct-print, .brand) { display: none !important; }
+  .auth:has(> .ct-print) > .brand { color: #000; margin: 0 0 6mm; }
+  .ct-print.ct-card.auth-card {
+    --strong: #000; --fg: #111; --fg-soft: #222; --muted: #444; --faint: #555;
+    --line: #c8c8c8; --line-hi: #c8c8c8; --line-hover: #999; --glass: transparent; --tint: transparent; --input: #fff; --raised: #fff;
+    display: block; max-width: none; width: auto; margin: 0; padding: 0;
+    border: 0; border-radius: 0; background: none !important; box-shadow: none; color: #000;
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+  .ct-print .ct-noprint, .ct-print .alert .i { display: none !important; }
+  .ct-print .ct-receipt { display: block; }
+  .ct-print .ct-receipt > * + * { margin-top: 5mm; }
+  .ct-print .alert { border: 1px solid #c8c8c8; background: none; color: #000; }
+  .ct-print .facts > div { background: none; border: 1px solid #c8c8c8; }
+  .ct-print .ct-declaration pre { border-color: #c8c8c8; font-size: 9.5pt; color: #000; }
+}

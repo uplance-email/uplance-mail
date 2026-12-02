@@ -1,0 +1,58 @@
+/* Settings → Plan & billing (/settings/plan). */
+
+.pl-flow { margin-bottom: 1rem; }
+.pl-name { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.75rem; }
+.pl-name b { font-size: 1.15rem; font-weight: 600; letter-spacing: -0.015em; color: var(--strong); overflow-wrap: anywhere; }
+.pl-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.4rem; margin: 0; color: var(--muted); }
+.pl-price b { font-size: 1.5rem; font-weight: 600; letter-spacing: -0.02em; color: var(--strong); font-variant-numeric: tabular-nums; }
+.pl-price small { flex-basis: 100%; font-size: var(--fs-12h); color: var(--faint); }
+.pl-notes { margin: 0; font-size: var(--fs-12h); line-height: 1.6; }
+/* The term of the chosen price ("Erstes Jahr 190 €, danach monatlich 19 €, monatlich kündbar"). */
+.pl-term { margin: 0; font-size: var(--fs-13h); line-height: 1.55; color: var(--fg); overflow-wrap: anywhere; }
+/* Under "Your plan": cancel without signing in, the withdrawal instructions, the terms. */
+.pl-legal { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1.1rem; margin: 0; font-size: var(--fs-13h); color: var(--faint); }
+.pl-legal a { color: var(--strong); text-decoration: underline; text-underline-offset: 3px; }
+/* Right of withdrawal: until when, the refund estimate. */
+.pl-wd { display: grid; gap: 0.35rem; }
+.pl-wd p { margin: 0; overflow-wrap: anywhere; }
+.pl-wd-until b { font-weight: 600; color: var(--strong); }
+/* A declaration from the public forms that waits for the holder. */
+.pl-decl p { margin: 0 0 0.4rem; overflow-wrap: anywhere; }
+.pl-decl details { margin: 0.2rem 0 0.7rem; }
+.pl-decl summary { cursor: pointer; color: var(--muted); }
+.pl-decl-ref { white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pl-decl-text { margin: 0.5rem 0 0; padding: 0.6rem 0.7rem; max-width: 100%; overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+  font: inherit; font-size: var(--fs-13); color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
+/* A notice with its button under the text (scheduled change, failed payment). */
+.pl-alert-btn { display: block; margin-top: 0.6rem; }
+/* Change plan: the cost before "Confirm". */
+.pl-preview { margin: 0; min-height: 1.5em; color: var(--fg); overflow-wrap: anywhere; }
+/* Payment method: "Visa •••• 4242", expiry under it. */
+.pl-pm { display: grid; gap: 0.15rem; }
+.pl-pm b { font-weight: 600; color: var(--strong); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.pl-invoices .row-main small { white-space: normal; }
+.pl-invoices .status { white-space: nowrap; vertical-align: baseline; }
+/* One height for every control in the details form (the VAT select matches its number input). */
+.pl-form .field :is(input, select) { box-sizing: border-box; height: 36px; min-height: 36px; line-height: 1.4; }
+@media (pointer: coarse) { .pl-form .field :is(input, select) { height: 44px; min-height: 44px; } }
+/* Touch: the plan and period choices and the invoice links are 44 px targets. */
+@media (pointer: coarse) {
+  .pl-legal a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+  .pl-choice .segmented span { min-height: 44px; }
+  .pl-invoices .row-actions .btn { min-width: 44px; }
+}
+
+/* Voluntary support: the amount choice (2 × 2 on narrow screens) and the own amount. */
+/* A wrapper (the #support anchor) under the other sections: their 1rem apart (mail.css .main-col). */
+.pl-support { margin-top: 1rem; scroll-margin-top: 1rem; }
+.pl-support .segmented span { padding-left: 0.5rem; padding-right: 0.5rem; }
+.pl-support-other .input { max-width: 10rem; }
+@media (pointer: coarse) { .pl-support .segmented span { min-width: 44px; } }
+@media (max-width: 420px) {
+  /* mail.css makes .segmented a wrapping flex row: the grid needs display: grid. */
+  .pl-support .segmented { display: grid; width: 100%; grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* The onion host: the plan is managed on the clearnet site (CurrentPlan readOnly). */
+.pl-onion { margin: 0; font-size: var(--fs-13h); line-height: 1.6; color: var(--muted); }
+.pl-onion a { color: var(--strong); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }

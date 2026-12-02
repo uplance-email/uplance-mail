@@ -1,0 +1,115 @@
+#!/bin/sh
+# uplance-update: install another Uplance Mail release without a reboot.
+#
+#   uplance-update                fetch the pinned release (/data/host/release.conf,
+#                                 UPLANCE_VERSION=latest | vX.Y.Z), verify, restart
+#   uplance-update v1.4.2         that release (once; the pin decides after a reboot)
+#   uplance-update --pin v1.4.2   pin it in /data/host/release.conf, then install it
+#   uplance-update --pin latest   follow the newest release again
+#   uplance-update --check        only show what is installed and what is available
+#   uplance-update --env-only     no new release: regenerate the env from
+#                                 /data/host/uplancemail.env and restart
+#   --allow-downgrade             accept an older release (deliberate rollback)
+#
+# Every release is verified (signature of SHA256SUMS against
+# /etc/uplance/allowed_signers, hash, reported version) before it replaces
+# the running binary. If the new release does not come up within two
+# minutes, the previous binary is put back and started again. The tamper
+# watcher is then restarted on the new binary (its baseline is kept).
+set -eu
+. /usr/local/lib/uplance/common.sh
+
+want=
+pin=
+check=
+env_only=
+allow_down=
+while [ $# -gt 0 ]; do
+	case $1 in
+	--pin)
+		[ $# -ge 2 ] || die "--pin needs a version (vX.Y.Z or latest)"
+		pin=$2
+		shift
+		;;
+	--check) check=1 ;;
+	--env-only) env_only=1 ;;
+	--allow-downgrade) allow_down=1 ;;
+	-h | --help)
+		usage_header "$0"
+		exit 0
+		;;
+	v[0-9]* | latest) want=$1 ;;
+	*) die "unknown argument $1 (see --help)" ;;
+	esac
+	shift
+done
+
+need_root
+lock
+data_mounted || die "/data is locked: run uplance-unlock (it installs the pinned release)"
+if data_suspended; then
+	die "the tamper watcher suspended the volume: run uplance-unlock (or reboot)"
+fi
+
+restart_and_check() {
+	rc-service uplancemail restart 9>&- || rc-service uplancemail start 9>&-
+	health 120
+}
+
+if [ -n "$env_only" ]; then
+	tor_start
+	write_env
+	restart_and_check || die "the server did not come back; see logread | grep uplancemail"
+	tamper_restart
+	say "Environment reloaded; the server is up."
+	exit 0
+fi
+
+if [ -n "$pin" ]; then
+	[ "$pin" = latest ] || valid_tag "$pin" || die "not a release tag: $pin"
+	printf '# Release this host runs (uplance-unlock, uplance-update): latest or vX.Y.Z\nUPLANCE_VERSION=%s\n' "$pin" >"$HOST_DIR/release.conf"
+	chmod 0600 "$HOST_DIR/release.conf"
+	say "Pinned $pin in $HOST_DIR/release.conf."
+	want=$pin
+fi
+[ -n "$want" ] || want=$(pinned_version)
+[ "$want" = latest ] || valid_tag "$want" || die "not a release tag: $want"
+
+cur=$(current_version)
+if [ -n "$check" ]; then
+	running=
+	[ -x "$BIN" ] && running=$("$BIN" version 2>/dev/null | awk '{ print $2 }')
+	latest=$(release_json latest 2>/dev/null | jq -r '.tag_name // empty' 2>/dev/null || true)
+	echo "running:  ${running:-none}"
+	echo "pinned:   $(pinned_version)"
+	echo "latest:   ${latest:-unknown (GitHub unreachable or no release)}"
+	echo "cached:   $(ls -1 "$RELEASES_DIR" 2>/dev/null | grep '^v' | tr '\n' ' ')"
+	exit 0
+fi
+
+tag=$(fetch_release "$want" "$allow_down")
+if [ "$tag" = "$cur" ] && [ -x "$BIN" ] && [ "$("$BIN" version 2>/dev/null)" = "uplancemail $tag" ]; then
+	say "Uplance Mail $tag is already installed."
+	exit 0
+fi
+
+install_binary "$tag"
+tor_start
+write_env
+say "Installed $tag; restarting..."
+if restart_and_check; then
+	tamper_restart
+	say "Uplance Mail $tag is up."
+	exit 0
+fi
+
+warn "$tag did not come up; rolling back to the previous binary"
+if [ -f "$BIN.prev" ]; then
+	mv -f "$BIN.prev" "$BIN"
+	[ -n "$cur" ] && echo "$cur" >"$RELEASES_DIR/current"
+	if restart_and_check; then
+		tamper_restart
+		die "rolled back to ${cur:-the previous binary}; $tag failed to start (logread | grep uplancemail)"
+	fi
+fi
+die "the server is not running; see logread | grep uplancemail"

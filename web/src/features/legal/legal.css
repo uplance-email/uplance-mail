@@ -1,0 +1,102 @@
+/* Legal pages: the auth layout with a wider card and long-form type. */
+
+.auth:has(> .legal-card) { padding-inline: 1rem; }
+.legal-card.auth-card { max-width: 46rem; min-width: 0; padding: 2.5rem 2.75rem; gap: 0; grid-template-columns: minmax(0, 1fr); }
+.legal-card > * { min-width: 0; }
+/* Back to the app, top left of the card (LegalLayout). */
+.legal-back { justify-self: start; margin-bottom: 1rem; }
+.legal-nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.25rem; margin-bottom: 1.75rem; }
+.legal-nav a {
+  padding: 0.3rem 0.7rem; border-radius: 999px; font-size: var(--fs-13); color: var(--muted); text-decoration: none;
+  border: 1px solid transparent;
+}
+.legal-nav a:hover { color: var(--strong); }
+.legal-nav a[aria-current="page"] { color: var(--strong); border-color: var(--line-hover); background: var(--tint); }
+.legal-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0.75rem 1rem; margin-bottom: 1.75rem; }
+.legal-head h1 { margin: 0; font-size: 1.75rem; font-weight: 600; letter-spacing: -0.025em; line-height: 1.15; color: var(--strong); }
+.legal-head .legal-stand { margin-top: 0.35rem; font-size: var(--fs-12h); color: var(--faint); }
+
+.legal-text { font-size: var(--fs-15); line-height: 1.7; color: var(--fg-soft); overflow-wrap: anywhere; hyphens: auto; }
+.legal-text > * + * { margin-top: 0.85rem; }
+.legal-text h2 { margin-top: 2.1rem; font-size: 1.05rem; font-weight: 600; letter-spacing: -0.01em; line-height: 1.35; color: var(--strong); }
+.legal-text h3 { margin-top: 1.4rem; font-size: 0.95rem; font-weight: 600; color: var(--strong); }
+.legal-text h2:first-child, .legal-text h3:first-child { margin-top: 0; }
+.legal-text p, .legal-text ul, .legal-text address { margin-bottom: 0; }
+.legal-text ul { padding-left: 1.2rem; }
+.legal-text li + li { margin-top: 0.35rem; }
+.legal-text address { font-style: normal; color: var(--fg); }
+.legal-text a { color: var(--strong); text-underline-offset: 3px; }
+.legal-text b, .legal-text strong { color: var(--fg); font-weight: 600; }
+.legal-text dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.35rem 1.25rem; margin: 0; }
+.legal-text dt { color: var(--faint); }
+.legal-text dd { margin: 0; color: var(--fg); }
+.legal-pending {
+  padding: 0.9rem 1rem; border: 1px dashed var(--line-hover); border-radius: var(--r-md); background: var(--glass);
+  color: var(--muted); font-size: var(--fs-14);
+}
+.legal-pending b { display: block; color: var(--strong); margin-bottom: 0.2rem; }
+.legal-note { margin-top: 2rem; padding-top: 1.25rem; border-top: 1px solid var(--line); font-size: var(--fs-13); color: var(--faint); }
+
+/* The quiet links under the card on the landing and auth pages. */
+.legal-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.25rem 0.5rem; font-size: var(--fs-12); color: var(--disabled); }
+.legal-links a { color: var(--faint); text-decoration: none; }
+.legal-links a:hover { color: var(--muted); }
+.landing .legal-links { margin-top: 1.5rem; }
+/* DE EN: the language switch at the end of the quiet links. */
+.lang-switch { display: inline-flex; gap: 0.4rem; }
+.lang-switch button {
+  padding: 0; border: 0; background: none; font: inherit; letter-spacing: 0.02em; color: var(--faint); cursor: pointer; border-radius: 3px;
+}
+.lang-switch button:hover { color: var(--muted); }
+.lang-switch button[aria-pressed="true"] { color: var(--muted); font-weight: 600; cursor: default; }
+.lang-switch button:focus-visible { outline: 1px solid var(--line-hover); outline-offset: 2px; }
+/* "Mehr": only on phones (below), where it holds the links that leave the row. */
+.ll-more { display: none; position: relative; }
+.ll-more > summary {
+  display: inline-flex; align-items: center; gap: 0.2rem; list-style: none; cursor: pointer; color: var(--faint); border-radius: 3px;
+}
+.ll-more > summary::-webkit-details-marker { display: none; }
+.ll-more > summary:hover, .ll-more[open] > summary { color: var(--muted); }
+.ll-more > summary:focus-visible { outline: 1px solid var(--line-hover); outline-offset: 2px; }
+.ll-more > summary .i { width: 12px; height: 12px; transition: transform 0.15s var(--ease); }
+.ll-more[open] > summary .i { transform: rotate(180deg); }
+/* Opens upwards (the row is at the bottom of the page), centred on "Mehr"
+   and never past the screen's edges. */
+.ll-menu {
+  position: absolute; left: 50%; bottom: calc(100% + 6px); z-index: var(--z-float); translate: -50% 0;
+  display: grid; width: max-content; min-width: 11rem; max-width: calc(100vw - 2rem); padding: 6px;
+  background: var(--raised); border: 1px solid var(--line-hover); border-radius: 10px; box-shadow: var(--shadow-pop);
+  font-size: var(--fs-13); text-align: left;
+}
+.legal-links .ll-menu a { display: flex; align-items: center; justify-content: flex-start; min-height: 40px; padding: 0 0.75rem; border-radius: 6px; color: var(--fg-soft); white-space: normal; }
+.legal-links .ll-menu a:hover { background: var(--tint); color: var(--strong); }
+.ll-menu > span[aria-hidden] { display: none; }
+@media (pointer: coarse) { .legal-links .ll-menu a { min-height: 44px; } }
+
+@media (max-width: 480px) {
+  /* Phones: one row (owner rule) — Impressum · Datenschutz · Mehr · DE EN,
+     no dots, the rest of the links in "Mehr". The links get their 44 px
+     height from padding (mail.css), not width. On the legal pages, whose card
+     carries the four legal links, it is just Mehr · DE EN. */
+  .legal-links { flex-wrap: nowrap; align-items: center; gap: 0 0.1rem; font-size: var(--fs-11h); white-space: nowrap; }
+  .legal-links > span[aria-hidden]:not(.lang-switch), .legal-links .ll-sec { display: none; }
+  .legal-links > a, .ll-more > summary { padding-inline: 0.4rem; }
+  .ll-more { display: inline-flex; }
+  .ll-more > summary { min-height: 44px; }
+  .legal-links .lang-switch { gap: 0; margin-left: 0.15rem; }
+  .landing .legal-links { margin-top: 0.5rem; }
+}
+@media (max-width: 340px) {
+  .legal-links > a, .ll-more > summary { padding-inline: 0.3rem; }
+}
+
+@media (max-width: 767px) {
+  .legal-card.auth-card { padding: 1.75rem 1.25rem; }
+  .legal-head h1 { font-size: 1.45rem; }
+  .legal-text { font-size: var(--fs-14h); }
+  .legal-text dl { grid-template-columns: 1fr; gap: 0.1rem; }
+  .legal-text dd + dt { margin-top: 0.5rem; }
+}
+
+/* The onion host's stand-in for a legal page (clearnet.tsx): the clearnet URL wraps at 390px. */
+.legal-onion-gate a { overflow-wrap: anywhere; }

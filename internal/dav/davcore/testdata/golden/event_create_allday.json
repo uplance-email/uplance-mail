@@ -1,0 +1,30 @@
+{
+  "fn": "createEvent",
+  "input": {
+    "input": {
+      "calendarId": 0,
+      "title": "Holiday",
+      "location": "",
+      "notes": "",
+      "allDay": true,
+      "start": "2026-12-24",
+      "end": "2026-12-27",
+      "tz": "Europe/Berlin",
+      "rrule": null,
+      "reminders": null,
+      "scope": "",
+      "recurrenceId": "",
+      "etag": ""
+    },
+    "now": "2026-11-27T10:00:00Z",
+    "uid": "ev-2"
+  },
+  "output": {
+    "ok": true,
+    "result": {
+      "data": "BEGIN:VCALENDAR\r\nPRODID:-//Uplance Mail//Calendar//EN\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nCREATED:20261127T100000Z\r\nDTEND;VALUE=DATE:20261227\r\nDTSTAMP:20261127T100000Z\r\nDTSTART;VALUE=DATE:20261224\r\nLAST-MODIFIED:20261127T100000Z\r\nSEQUENCE:0\r\nSUMMARY:Holiday\r\nUID:ev-2\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+      "title": "Holiday",
+      "uid": "ev-2"
+    }
+  }
+}

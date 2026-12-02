@@ -1,0 +1,143 @@
+/* Whitepaper (/whitepaper): the summary box, contents, numbered sections,
+   tables that become one card per row on phones, the roadmap, and a print
+   sheet (black on white, no app chrome, links written out). Builds on
+   legal.css. */
+
+.wp .legal-head { align-items: flex-end; }
+.wp .legal-actions { flex: none; }
+.wp-lead { color: var(--fg); }
+.wp .legal-text > ul > li + li { margin-top: 0.6rem; }
+
+/* Small mono labels: the summary's and the contents' titles, table heads, chips. */
+.wp-summary > h2, .wp-toc-title {
+  margin: 0 0 0.65rem; font: 500 11px/1.3 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted);
+}
+
+/* At a glance */
+.wp-summary { padding: 1.1rem 1.25rem 1.2rem; border: 1px solid var(--line); border-radius: 14px; background: var(--glass); }
+.legal-text .wp-summary > h2 { margin-top: 0; }
+.wp-summary ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
+.legal-text .wp-summary li + li { margin-top: 0; }
+.wp-summary li { position: relative; padding-left: 1.1rem; }
+.wp-summary li::before {
+  /* A border, not a background: it prints too. */
+  content: ""; position: absolute; left: 0.1rem; top: 0.72em; width: 0; height: 0; border: 2.5px solid var(--faint); border-radius: 50%;
+}
+
+/* Contents */
+.wp-toc ol { margin: 0; padding-left: 2.1rem; columns: 2; column-gap: 2rem; font-size: var(--fs-14); }
+.wp-toc li { break-inside: avoid; padding-left: 0.2rem; }
+.legal-text .wp-toc li + li { margin-top: 0.2rem; }
+.wp-toc li::marker { font-family: var(--font-mono); font-size: var(--fs-12); color: var(--faint); }
+.legal-text .wp-toc a { color: var(--fg-soft); text-decoration: none; }
+.legal-text .wp-toc a:hover { color: var(--strong); text-decoration: underline; }
+
+/* Numbered sections: a hairline above each, the number in mono. */
+.legal-text .wp-h2 {
+  display: flex; align-items: baseline; gap: 0.7rem; margin-top: 2.4rem; padding-top: 1.6rem; border-top: 1px solid var(--line);
+  font-size: 1.15rem; scroll-margin-top: 1.25rem;
+}
+.wp-n { flex: none; min-width: 1.35rem; font: 500 12.5px/1 var(--font-mono); color: var(--faint); }
+.wp h3 { scroll-margin-top: 1.25rem; }
+
+/* Tables: inside their own scroll container, so a wide one never widens the page. */
+.wp-scroll { max-width: 100%; overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; }
+.wp-scroll:focus-visible { outline: 1px solid var(--line-hover); outline-offset: 2px; }
+.wp-table { width: 100%; border-collapse: collapse; font-size: var(--fs-13h); line-height: 1.55; }
+.wp-table th, .wp-table td { padding: 0.7rem 0.85rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+.wp-table thead th {
+  font: 500 10.5px/1.3 var(--font-mono); letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted);
+  background: var(--glass); white-space: nowrap;
+}
+/* Row heads break only where the text allows (soft hyphens in long German compounds), never mid-syllable. */
+.wp-table tbody th { width: 26%; color: var(--strong); font-weight: 600; overflow-wrap: break-word; -webkit-hyphens: manual; hyphens: manual; }
+.wp-table td { color: var(--fg-soft); }
+.wp-table tbody tr:last-child > * { border-bottom: 0; }
+
+/* Roadmap: a status chip, then the item. */
+.legal-text .wp-roadmap { list-style: none; padding: 0; }
+.wp-roadmap li { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: 0.35rem 0.9rem; align-items: baseline; }
+.legal-text .wp-roadmap li + li { margin-top: 0; }
+.wp-roadmap li { padding: 0.75rem 0; border-top: 1px solid var(--line); }
+.wp-roadmap li:last-child { padding-bottom: 0; }
+.wp-chip {
+  justify-self: start; padding: 0.28rem 0.5rem; border: 1px solid var(--line-hover); border-radius: 999px;
+  font: 500 10px/1 var(--font-mono); letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); white-space: nowrap;
+}
+
+@media (pointer: coarse) {
+  .wp-print.btn { min-height: 44px; }
+  .wp-toc a { display: inline-flex; align-items: center; min-height: 44px; }
+  .legal-text .wp-toc li + li { margin-top: 0; }
+}
+
+@media (max-width: 767px) {
+  .wp-toc ol { columns: 1; }
+  .legal-text .wp-h2 { font-size: 1.05rem; margin-top: 2rem; padding-top: 1.35rem; }
+}
+
+/* Phones: each table row becomes a card, every cell labelled with its column. */
+@media screen and (max-width: 640px) {
+  .wp-scroll { overflow: visible; border: 0; border-radius: 0; }
+  .wp-table, .wp-table tbody, .wp-table tr, .wp-table th, .wp-table td { display: block; width: auto; }
+  .wp-table thead {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  .wp-table tr { padding: 0.8rem 0.95rem 0.85rem; border: 1px solid var(--line); border-radius: 14px; }
+  .wp-table tr + tr { margin-top: 0.6rem; }
+  .wp-table tbody th { width: auto; padding: 0 0 0.15rem; border: 0; font-size: var(--fs-14); }
+  .wp-table td { padding: 0.45rem 0 0; border: 0; }
+  .wp-table td::before {
+    content: attr(data-label); display: block; margin-bottom: 0.1rem;
+    font: 500 10px/1.4 var(--font-mono); letter-spacing: 0.07em; text-transform: uppercase; color: var(--faint);
+  }
+  .wp-roadmap li { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ── Print ("Drucken → Als PDF speichern") ─────────────────────────────────
+   Only the brand and the paper, black on white: no page nav, print button,
+   footer links, effects, dialogs or toasts. Tables stay tables, their heads
+   repeat on every page, rows and list items are not cut, and every link
+   with a target is written out after its text. */
+@media print {
+  @page { size: A4; margin: 16mm 16mm 18mm; }
+  html:has(.wp), html:has(.wp) body { background: #fff !important; color: #000 !important; color-scheme: light; }
+  #root:has(.wp) > :is(canvas, dialog, .toasts) { display: none !important; }
+  .auth:has(> .wp) { display: block; min-height: 0; padding: 0; background: none !important; }
+  .auth:has(> .wp)::before { content: none; }
+  .auth:has(> .wp) > :not(.wp, .brand) { display: none !important; }
+  .auth:has(> .wp) > .brand { color: #000; margin: 0 0 7mm; }
+
+  .wp.legal-card.auth-card {
+    --strong: #000; --fg: #111; --fg-soft: #222; --muted: #444; --faint: #666;
+    --line: #c8c8c8; --line-hover: #999; --glass: transparent; --tint: transparent;
+    display: block; max-width: none; width: auto; margin: 0; padding: 0;
+    border: 0; border-radius: 0; background: none !important; box-shadow: none; color: #000;
+  }
+  .wp .legal-nav, .wp .legal-actions { display: none !important; }
+  .wp .legal-head { margin-bottom: 6mm; }
+  .wp .legal-head h1 { font-size: 20pt; }
+  .wp .legal-text { font-size: 10.5pt; line-height: 1.55; }
+  .wp .legal-text a { color: #000 !important; text-decoration: underline; }
+  .wp a[data-url]::after { content: " (" attr(data-url) ")"; font-size: 0.85em; color: #444; overflow-wrap: anywhere; }
+
+  .wp .wp-summary, .wp .wp-table thead th { background: none; }
+  /* Plain rules instead of the rounded frame, which would stay open where a page breaks. */
+  .wp .wp-scroll { overflow: visible; border: 0; border-radius: 0; }
+  .wp .wp-table { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .wp .wp-table tbody tr:last-child > * { border-bottom: 0; }
+  .wp .wp-toc ol { columns: 2; }
+  .wp .wp-table { font-size: 9pt; }
+  .wp .wp-table thead { display: table-header-group; }
+
+  .wp h1, .wp h2, .wp h3, .wp-toc-title { break-after: avoid; page-break-after: avoid; }
+  .wp .wp-h2 { break-before: auto; }
+  .wp tr, .wp li, .wp .wp-summary, .wp .wp-toc { break-inside: avoid; page-break-inside: avoid; }
+  .wp p, .wp li { orphans: 3; widows: 3; }
+}
+
+/* The .onion name: long, breaks anywhere on narrow screens. */
+.wp-onion {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}

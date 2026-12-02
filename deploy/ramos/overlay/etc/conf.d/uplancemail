@@ -1,0 +1,6 @@
+# /etc/conf.d/uplancemail (deploy/ramos). The server's own settings are not
+# here: they live in /data/host/uplancemail.env on the encrypted volume.
+
+# No core dumps (they could hold mail or keys); enough file descriptors for
+# many IMAP connections.
+rc_ulimit="-c 0 -n 65536"

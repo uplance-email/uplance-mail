@@ -1,0 +1,54 @@
+# /etc/sysctl.d/90-uplance.conf (deploy/ramos)
+
+# No core dumps anywhere (they could hold mail, passwords or the volume key).
+kernel.core_pattern = |/bin/false
+fs.suid_dumpable = 0
+
+# Kernel hardening.
+kernel.kptr_restrict = 2
+kernel.dmesg_restrict = 1
+kernel.unprivileged_bpf_disabled = 1
+net.core.bpf_jit_harden = 2
+kernel.kexec_load_disabled = 1
+kernel.yama.ptrace_scope = 2
+fs.protected_hardlinks = 1
+fs.protected_symlinks = 1
+fs.protected_fifos = 2
+fs.protected_regular = 2
+
+# No swap exists; keep the kernel from trying.
+vm.swappiness = 0
+
+# Network: a host, not a router; static addresses only (no router
+# advertisements), no redirects or source routing.
+net.ipv4.ip_forward = 0
+net.ipv4.tcp_syncookies = 1
+net.ipv4.conf.all.rp_filter = 1
+net.ipv4.conf.default.rp_filter = 1
+net.ipv4.conf.all.accept_redirects = 0
+net.ipv4.conf.default.accept_redirects = 0
+net.ipv4.conf.all.send_redirects = 0
+net.ipv4.conf.default.send_redirects = 0
+net.ipv4.conf.all.accept_source_route = 0
+net.ipv4.conf.default.accept_source_route = 0
+net.ipv6.conf.all.forwarding = 0
+net.ipv6.conf.all.accept_redirects = 0
+net.ipv6.conf.default.accept_redirects = 0
+net.ipv6.conf.all.accept_ra = 0
+net.ipv6.conf.default.accept_ra = 0
+net.ipv6.conf.@@NET_IFACE@@.accept_ra = 0
+net.ipv6.conf.all.autoconf = 0
+net.ipv6.conf.default.autoconf = 0
+net.ipv6.conf.@@NET_IFACE@@.autoconf = 0
+net.ipv6.conf.all.use_tempaddr = 0
+
+# Sending-only addresses on eth1/eth2 (same /24, own gateway each, source
+# routing in /etc/network/interfaces): ARP answers only for the address of
+# the NIC asked, loose reverse-path check there, no IPv6 on them. Harmless
+# on hosts without eth1/eth2 (the per-NIC keys then do not exist).
+net.ipv4.conf.all.arp_ignore = 1
+net.ipv4.conf.all.arp_announce = 2
+net.ipv4.conf.eth1.rp_filter = 2
+net.ipv4.conf.eth2.rp_filter = 2
+net.ipv6.conf.eth1.disable_ipv6 = 1
+net.ipv6.conf.eth2.disable_ipv6 = 1

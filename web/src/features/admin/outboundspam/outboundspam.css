@@ -1,0 +1,25 @@
+/* Outgoing spam admin page: same hairline, flat, always-dark look as the
+   queue page (features/admin/mail.css). */
+
+.os-dialog { width: min(760px, calc(100vw - 2rem)); }
+.os-score { border: 1px solid var(--line); border-radius: var(--r-md); padding: 0.6rem 0.75rem; background: var(--sunk); }
+.os-score-total { display: flex; align-items: baseline; gap: 0.5rem; font-size: var(--fs-13); margin-bottom: 0.35rem; }
+.os-score-total b { font-size: 18px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--strong); }
+.os-reasons { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.os-reasons li { display: flex; justify-content: space-between; gap: 1rem; font-size: var(--fs-12h); color: var(--fg-soft); overflow-wrap: anywhere; }
+.os-pts { font-variant-numeric: tabular-nums; color: var(--strong); flex: none; }
+.os-row-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.35rem; }
+.os-headers { margin: 0 0 0.5rem; display: grid; gap: 2px; font-size: var(--fs-12h); }
+.os-headers div { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: 0.6rem; }
+.os-headers dt { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.os-headers dd { margin: 0; overflow-wrap: anywhere; }
+.os-text {
+  margin: 0; max-height: 18rem; overflow: auto; padding: 0.6rem 0.75rem; border: 1px solid var(--line); border-radius: var(--r-md);
+  background: var(--sunk); font-family: var(--font-sans); font-size: var(--fs-13); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.os-attach, .os-rcpts { list-style: none; margin: 0.5rem 0 0; padding: 0; display: grid; gap: 2px; font-size: var(--fs-12h); overflow-wrap: anywhere; }
+.os-list-row { display: grid; grid-template-columns: minmax(0, 1fr) 6rem auto; gap: 0.5rem; align-items: center; }
+@media (max-width: 640px) {
+  .os-headers div { grid-template-columns: 6rem minmax(0, 1fr); }
+  .os-list-row { grid-template-columns: minmax(0, 1fr) 5rem auto; }
+}

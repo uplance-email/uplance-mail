@@ -1,0 +1,59 @@
+# deploy/ramos/ramos.conf - settings for install-from-ubuntu-debian.sh
+# (docs/RAMOS.md). Copy to ramos.conf next to the script and edit; it is
+# sourced by bash. ramos.conf is git-ignored. Nothing in here is secret.
+#
+# Values marked "auto" are taken from the running system; the dry run
+# (install-from-ubuntu-debian.sh --dry-run) prints what it found.
+
+# ---------------------------------------------------------------- host
+# Short host name (also the apkovl file name) and the public FQDN
+# (= UPLANCEMAIL_HOSTNAME, the PTR of the IPs).
+HOST_NAME=mail
+HOST_FQDN=mail.example.com
+
+# ---------------------------------------------------------------- network
+# Interface name under Alpine (single NIC: eth0).
+NET_IFACE=eth0
+# Static IPv4 (address/prefix and gateway), optional IPv6 (a gateway outside
+# the /64 is fine: it is routed on-link). "auto" = as configured on the
+# running Ubuntu/Debian; the dry run prints what it found. E.g.
+#   IPV4_ADDRESS=203.0.113.10/24  IPV4_GATEWAY=203.0.113.1
+#   IPV6_ADDRESS=2001:db8:1:2::10/64  IPV6_GATEWAY=2001:db8:1::1
+# "none" = no IPv6.
+IPV4_ADDRESS=auto
+IPV4_GATEWAY=auto
+IPV6_ADDRESS=auto
+IPV6_GATEWAY=auto
+
+# ---------------------------------------------------------------- admin access
+# The admin's SSH public key: on the admin's PC the content of
+# ~/.ssh/uplance-mail.pub (one line, comment "uplance-mail-admin"), e.g.
+#   ADMIN_SSH_KEY="ssh-ed25519 AAAAC3Nza... uplance-mail-admin"
+# Left as the placeholder, the script takes the line of
+# /root/.ssh/authorized_keys on this server that ends in ADMIN_SSH_KEY_COMMENT.
+ADMIN_SSH_KEY="REPLACE-WITH-THE-LINE-FROM-uplance-mail.pub"
+ADMIN_SSH_KEY_COMMENT=uplance-mail-admin
+
+# Root password for the VNC console only (SSH never accepts passwords):
+# "prompt" asks for it during the install (stored as a SHA-512 crypt hash in
+# the OS config on the unencrypted boot partition: use a long random one),
+# "locked" disables console logins (rescue then means a rescue/ISO boot).
+ROOT_CONSOLE_PASSWORD=prompt
+
+# ---------------------------------------------------------------- disk
+# "auto" = the disk that holds / (sda or vda here). Everything on it is
+# replaced: partition 1 = boot (FAT, BOOT_SIZE_MIB), partition 2 = the rest,
+# for the encrypted data volume.
+DISK=auto
+BOOT_SIZE_MIB=1024
+
+# ---------------------------------------------------------------- Alpine
+ALPINE_MIRROR=https://dl-cdn.alpinelinux.org/alpine
+ALPINE_BRANCH=v3.24
+# Natanael Copa's release signing key (https://alpinelinux.org/downloads/).
+ALPINE_GPG_FINGERPRINT=0482D84022F52DF1C4E7CD43293ACD0907D9495A
+
+# ---------------------------------------------------------------- releases
+# The GitHub repository whose signed releases the server runs. The release
+# public key goes into overlay/etc/uplance/allowed_signers (docs/RAMOS.md).
+RELEASE_REPO=uplance-email/uplance-mail

@@ -1,0 +1,20 @@
+/* Two-factor authentication: the second sign-in step (MfaStep) and the
+   enrollment dialogs in Settings (features/settings/TwoFactorSection). */
+
+.mfa-switch { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.35rem 1.1rem; font-size: var(--fs-13); }
+
+/* The QR code is black on white whatever the theme: scanners need the contrast. */
+.tfa-qr { display: grid; justify-items: center; }
+.tfa-qr img { width: 11.5rem; height: 11.5rem; padding: 0.5rem; background: #fff; border-radius: var(--r-md); image-rendering: pixelated; }
+
+.tfa-codes {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem 0.75rem; margin: 0; padding: 0.8rem 0.75rem; list-style: none;
+  background: var(--glass); border: 1px solid var(--line); border-radius: var(--r-md);
+  font: 12.5px var(--font-mono); color: var(--strong); white-space: nowrap; text-align: center;
+}
+@media (max-width: 26rem) { .tfa-codes { grid-template-columns: 1fr; } }
+
+/* Dialogs here open with a sentence; give what follows it some air. */
+.tfa-dialog > p + * { margin-top: 1rem; }
+/* The setup key is shown in groups of four: wrap between groups, not inside one. */
+.tfa-dialog .secret code { word-break: normal; overflow-wrap: normal; }

@@ -1,0 +1,34 @@
+/* Admin notification center (internal/notify). */
+.nt-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.nt-center { display: flex; justify-content: center; padding: 2rem 0; }
+.nt-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.nt-item { padding: 12px 4px; border-top: 1px solid var(--line); cursor: default; }
+.nt-item:first-child { border-top: 0; }
+.nt-unread { cursor: pointer; }
+.nt-unread .nt-title::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #3b82f6; margin-right: 8px; vertical-align: middle; }
+.nt-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.nt-title { flex: 1; min-width: 12rem; }
+.nt-time { font-size: 0.85em; white-space: nowrap; }
+.nt-body { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); }
+.nt-actions { display: flex; gap: 14px; margin-top: 6px; font-size: 0.9em; }
+.nt-link { background: none; border: 0; padding: 0; color: inherit; opacity: 0.7; cursor: pointer; font: inherit; }
+.nt-link:hover { opacity: 1; text-decoration: underline; }
+.nt-matrix { width: 100%; border-collapse: collapse; }
+.nt-matrix th, .nt-matrix td { padding: 8px 6px; text-align: left; border-top: 1px solid var(--line); vertical-align: top; }
+.nt-matrix th:not(:first-child), .nt-matrix td:not(:first-child) { text-align: center; width: 4.5rem; }
+.nt-matrix small { display: block; color: var(--faint); }
+.nt-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 12px; }
+@media (max-width: 480px) {
+  .nt-matrix th:not(:first-child), .nt-matrix td:not(:first-child) { width: 2.9rem; padding-inline: 2px; }
+  .nt-matrix th, .nt-matrix td { padding-inline: 4px; }
+}
+@media (max-width: 400px) {
+  .nt-matrix th:not(:first-child), .nt-matrix td:not(:first-child) { width: 44px; padding-inline: 0; }
+  .nt-matrix td:first-child, .nt-matrix th:first-child { overflow-wrap: anywhere; hyphens: auto; }
+}
+/* Phones and touch: each box is a real 44 px cell (the label is the target and
+   fills it); no negative margins, so neighbouring rows never share a target. */
+@media (max-width: 767px), (pointer: coarse) {
+  .nt-matrix td:not(:first-child) { padding-block: 0; }
+  .nt-matrix .hit { width: 44px; height: 44px; margin-block: 0; }
+}

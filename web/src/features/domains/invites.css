@@ -1,0 +1,10 @@
+/* The domain invitation card (DomainInvitesBanner). Another full reminder card
+   (account number, recovery key, notices) has the place first. The slim
+   account-number chip on a phone gives way instead, so an invitation that
+   expires in 7 days is not hidden until the chip is dismissed; the chip
+   comes back once the invitation is answered. */
+.app:has(> .acct-notice:not(.domain-invite-banner):not(.is-compact)) > .domain-invite-banner { display: none; }
+.app:has(> .domain-invite-banner) > .acct-notice.is-compact { display: none; }
+@media (max-width: 600px) {
+  .domain-invite-banner .btn-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

@@ -1,0 +1,36 @@
+# /etc/conf.d/uplance-tamper (deploy/ramos, docs/RAMOS.md "Tamper watcher").
+# Read when the service starts: after a change, `rc-service uplance-tamper
+# restart` (keeps the baseline) and `lbu commit` to keep it across reboots.
+
+# What a new device does once the watcher is armed:
+#   lock      suspend the encrypted volume (key wiped from RAM), stop the
+#             server, drop caches, Telegram message (default)
+#   alert     Telegram message and a log line only
+#   poweroff  like lock, then power the server off
+TAMPER_MODE=lock
+
+# Seconds between the start after uplance-unlock and taking the baseline.
+TAMPER_GRACE=30
+
+# 1 = only print what it would do (into the syslog), never lock.
+TAMPER_DRYRUN=0
+
+# Optional, recommended: an own Telegram bot for the watcher's messages
+# (@BotFather; write to it once from the owner's account). The mail server
+# cannot read this token, so a compromised server process can neither forge
+# nor delete the watcher's messages, and the watcher can still send after a
+# restart while the volume is locked. Used only from a file that belongs to
+# root and has mode 0600, else ignored (logged) and the app's bot is used:
+#   - recommended: a root-only file on the encrypted volume, named in
+#     TAMPER_TELEGRAM_FILE, e.g. TAMPER_TELEGRAM_FILE=/data/host/tamper-telegram.env
+#     (chmod 600; read when the watcher arms, after uplance-unlock);
+#   - not recommended: both lines here plus `chmod 600` and `lbu commit`. The
+#     apkovl on the UNENCRYPTED boot partition then holds the token, against
+#     the rule "no secrets under /etc" (docs/RAMOS.md); only for a bot that
+#     sends nothing but these alerts.
+# TAMPER_TELEGRAM_CHAT defaults to the app's UPLANCEMAIL_TELEGRAM_ADMIN_CHAT;
+# set it, so that messages work even when the app's env is gone. Empty token
+# = the app's bot (UPLANCEMAIL_TELEGRAM_BOT_TOKEN), as before.
+TAMPER_TELEGRAM_TOKEN=
+TAMPER_TELEGRAM_CHAT=
+#TAMPER_TELEGRAM_FILE=/data/host/tamper-telegram.env

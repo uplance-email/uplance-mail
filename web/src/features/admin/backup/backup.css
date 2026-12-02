@@ -1,0 +1,15 @@
+/* Backups admin page: the queue page's table look (features/admin/mail.css). */
+
+.bk-env { width: 100%; border-collapse: collapse; font-size: var(--fs-13); }
+.bk-env td { padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+.bk-env td:first-child { white-space: nowrap; }
+.bk-key { overflow-wrap: anywhere; }
+.bk-err { color: var(--danger, #d33); overflow-wrap: anywhere; }
+
+/* Phones: each variable becomes a small card (name, state, help), nothing scrolls sideways. */
+@media (max-width: 640px) {
+  .bk-env, .bk-env tbody, .bk-env tr, .bk-env td { display: block; }
+  .bk-env tr { padding: 0.55rem 0; border-bottom: 1px solid var(--line); }
+  .bk-env td { padding: 0.1rem 0; border-bottom: 0; }
+  .bk-env td:first-child { white-space: normal; overflow-wrap: anywhere; }
+}

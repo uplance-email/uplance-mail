@@ -1,0 +1,243 @@
+/* The public homepage: black, hairlines of #1f1f1f, cards with a 14px radius,
+   Inter throughout, faint stars and a grid (as in og.png). The 3D stage is
+   sticky behind the four steps. */
+
+.home {
+  position: relative; z-index: var(--z-base); isolation: isolate;
+  width: 100%; min-height: 100vh; min-height: 100svh;
+  background: #000; color: var(--fg); font-family: var(--font-sans);
+}
+/* Faint stars, fixed. */
+.home::before {
+  content: ""; position: fixed; inset: 0; z-index: var(--z-under-far); pointer-events: none;
+  background-image:
+    radial-gradient(1px 1px at 12% 18%, rgba(255, 255, 255, 0.5), transparent 70%),
+    radial-gradient(1px 1px at 78% 12%, rgba(255, 255, 255, 0.35), transparent 70%),
+    radial-gradient(1px 1px at 33% 72%, rgba(255, 255, 255, 0.3), transparent 70%),
+    radial-gradient(1.5px 1.5px at 88% 64%, rgba(255, 255, 255, 0.4), transparent 70%),
+    radial-gradient(1px 1px at 55% 40%, rgba(255, 255, 255, 0.25), transparent 70%),
+    radial-gradient(1px 1px at 6% 86%, rgba(255, 255, 255, 0.3), transparent 70%),
+    radial-gradient(1px 1px at 64% 90%, rgba(255, 255, 255, 0.3), transparent 70%),
+    radial-gradient(1px 1px at 44% 8%, rgba(255, 255, 255, 0.3), transparent 70%);
+  background-size: 420px 420px, 520px 520px, 380px 380px, 610px 610px, 300px 300px, 470px 470px, 350px 350px, 560px 560px;
+}
+/* The grid, fading out from the top centre. */
+.home::after {
+  content: ""; position: fixed; inset: 0; z-index: var(--z-under); pointer-events: none;
+  background-image: linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 56px 56px;
+  -webkit-mask-image: radial-gradient(ellipse 80% 70% at 60% 35%, #000 20%, transparent 75%);
+  mask-image: radial-gradient(ellipse 80% 70% at 60% 35%, #000 20%, transparent 75%);
+}
+
+.home-ready .home-story, .home-ready .home-rest { animation: home-in 0.5s var(--ease) both; }
+@keyframes home-in { from { opacity: 0; } }
+/* The brand wordmark (components/shell/Brand) on the public pages: the same
+   size as on sign-in, centred over the page's own heading. */
+.home-copy > .brand, .home-end > .brand, .st-head > .brand { margin-bottom: 1.75rem; }
+.home-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 2rem; }
+
+/* ── The story: the sticky stage and the sections over it ─────────────── */
+
+.home-story { position: relative; }
+.home-stage {
+  position: sticky; top: 0; z-index: var(--z-base); height: 100vh; height: 100svh;
+  overflow: hidden; pointer-events: none;
+}
+/* The hero slides up over the stage, so the stage stops sticking when the last step leaves. */
+.home-stage + .home-hero { margin-top: -100vh; margin-top: -100svh; }
+.home-stage canvas { display: block; width: 100%; height: 100%; opacity: 0; transition: opacity 0.8s var(--ease); }
+.home-stage-3d canvas { opacity: 1; }
+.home-labels { position: absolute; inset: 0; }
+.home-label {
+  position: absolute; left: 0; top: 0; max-width: min(78vw, 22rem); padding: 4px 12px;
+  font: 450 12.5px/1.4 var(--font-sans); letter-spacing: -0.005em; text-align: center; color: #d4d4d4; white-space: nowrap;
+  background: rgba(0, 0, 0, 0.6); border: 1px solid #1f1f1f; border-radius: 999px; opacity: 0; will-change: transform, opacity;
+}
+
+.home-hero, .home-step {
+  position: relative; z-index: var(--z-above); display: flex; align-items: center;
+  min-height: 100vh; min-height: 100svh; padding: 6rem clamp(1.25rem, 6vw, 6rem);
+}
+.home-copy { max-width: 36rem; }
+.home-title {
+  margin: 0; font: 600 clamp(2.4rem, 4.6vw, 3.9rem)/1.04 var(--font-sans); letter-spacing: -0.04em; color: #f2f2f2; text-wrap: balance;
+}
+.home-lead { margin: 1.25rem 0 0; max-width: 32rem; font-size: var(--fs-16h); line-height: 1.6; color: #a1a1a1; text-wrap: pretty; }
+
+/* The hero is centred at every width: the scene above, the words below it. On a
+   short landscape screen (no room for both) it falls back to the words on the
+   left over the scene (the media block under the tablet one). */
+.home-hero { align-items: flex-end; justify-content: center; padding: 5rem 1rem 3rem; text-align: center; }
+.home-hero::before {
+  content: ""; position: absolute; inset: 35% 0 0; z-index: var(--z-under); pointer-events: none;
+  background: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.82) 40%, #000);
+}
+.home-hero .home-copy { margin: 0 auto 2.5rem; }
+.home-hero .home-lead { margin-left: auto; margin-right: auto; }
+.home-hero .home-actions { justify-content: center; }
+@media (min-width: 960px) and (max-height: 699px) {
+  .home-hero { align-items: center; justify-content: flex-start; padding: 6rem clamp(1.25rem, 6vw, 6rem); text-align: left; }
+  .home-hero::before { display: none; }
+  .home-hero .home-copy { margin: 0; }
+  .home-hero .home-lead { margin-left: 0; margin-right: 0; }
+  .home-hero .home-actions { justify-content: flex-start; }
+}
+
+.home-card { background: #0a0a0a; border: 1px solid #1f1f1f; border-radius: 14px; }
+.home-step-card {
+  width: 100%; max-width: 27rem; padding: 1.6rem 1.7rem;
+  background: rgba(10, 10, 10, 0.86); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+}
+.home-step-card h2 { margin: 0 0 0.6rem; font: 500 1.6rem/1.2 var(--font-sans); letter-spacing: -0.025em; color: #f2f2f2; }
+.home-step-card p { margin: 0; font-size: var(--fs-15); line-height: 1.65; color: #a1a1a1; }
+.home-step-card .home-step-more { margin-top: 0.75rem; font-size: var(--fs-13); line-height: 1.5; }
+.home-step-more a { color: #d4d4d4; text-decoration: underline; text-decoration-color: #525252; text-underline-offset: 3px; }
+.home-step-more a:hover { text-decoration-color: currentColor; }
+
+/* ── After the story: centred sections ─────────────────────────────────── */
+
+.home-rest { position: relative; z-index: var(--z-above); max-width: 68rem; margin: 0 auto; padding: 3rem clamp(1rem, 4vw, 2rem) 2rem; }
+.home-section { padding: 4.5rem 0 1rem; text-align: center; border-top: 1px solid #141414; }
+.home-section:first-child { border-top: 0; }
+.home-h2 { margin: 0 auto 2.25rem; max-width: 36rem; font: 500 clamp(1.6rem, 3.2vw, 2.25rem)/1.15 var(--font-sans); letter-spacing: -0.03em; color: #f2f2f2; text-wrap: balance; }
+.home-grid { display: grid; gap: 12px; text-align: left; }
+.home-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.home-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.home-feature { padding: 1.35rem 1.4rem 1.4rem; }
+.home-feature-icon {
+  display: inline-grid; place-items: center; width: 34px; height: 34px; margin-bottom: 1rem;
+  border: 1px solid #262626; border-radius: 9px; color: #ededed; background: #050505;
+}
+.home-feature-icon .i { width: 16px; height: 16px; }
+.home-feature h3 { margin: 0 0 0.4rem; font: 500 15px/1.35 var(--font-sans); letter-spacing: -0.01em; color: #ededed; }
+.home-feature p { margin: 0; font-size: var(--fs-13h); line-height: 1.6; color: #a1a1a1; }
+
+/* The server status: a calm card. */
+.home-status { max-width: 34rem; margin: 0 auto; padding: 1.4rem 1.5rem 1.5rem; text-align: left; }
+.home-status-head { display: flex; align-items: center; gap: 0.7rem; margin: 0; font-size: var(--fs-15); font-weight: 500; color: #ededed; }
+.home-status dl { display: grid; gap: 0; margin: 1.1rem 0 0; font-size: var(--fs-14); }
+.home-status dl > div { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.7rem 0; border-top: 1px solid #161616; }
+.home-status dt { color: #8a8a8a; }
+.home-status dd { margin: 0; display: flex; align-items: center; gap: 0.6rem; min-width: 0; color: #ededed; text-align: right; overflow-wrap: anywhere; }
+.home-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #525252; }
+.home-dot-ok { background: #46e0a0; box-shadow: 0 0 0 3px rgba(70, 224, 160, 0.15), 0 0 12px rgba(70, 224, 160, 0.55); }
+.home-dot-degraded { background: #e3b341; box-shadow: 0 0 0 3px rgba(227, 179, 65, 0.15); }
+.home-dot-down { background: #fb5e6b; }
+.home-dot-loading { animation: home-blink 1.2s ease-in-out infinite; }
+@keyframes home-blink { 50% { opacity: 0.3; } }
+.home-storage { flex-wrap: wrap; justify-content: flex-end; }
+.home-meter { position: relative; flex: 0 1 7rem; width: 7rem; height: 6px; border-radius: 3px; background: #1a1a1a; overflow: hidden; }
+.home-meter > span { position: absolute; inset: 0 auto 0 0; background: #ededed; border-radius: 3px; }
+
+.home-link { display: flex; align-items: center; gap: 1rem; padding: 1.2rem 1.35rem; color: #ededed; text-decoration: none; transition: border-color 0.15s, background 0.15s; }
+.home-link:hover { border-color: #2e2e2e; background: #0f0f0f; }
+.home-link > .i { flex: none; width: 20px; height: 20px; }
+.home-link span { flex: 1; min-width: 0; font-weight: 500; font-size: var(--fs-15); overflow-wrap: anywhere; }
+.home-links { max-width: 40rem; margin: 0 auto; }
+.home-link .home-link-out { width: 14px; height: 14px; color: #858585; }
+
+.home-end { display: flex; flex-direction: column; align-items: center; padding: 6rem 0 1rem; text-align: center; border-top: 1px solid #141414; }
+.home-end h2 { margin: 0; font: 500 clamp(1.6rem, 3.2vw, 2.25rem)/1.15 var(--font-sans); letter-spacing: -0.03em; color: #f2f2f2; }
+.home-end .home-actions { justify-content: center; }
+.home-transparency { margin-top: 3.5rem; font-size: var(--fs-13); color: #7c7c7c; text-decoration: none; }
+.home-transparency:hover { color: #a1a1a1; }
+.home-end .legal-links { margin-top: 1rem; }
+/* Pricing · Transparency: quiet links in a row above the legal links. */
+.home-more { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.25rem 1.75rem; margin-top: 3.5rem; }
+.home-more .home-transparency { margin: 0; }
+
+/* ── Tablets and phones: the scene on top, the words below it ───────────── */
+
+@media (max-width: 959px) {
+  .home-step { align-items: flex-end; justify-content: center; padding: 5rem 1rem 2rem; }
+  .home-step-card { max-width: 32rem; }
+  .home-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .home-title { font-size: clamp(2rem, 9vw, 2.5rem); }
+  .home-lead { font-size: var(--fs-15); }
+  .home-copy > .brand, .home-end > .brand, .st-head > .brand { margin-bottom: 1.25rem; }
+  .home-step-card { padding: 1.3rem 1.3rem 1.4rem; }
+  .home-step-card h2 { font-size: 1.35rem; }
+  .home-grid-2, .home-grid-3 { grid-template-columns: minmax(0, 1fr); }
+  .home-section { padding-top: 3.5rem; }
+  .home-status { padding: 1.2rem 1.15rem 1.25rem; }
+  .home-status dl { font-size: var(--fs-13h); }
+  .home-actions > * { flex: 1 1 10rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-stage canvas { transition: none; }
+  .home-ready .home-story, .home-ready .home-rest { animation: none; }
+  .home-dot-loading { animation: none; }
+}
+
+/* /home?preview=1 (the admin's unsaved draft): a quiet pill, top centre. */
+.home-preview {
+  position: fixed; top: max(12px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: var(--z-float);
+  margin: 0; padding: 0.3rem 0.8rem; border: 1px solid #1f1f1f; border-radius: 999px; background: #0a0a0a;
+  font: 500 12px/1.4 var(--font-mono); color: #a1a1a1; white-space: nowrap; pointer-events: none;
+}
+
+/* Touch: the Transparency link is a 44 px target; the text keeps its size and place. */
+@media (pointer: coarse) {
+  .home-transparency { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; margin-top: calc(3.5rem - 12px); margin-bottom: -12px; }
+  .home-more { gap: 0 1rem; margin-top: calc(3.5rem - 12px); margin-bottom: -12px; }
+  .home-more .home-transparency { margin: 0; }
+}
+
+/* ── News ("Neuigkeiten", internal/news): text cards, newest first ─────── */
+
+.home-news-list { display: grid; gap: 12px; max-width: 44rem; margin: 0 auto; padding: 0; list-style: none; text-align: left; }
+.home-news-item { display: grid; gap: 0.5rem; min-width: 0; padding: 1.3rem 1.4rem 1.35rem; }
+.home-news-item time { font: 500 12px/1.4 var(--font-mono); color: #858585; }
+.home-news-item h3 { margin: 0; font: 500 16px/1.35 var(--font-sans); letter-spacing: -0.01em; color: #ededed; overflow-wrap: anywhere; }
+.home-news-item p { margin: 0; font-size: var(--fs-14); line-height: 1.65; color: #a1a1a1; white-space: pre-wrap; overflow-wrap: anywhere; }
+.home-news-link { display: inline-flex; align-items: center; gap: 0.4rem; justify-self: start; max-width: 100%; font-size: var(--fs-13h); color: #ededed; text-decoration: none; overflow-wrap: anywhere; }
+.home-news-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.home-news-link .i { flex: none; width: 13px; height: 13px; color: #858585; }
+.home-news-foot { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.25rem 1.5rem; margin: 1.5rem 0 0; font-size: var(--fs-13); }
+.home-news-foot a { color: #7c7c7c; text-decoration: none; }
+.home-news-foot a:hover { color: #a1a1a1; }
+
+/* ── /status: the same black page, one column ───────────────────────────── */
+
+.st-rest { max-width: 44rem; padding-top: clamp(3rem, 9vh, 6rem); }
+.st-head { text-align: center; margin-bottom: 2.25rem; }
+.st-head .home-lead { margin-left: auto; margin-right: auto; }
+.st-title { margin: 0; font: 600 clamp(2.2rem, 5vw, 3.2rem)/1.05 var(--font-sans); letter-spacing: -0.04em; color: #f2f2f2; }
+.st-card { max-width: none; }
+.st-card dd { gap: 0.55rem; }
+.st-section { padding: 3rem 0 0; }
+.st-pct { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.st-ext-foot { margin: 1rem 0 0; padding-top: 0.9rem; border-top: 1px solid #161616; }
+.st-ext-note { margin: 0; font-size: var(--fs-13); line-height: 1.6; color: #7c7c7c; }
+.st-ext-link { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 44px; margin-bottom: -0.6rem; font-size: var(--fs-13); color: #c9c9c9; text-decoration: underline; text-underline-offset: 3px; }
+.st-ext-link:hover { color: #ededed; }
+.st-ext-link svg { width: 13px; height: 13px; }
+.home-avail { display: inline-flex; white-space: nowrap; align-items: center; min-height: 44px; margin: -0.7rem 0; color: inherit; font-variant-numeric: tabular-nums; text-decoration: underline; text-decoration-color: #3a3a3a; text-underline-offset: 3px; }
+.home-avail:hover { text-decoration-color: currentColor; }
+.st-h2 { margin: 0 0 1rem; font: 500 1.35rem/1.2 var(--font-sans); letter-spacing: -0.02em; color: #f2f2f2; }
+.st-empty { margin: 0; font-size: var(--fs-14); color: #8a8a8a; }
+.st-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.st-item { display: grid; gap: 0.45rem; min-width: 0; padding: 1.2rem 1.35rem 1.3rem; }
+.st-item h3 { margin: 0; font: 500 15.5px/1.35 var(--font-sans); color: #ededed; overflow-wrap: anywhere; }
+.st-meta { display: flex; flex-wrap: wrap; gap: 0.3rem 0.75rem; margin: 0; font: 500 12px/1.4 var(--font-mono); color: #858585; }
+.st-kind { color: #a1a1a1; }
+.st-services { margin: 0; font-size: var(--fs-13); color: #8a8a8a; overflow-wrap: anywhere; }
+.st-updates { display: grid; gap: 0.6rem; margin: 0.35rem 0 0; padding: 0 0 0 0.9rem; border-left: 1px solid #1f1f1f; list-style: none; font-size: var(--fs-13h); color: #d4d4d4; }
+.st-updates time { font: 12px var(--font-mono); color: #858585; }
+.st-updates p { margin: 0.2rem 0 0; line-height: 1.6; color: #a1a1a1; white-space: pre-wrap; overflow-wrap: anywhere; }
+.st-end { padding-top: 3.5rem; margin-top: 3rem; }
+.st-updated { margin: 0; font: 12px var(--font-mono); color: #858585; }
+.st-note { max-width: 30rem; margin: 0.75rem 0 0; font-size: var(--fs-13); line-height: 1.6; color: #7c7c7c; }
+.st-end .home-transparency, .st-end .home-more { margin-top: 2rem; }
+.st-end .home-more .home-transparency { margin-top: 0; }
+@media (max-width: 640px) {
+  .home-news-item, .st-item { padding: 1.1rem 1.1rem 1.2rem; }
+}
+@media (pointer: coarse) {
+  .home-news-foot a, .home-news-link { display: inline-flex; align-items: center; min-height: 44px; }
+  .st-end .home-transparency, .st-end .home-more { margin-top: calc(2rem - 12px); }
+  .st-end .home-more .home-transparency { margin-top: 0; }
+}

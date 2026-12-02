@@ -1,0 +1,51 @@
+#!/usr/sbin/nft -f
+# /etc/nftables.nft (deploy/ramos): inbound allow-list, everything else
+# dropped. No logging rules (nothing about clients is recorded).
+#
+#   22   SSH (admin, key-only)
+#   25   SMTP (MX)
+#   80   HTTP: ACME http-01 challenges + redirect to HTTPS
+#   443  HTTPS: web app, API, DAV, autoconfig, MTA-STS
+#   465  submission, implicit TLS
+#   587  submission, STARTTLS
+#   143  IMAP, STARTTLS (login only after STARTTLS). Kept open for clients that
+#        were set up on 143 under Poste.io; remove it from the set below once
+#        nobody needs it (993 covers everyone else).
+#   993  IMAP, implicit TLS
+#
+# Outbound is open (SMTP to remote MX, DNS from unbound, NTP, GitHub, Let's
+# Encrypt, the backup vault). Apply a change: rc-service nftables reload;
+# keep it across reboots: lbu commit.
+
+flush ruleset
+
+table inet filter {
+	chain input {
+		type filter hook input priority filter; policy drop;
+
+		ct state invalid drop
+		ct state { established, related } accept
+		iif "lo" accept
+
+		# Sending-only addresses (eth1, eth2: out1/out2.mail.uplance.cloud): replies to our
+		# own connections pass above; nothing new comes in on them.
+		iifname { "eth1", "eth2" } drop
+
+		# ICMP: errors, PMTU discovery and (rate-limited) ping; IPv6 needs
+		# neighbour discovery to work at all.
+		meta l4proto icmp icmp type { destination-unreachable, time-exceeded, parameter-problem } accept
+		meta l4proto icmp icmp type echo-request limit rate 10/second accept
+		meta l4proto ipv6-icmp icmpv6 type { destination-unreachable, packet-too-big, time-exceeded, parameter-problem, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert } accept
+		meta l4proto ipv6-icmp icmpv6 type echo-request limit rate 10/second accept
+
+		tcp dport { 22, 25, 80, 143, 443, 465, 587, 993 } ct state new accept
+	}
+
+	chain forward {
+		type filter hook forward priority filter; policy drop;
+	}
+
+	chain output {
+		type filter hook output priority filter; policy accept;
+	}
+}

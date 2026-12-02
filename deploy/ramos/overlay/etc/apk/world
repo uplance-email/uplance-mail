@@ -1,0 +1,15 @@
+alpine-base
+ca-certificates
+chrony
+cryptsetup
+curl
+e2fsprogs
+e2fsprogs-extra
+jq
+nftables
+openssh-keygen
+openssh-server
+openssh-sftp-server
+sfdisk
+su-exec
+unbound

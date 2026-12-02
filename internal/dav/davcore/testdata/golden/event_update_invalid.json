@@ -1,0 +1,34 @@
+{
+  "fn": "updateEvent",
+  "input": {
+    "data": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\nUID:trip\r\nDTSTAMP:20261001T000000Z\r\nDTSTART;VALUE=DATE:20261024\r\nDTEND;VALUE=DATE:20261027\r\nSUMMARY:Trip\r\nLOCATION:Lisbon\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+    "input": {
+      "calendarId": 0,
+      "title": "x",
+      "location": "",
+      "notes": "",
+      "allDay": false,
+      "start": "nope",
+      "end": "",
+      "tz": "Europe/Berlin",
+      "rrule": "FREQ=SECONDLY",
+      "reminders": null,
+      "scope": "",
+      "recurrenceId": "",
+      "etag": ""
+    },
+    "me": "anna@example.test",
+    "now": "2026-11-27T10:00:00Z"
+  },
+  "output": {
+    "ok": false,
+    "error": {
+      "code": "invalid",
+      "message": "Check the highlighted fields",
+      "fields": {
+        "rrule": "Events repeat daily, weekly, monthly or yearly.",
+        "start": "Enter a valid start."
+      }
+    }
+  }
+}

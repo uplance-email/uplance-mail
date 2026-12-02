@@ -1,0 +1,158 @@
+/* The payment pages (checkout.html, done.html): the black look of the
+   Uplance Mail site (features/home/home.css): #000, hairlines of #1f1f1f,
+   cards with a 14px radius, Inter. Responsive from 320px; one scroller. */
+
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/inter-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  --bg: #000;
+  --card: #0a0a0a;
+  --line: #1f1f1f;
+  --line-hi: #2e2e2e;
+  --strong: #f2f2f2;
+  --fg: #ededed;
+  --muted: #a1a1a1;
+  --faint: #7c7c7c;
+  --ok: #46e0a0;
+  --warn: #e3b341;
+  --danger: #fb5e6b;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0; min-height: 100vh; min-height: 100svh;
+  background: var(--bg); color: var(--fg);
+  font: 400 15px/1.6 "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased; overflow-x: hidden;
+}
+/* The faint grid of the homepage, fading out from the top. */
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background-image: linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 56px 56px;
+  -webkit-mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 20%, transparent 75%);
+  mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 20%, transparent 75%);
+}
+[hidden] { display: none !important; }
+
+.pay {
+  width: 100%; max-width: 64rem; margin: 0 auto;
+  padding: clamp(2rem, 7vh, 4.5rem) max(1rem, env(safe-area-inset-right)) max(2rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+  display: flex; flex-direction: column; align-items: center; gap: 1.5rem; min-width: 0;
+}
+.pay-narrow { max-width: 34rem; }
+
+.pay-head { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 0.75rem; max-width: 36rem; }
+.pay-mark {
+  display: inline-grid; place-items: center; width: 52px; height: 52px; margin-bottom: 0.5rem;
+  background: var(--card); border: 1px solid #262626; border-radius: 14px; color: #fff;
+}
+.pay-mark svg { width: 26px; height: 26px; }
+.pay-mark:focus-visible, .pay-btn:focus-visible, .pay-link:focus-visible { outline: 2px solid var(--line-hi); outline-offset: 2px; }
+.pay-title { margin: 0; font-size: clamp(1.6rem, 4.5vw, 2.2rem); font-weight: 600; line-height: 1.15; letter-spacing: -0.03em; color: var(--strong); text-wrap: balance; overflow-wrap: anywhere; }
+.pay-lead { margin: 0; font-size: 15.5px; color: var(--muted); text-wrap: pretty; overflow-wrap: anywhere; }
+.pay-account { margin: 0; padding: 0.55rem 0.8rem; border: 1px solid #262626; border-radius: 8px; font-size: 13.5px; color: var(--fg); overflow-wrap: anywhere; }
+
+.pay-card { width: 100%; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1.4rem 1.5rem 1.5rem; min-width: 0; }
+.pay-error { max-width: 34rem; display: grid; gap: 1rem; justify-items: start; border-color: rgba(251, 94, 107, 0.35); }
+.pay-error p { margin: 0; color: var(--fg); overflow-wrap: anywhere; }
+
+/* Stripe's embedded form: as wide as the page allows, its own height. */
+.pay-checkout { width: 100%; min-width: 0; border-radius: 14px; overflow: hidden; }
+.pay-checkout:empty { display: none; }
+
+/* Buying a plan: Stripe's fields, then the order summary and our button. */
+.pay-order { width: 100%; max-width: 38rem; display: grid; gap: 1rem; min-width: 0; }
+.pay-h2 { margin: 0 0 1rem; font-size: 1.05rem; font-weight: 600; letter-spacing: -0.01em; line-height: 1.35; color: var(--strong); }
+.pay-h3 { margin: 1.25rem 0 0.6rem; font-size: 13px; font-weight: 500; color: var(--muted); }
+.pay-h2 + .pay-h3 { margin-top: 0; }
+.pay-el { min-height: 44px; min-width: 0; }
+
+.pay-summary { display: grid; gap: 0.9rem; }
+.pay-summary .pay-h2 { margin: 0; }
+.pay-sum { display: grid; gap: 0.5rem; margin: 0; }
+.pay-sum > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0.15rem 1rem; }
+.pay-sum dt { color: var(--muted); font-size: 14px; }
+.pay-sum dd { margin: 0; color: var(--fg); text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.pay-sum .pay-sum-total { padding-top: 0.6rem; border-top: 1px solid var(--line); }
+.pay-sum .pay-sum-total dt { color: var(--fg); font-weight: 500; }
+.pay-sum .pay-sum-total dd { color: var(--strong); font-size: 1.25rem; font-weight: 600; letter-spacing: -0.015em; }
+.pay-features { display: grid; gap: 0.35rem; margin: 0; padding: 0 0 0 1.1rem; font-size: 14px; color: #d4d4d4; }
+.pay-features li { overflow-wrap: anywhere; }
+.pay-term { margin: 0; font-size: 14.5px; color: var(--fg); overflow-wrap: anywhere; }
+.pay-vat { margin: -0.4rem 0 0; font-size: 13.5px; color: var(--muted); }
+.pay-docs { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.5rem; margin: 0; font-size: 14px; color: var(--faint); }
+.pay-docs a { display: inline-flex; align-items: center; min-height: 44px; color: var(--fg); text-decoration: underline; text-underline-offset: 3px; }
+.pay-docs a:hover { color: #fff; }
+.pay-docs a:focus-visible, .pay-consent input:focus-visible, .pay-submit:focus-visible { outline: 2px solid #737373; outline-offset: 2px; }
+
+/* The consent: a real checkbox, never ticked in advance. */
+.pay-consent {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.75rem; align-items: start;
+  padding: 0.85rem 0.9rem; border: 1px solid var(--line-hi); border-radius: 10px; background: #050505;
+  font-size: 14px; line-height: 1.55; color: var(--fg); cursor: pointer;
+}
+.pay-consent input {
+  width: 22px; height: 22px; margin: 0.05rem 0 0; accent-color: #ededed; cursor: pointer;
+}
+.pay-consent span { overflow-wrap: anywhere; }
+@media (pointer: coarse) {
+  /* The whole box is the target; the tick itself at least 24px. */
+  .pay-consent { min-height: 44px; }
+  .pay-consent input { width: 24px; height: 24px; }
+}
+.pay-msg { margin: 0; padding: 0.7rem 0.85rem; border: 1px solid rgba(251, 94, 107, 0.35); border-radius: 8px; font-size: 14px; color: var(--fg); overflow-wrap: anywhere; }
+.pay-submit { width: 100%; min-height: 48px; font-size: 15px; font-weight: 600; cursor: pointer; }
+.pay-submit:disabled { background: #262626; color: #8a8a8a; cursor: not-allowed; }
+.pay-submit[aria-busy="true"] { background: #a1a1a1; color: #0a0a0a; cursor: progress; }
+.pay-hint { margin: -0.3rem 0 0; font-size: 13px; color: var(--muted); text-align: center; text-wrap: pretty; }
+
+.pay-result { display: grid; justify-items: center; gap: 0.85rem; text-align: center; padding: 2rem 1.5rem; }
+.pay-result .pay-title { font-size: clamp(1.35rem, 4vw, 1.65rem); }
+.pay-result .pay-btn { margin-top: 0.5rem; }
+.pay-dot { width: 10px; height: 10px; border-radius: 50%; background: #525252; animation: pay-blink 1.2s ease-in-out infinite; }
+.pay-dot-ok { background: var(--ok); box-shadow: 0 0 0 3px rgba(70, 224, 160, 0.15), 0 0 12px rgba(70, 224, 160, 0.55); animation: none; }
+.pay-dot-wait { background: var(--warn); box-shadow: 0 0 0 3px rgba(227, 179, 65, 0.15); animation: none; }
+.pay-dot-open, .pay-dot-unknown { background: #525252; animation: none; }
+@keyframes pay-blink { 50% { opacity: 0.3; } }
+
+.pay-btn {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 1.2rem;
+  border: 1px solid transparent; border-radius: 8px; background: #ededed; color: #0a0a0a;
+  font-family: inherit; font-size: 14px; font-weight: 500; line-height: 1.2; text-decoration: none; text-align: center;
+}
+.pay-btn:hover { background: #fff; }
+.pay-btn:disabled:hover { background: #262626; }
+
+.pay-spinner {
+  width: 28px; height: 28px; margin: 1rem 0; border-radius: 50%;
+  border: 2px solid #262626; border-top-color: #ededed; animation: pay-spin 0.8s linear infinite;
+}
+@keyframes pay-spin { to { transform: rotate(360deg); } }
+
+.pay-foot { max-width: 40rem; display: grid; justify-items: center; gap: 0.3rem; text-align: center; font-size: 12.5px; color: var(--faint); }
+.pay-foot p { margin: 0; overflow-wrap: anywhere; }
+.pay-link {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; margin-top: 0.5rem;
+  color: var(--muted); font-size: 13px; text-decoration: none;
+}
+.pay-link:hover { color: var(--fg); }
+
+@media (max-width: 640px) {
+  .pay { gap: 1.25rem; }
+  .pay-mark { width: 44px; height: 44px; }
+  .pay-mark svg { width: 22px; height: 22px; }
+  .pay-lead { font-size: 15px; }
+  .pay-card { padding: 1.2rem 1.15rem 1.25rem; }
+  .pay-error .pay-btn, .pay-result .pay-btn { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pay-dot, .pay-spinner { animation: none; }
+}

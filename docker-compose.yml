@@ -1,0 +1,124 @@
+# Uplance Mail with `docker compose up -d --build` behind a reverse proxy
+# (docs/DEPLOY.md), or on a platform that builds compose stacks from Git
+# (e.g. Coolify: build pack "Docker Compose", base directory "/", compose file
+# "/docker-compose.yml"). Route the web domain to the service "uplancemail" on
+# port 8080; the proxy terminates HTTPS for it and must forward
+# /.well-known/acme-challenge/ too, which our own ACME client (HTTP-01) uses for
+# the mail-port certificate.
+#
+# Mail ports are published straight on the host's IPv4 address. The host side
+# comes from UM_PORT_* so the stack can run next to another mail server on
+# spare ports for testing (e.g. 10025) and move to 25/465/587/143/993 at cutover.
+# Binding 0.0.0.0 explicitly keeps real client IPs (iptables DNAT); a bare
+# "25:25" would also listen on [::] through docker-proxy and hide IPv6 clients.
+
+services:
+  uplancemail:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - unbound
+      - clamav
+    ports:
+      - "0.0.0.0:${UM_PORT_SMTP:-25}:25"
+      - "0.0.0.0:${UM_PORT_SUBMISSIONS:-465}:465"
+      - "0.0.0.0:${UM_PORT_SUBMISSION:-587}:587"
+      - "0.0.0.0:${UM_PORT_IMAP:-143}:143"
+      - "0.0.0.0:${UM_PORT_IMAPS:-993}:993"
+    expose:
+      - "8080"
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: "0"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 60s
+    volumes:
+      - uplancemail-data:/data
+    environment:
+      UPLANCEMAIL_ENV: prod
+      UPLANCEMAIL_DATA_DIR: /data
+      UPLANCEMAIL_HTTP_ADDR: ":8080"
+      UPLANCEMAIL_HOSTNAME: ${UPLANCEMAIL_HOSTNAME:?set to the mail server's host name, e.g. mail.example.com}
+      UPLANCEMAIL_PUBLIC_URL: ${UPLANCEMAIL_PUBLIC_URL:?set to the web app URL, e.g. https://mail.example.com}
+      UPLANCEMAIL_WEB_REDIRECT_FROM: ${UPLANCEMAIL_WEB_REDIRECT_FROM:-}
+      UPLANCEMAIL_DOMAINS_PAIRED: ${UPLANCEMAIL_DOMAINS_PAIRED:-}
+      UPLANCEMAIL_TLS_MODE: ${UPLANCEMAIL_TLS_MODE:-acme}
+      UPLANCEMAIL_TLS_CERT: ${UPLANCEMAIL_TLS_CERT:-}
+      UPLANCEMAIL_TLS_KEY: ${UPLANCEMAIL_TLS_KEY:-}
+      UPLANCEMAIL_LOG_LEVEL: ${UPLANCEMAIL_LOG_LEVEL:-info}
+      UPLANCEMAIL_LOG_FORMAT: ${UPLANCEMAIL_LOG_FORMAT:-json}
+      UPLANCEMAIL_MAX_MESSAGE_BYTES: ${UPLANCEMAIL_MAX_MESSAGE_BYTES:-}
+      # The subnet of the network the proxy shares with the app; required.
+      UPLANCEMAIL_TRUSTED_PROXIES: ${UPLANCEMAIL_TRUSTED_PROXIES:?set to the proxy network subnet, see docs/DEPLOY.md}
+      UPLANCEMAIL_COOKIE_SECURE: ${UPLANCEMAIL_COOKIE_SECURE:-}
+      UPLANCEMAIL_ACME_EMAIL: ${UPLANCEMAIL_ACME_EMAIL:-}
+      UPLANCEMAIL_ACME_DOMAINS: ${UPLANCEMAIL_ACME_DOMAINS:-}
+      UPLANCEMAIL_ACME_CHALLENGE: ${UPLANCEMAIL_ACME_CHALLENGE:-http-01}
+      UPLANCEMAIL_ACME_STAGING: ${UPLANCEMAIL_ACME_STAGING:-0}
+      UPLANCEMAIL_INBOUND_DNS_SERVER: ${UPLANCEMAIL_INBOUND_DNS_SERVER:-unbound:53}
+      UPLANCEMAIL_INBOUND_DNSBL: ${UPLANCEMAIL_INBOUND_DNSBL:-}
+      UPLANCEMAIL_INBOUND_CLAMD_ADDR: ${UPLANCEMAIL_INBOUND_CLAMD_ADDR:-clamav:3310}
+      UPLANCEMAIL_RULES_SRS_SECRET: ${UPLANCEMAIL_RULES_SRS_SECRET:-}
+      UPLANCEMAIL_OUTBOUND_IP_MODE: ${UPLANCEMAIL_OUTBOUND_IP_MODE:-ipv4}
+      UPLANCEMAIL_OUTBOUND_HOLD_FLAGGED: ${UPLANCEMAIL_OUTBOUND_HOLD_FLAGGED:-}
+      UPLANCEMAIL_DOMAINS_MX_HOST: ${UPLANCEMAIL_DOMAINS_MX_HOST:-}
+      UPLANCEMAIL_DOMAINS_WEB_HOST: ${UPLANCEMAIL_DOMAINS_WEB_HOST:-}
+      UPLANCEMAIL_DOMAINS_CLIENT_HOST: ${UPLANCEMAIL_DOMAINS_CLIENT_HOST:-}
+      UPLANCEMAIL_DOMAINS_DMARC_RUA: ${UPLANCEMAIL_DOMAINS_DMARC_RUA:-}
+      UPLANCEMAIL_DOMAINS_MTA_STS_MODE: ${UPLANCEMAIL_DOMAINS_MTA_STS_MODE:-testing}
+      UPLANCEMAIL_ACCOUNTS_TURNSTILE_SECRET: ${UPLANCEMAIL_ACCOUNTS_TURNSTILE_SECRET:-}
+      UPLANCEMAIL_ACCOUNTS_TURNSTILE_SITEKEY: ${UPLANCEMAIL_ACCOUNTS_TURNSTILE_SITEKEY:-}
+      UPLANCEMAIL_ACCOUNTS_CLIENT_HOST: ${UPLANCEMAIL_ACCOUNTS_CLIENT_HOST:-}
+      # Encrypted off-site backups (docs/BACKUP.md); disabled until all are set.
+      UPLANCEMAIL_BACKUP_S3_ENDPOINT: ${UPLANCEMAIL_BACKUP_S3_ENDPOINT:-}
+      UPLANCEMAIL_BACKUP_S3_BUCKET: ${UPLANCEMAIL_BACKUP_S3_BUCKET:-}
+      UPLANCEMAIL_BACKUP_S3_REGION: ${UPLANCEMAIL_BACKUP_S3_REGION:-}
+      UPLANCEMAIL_BACKUP_S3_PATH_STYLE: ${UPLANCEMAIL_BACKUP_S3_PATH_STYLE:-true}
+      UPLANCEMAIL_BACKUP_S3_ACCESS_KEY: ${UPLANCEMAIL_BACKUP_S3_ACCESS_KEY:-}
+      UPLANCEMAIL_BACKUP_S3_SECRET_KEY: ${UPLANCEMAIL_BACKUP_S3_SECRET_KEY:-}
+      UPLANCEMAIL_BACKUP_S3_PREFIX: ${UPLANCEMAIL_BACKUP_S3_PREFIX:-uplance-mail/}
+      UPLANCEMAIL_BACKUP_AGE_RECIPIENTS: ${UPLANCEMAIL_BACKUP_AGE_RECIPIENTS:-}
+      UPLANCEMAIL_BACKUP_SCHEDULE: ${UPLANCEMAIL_BACKUP_SCHEDULE:-03:30}
+      # Paid plans through Stripe (docs/BILLING.md); off until the keys, the
+      # webhook secret and the payment host are set (plans default to the catalog).
+      UPLANCEMAIL_STRIPE_API_KEY: ${UPLANCEMAIL_STRIPE_API_KEY:-}
+      UPLANCEMAIL_STRIPE_WEBHOOK_SECRET: ${UPLANCEMAIL_STRIPE_WEBHOOK_SECRET:-}
+      UPLANCEMAIL_STRIPE_PUBLISHABLE_KEY: ${UPLANCEMAIL_STRIPE_PUBLISHABLE_KEY:-}
+      UPLANCEMAIL_PAY_HOST: ${UPLANCEMAIL_PAY_HOST:-}
+      UPLANCEMAIL_BILLING_PLANS: ${UPLANCEMAIL_BILLING_PLANS:-}
+      UPLANCEMAIL_BILLING_PROMOTION_CODES: ${UPLANCEMAIL_BILLING_PROMOTION_CODES:-}
+      UPLANCEMAIL_STRIPE_PORTAL_CONFIG: ${UPLANCEMAIL_STRIPE_PORTAL_CONFIG:-}
+      # Operator bookkeeping from Stripe (docs/BOOKS.md): a separate read-only
+      # restricted key, never billing's; off while unset.
+      UPLANCEMAIL_BOOKS_STRIPE_KEY: ${UPLANCEMAIL_BOOKS_STRIPE_KEY:-}
+      TZ: ${TZ:-UTC}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-T", "4", "-O", "/dev/null", "http://127.0.0.1:8080/api/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+
+  # Recursive resolver for SPF/DKIM/DMARC/DNSBL lookups: DNSBLs refuse queries
+  # relayed through public resolvers.
+  unbound:
+    image: klutchell/unbound:latest
+    restart: unless-stopped
+
+  # Virus scanner for inbound mail (clamd INSTREAM on 3310, internal network
+  # only: clamd has no authentication, so it is never published). Needs about
+  # 1.5 GB RAM, 3 GB while reloading signatures. freshclam updates the
+  # signatures inside the container.
+  clamav:
+    image: clamav/clamav:stable
+    restart: unless-stopped
+    volumes:
+      - clamav-db:/var/lib/clamav
+
+volumes:
+  uplancemail-data:
+  clamav-db:

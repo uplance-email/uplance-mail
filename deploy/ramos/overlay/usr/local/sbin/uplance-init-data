@@ -1,0 +1,92 @@
+#!/bin/sh
+# uplance-init-data: ONE-TIME setup of the encrypted data partition
+# (partition 2 of the boot disk, created empty by install-from-ubuntu-debian.sh).
+#
+#   1. overwrites the partition with random data (unless --no-wipe), so the
+#      used part of the volume cannot be told from the free part,
+#   2. creates LUKS2 (aes-xts-plain64, 512-bit key, Argon2id: 512 MiB memory,
+#      ~3 s per unlock on this CPU) with the passphrase you type twice,
+#   3. creates ext4, mounts it at /data, creates /data/host (settings,
+#      secrets, cached releases; root only) and /data/mail (the mail data,
+#      user uplancemail) and copies the settings template to
+#      /data/host/uplancemail.env.
+#
+# The passphrase is the only key: it is never stored anywhere. Lose it and
+# the data on this server is gone (restore from the off-site backup).
+# Refuses to touch a partition that already holds LUKS.
+#
+# Options: --no-wipe (skip step 1; a few minutes faster)
+set -eu
+. /usr/local/lib/uplance/common.sh
+
+wipe=1
+case ${1:-} in
+--no-wipe) wipe= ;;
+'') ;;
+-h | --help)
+	usage_header "$0"
+	exit 0
+	;;
+*) die "unknown option $1 (see --help)" ;;
+esac
+
+need_root
+lock
+
+dev=$(data_device)
+data_mounted && die "/data is already mounted"
+[ -b "/dev/mapper/$DATA_MAPPER" ] && die "/dev/mapper/$DATA_MAPPER is already open"
+if cryptsetup isLuks "$dev" 2>/dev/null; then
+	die "$dev already holds a LUKS volume; refusing to destroy it. (Starting over on purpose: cryptsetup erase $dev && dd if=/dev/zero of=$dev bs=1M count=16, then run this again.)"
+fi
+mountpoint -q "/media/${dev##*/}" 2>/dev/null && die "$dev is mounted"
+
+size=$(blockdev --getsize64 "$dev")
+say "Data partition: $dev, $((size / 1024 / 1024 / 1024)) GiB. EVERYTHING ON IT WILL BE DESTROYED."
+[ -t 0 ] || die "run this interactively (ssh -t)"
+printf 'Type "FORMAT %s" to continue: ' "${dev##*/}" >&2
+read -r answer
+[ "$answer" = "FORMAT ${dev##*/}" ] || die "not confirmed; nothing changed"
+
+if [ -n "$wipe" ]; then
+	say "Filling $dev with random data (one pass; takes a few minutes)..."
+	cryptsetup open --type plain --cipher aes-xts-plain64 --key-size 512 --key-file /dev/urandom "$dev" uplance-wipe
+	dd if=/dev/zero of=/dev/mapper/uplance-wipe bs=4M 2>/dev/null || true # ends with "no space left"
+	sync
+	cryptsetup close uplance-wipe
+fi
+
+say "Creating LUKS2 on $dev. Choose a long passphrase (6+ random words) and store it in the password manager."
+cryptsetup luksFormat --batch-mode --verify-passphrase --type luks2 \
+	--cipher aes-xts-plain64 --key-size 512 --hash sha512 \
+	--pbkdf argon2id --pbkdf-memory 524288 --pbkdf-parallel 2 --iter-time 3000 \
+	--sector-size 4096 --label uplance-data "$dev"
+say "Opening it (type the passphrase again)..."
+cryptsetup open --type luks2 --tries 3 "$dev" "$DATA_MAPPER"
+mkfs.ext4 -q -L uplance-mail -m 1 "/dev/mapper/$DATA_MAPPER"
+mkdir -p "$DATA_MNT"
+mount -t ext4 -o noatime,nodev,nosuid,noexec "/dev/mapper/$DATA_MAPPER" "$DATA_MNT"
+chmod 0755 "$DATA_MNT"
+install -d -m 0700 -o root -g root "$HOST_DIR" "$RELEASES_DIR"
+install -d -m 0750 -o "$SERVICE_USER" -g "$SERVICE_USER" "$MAIL_DIR"
+install -m 0600 -o root -g root /etc/uplance/uplancemail.env.example "$SITE_ENV"
+printf '# Release this host runs (uplance-unlock, uplance-update): latest or vX.Y.Z\nUPLANCE_VERSION=latest\n' >"$HOST_DIR/release.conf"
+chmod 0600 "$HOST_DIR/release.conf"
+
+cat >&2 <<EOF
+
+Done. /data is unlocked and mounted.
+
+Next:
+  1. vi $SITE_ENV        (hostname, ACME, backup keys, Turnstile; see docs/RAMOS.md)
+  2. optional, if the GitHub repository is private: a read-only token in
+     $HOST_DIR/github-token (chmod 600)
+  3. new server:  uplance-unlock
+     migration:   uplance-unlock --no-start, then restore the backup into
+                  $MAIL_DIR (docs/RAMOS.md, Migration)
+
+Optional: keep a LUKS header backup off this server (it does not help
+without the passphrase, but survives a damaged header):
+  cryptsetup luksHeaderBackup $dev --header-backup-file /run/luks-header.img
+  (then scp it to your PC and rm /run/luks-header.img)
+EOF

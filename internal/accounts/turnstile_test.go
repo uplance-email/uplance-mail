@@ -1,0 +1,86 @@
+package accounts
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+)
+
+// A refused sign-up on uplance.email left no trace on the server: the
+// siteverify answer's error codes were dropped and 4xx answers are not in
+// the access log. Now Cloudflare's reason is logged, and a wrong secret
+// (which fails every sign-up) at error level.
+func TestTurnstileLogsWhyItRefused(t *testing.T) {
+	var answer string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		q, _ := url.ParseQuery(string(body))
+		if q.Get("secret") != "s3cret" || q.Get("response") != "tok" || q.Has("remoteip") {
+			t.Errorf("siteverify form = %v", q)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, answer)
+	}))
+	defer srv.Close()
+
+	for _, tc := range []struct {
+		name, answer string
+		ok           bool
+		log          string // "" = nothing logged
+	}{
+		{"solved", `{"success":true,"error-codes":[],"hostname":"uplance.email"}`, true, ""},
+		{"wrong secret", `{"success":false,"error-codes":["invalid-input-secret"]}`, false,
+			`level=ERROR msg="turnstile refused our secret: every sign-up fails until UPLANCEMAIL_ACCOUNTS_TURNSTILE_SECRET is fixed" codes=[invalid-input-secret]`},
+		{"missing secret", `{"success":false,"error-codes":["missing-input-secret"]}`, false, `level=ERROR`},
+		{"token used twice", `{"success":false,"error-codes":["timeout-or-duplicate"]}`, false,
+			`level=INFO msg="turnstile refused a token" codes=[timeout-or-duplicate]`},
+		{"no codes", `{"success":false}`, false, `level=INFO msg="turnstile refused a token" codes=[]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			answer = tc.answer
+			var buf bytes.Buffer
+			v := &turnstile{secret: "s3cret", client: srv.Client(), url: srv.URL,
+				log: slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{ReplaceAttr: dropTime}))}
+			ok, err := v.Verify(context.Background(), "tok")
+			if err != nil || ok != tc.ok {
+				t.Fatalf("Verify = %v, %v; want %v", ok, err, tc.ok)
+			}
+			got := strings.TrimSpace(buf.String())
+			if tc.log == "" && got != "" || tc.log != "" && !strings.Contains(got, tc.log) {
+				t.Fatalf("log = %q, want %q", got, tc.log)
+			}
+			if strings.Contains(got, "s3cret") || strings.Contains(got, "=tok") {
+				t.Fatalf("log carries the secret or the token: %q", got)
+			}
+		})
+	}
+
+	// Without a logger (tests, other callers) it still answers.
+	answer = `{"success":false,"error-codes":["invalid-input-secret"]}`
+	if ok, err := (&turnstile{secret: "s3cret", client: srv.Client(), url: srv.URL}).Verify(context.Background(), "tok"); ok || err != nil {
+		t.Fatalf("Verify without log = %v, %v", ok, err)
+	}
+}
+
+func dropTime(_ []string, a slog.Attr) slog.Attr {
+	if a.Key == slog.TimeKey {
+		return slog.Attr{}
+	}
+	return a
+}
+
+func TestFieldNamesSorted(t *testing.T) {
+	got := fieldNames(map[string]string{"password": "x", "acceptTerms": "y", "localPart": "z"})
+	if strings.Join(got, ",") != "acceptTerms,localPart,password" {
+		t.Fatalf("fieldNames = %v", got)
+	}
+	if got := fieldNames(nil); len(got) != 0 {
+		t.Fatalf("fieldNames(nil) = %v", got)
+	}
+}

@@ -1,0 +1,38 @@
+/* The admin group's pages above the page title (AdminTabs): quiet links like
+   the sidebar's, laid out in a row, the open one a dark-grey chip. No frame
+   around the row, so it never reads as the in-page views under the title
+   (underlined tabs, the framed segmented pills). */
+
+.adm-tabs { min-width: 0; margin: -8px 0 16px; }
+.adm-tabs ul {
+  position: relative; display: flex; gap: 2px; margin: 0; padding: 0; list-style: none;
+  overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+}
+.adm-tabs ul::-webkit-scrollbar { display: none; }
+.adm-tabs li { flex: none; }
+.adm-tabs a {
+  display: inline-flex; align-items: center; height: 30px; padding: 0 10px; border-radius: 6px;
+  color: var(--muted); font: 400 13px/1 var(--font-sans); white-space: nowrap; text-decoration: none;
+}
+.adm-tabs a:hover { color: var(--strong); background: var(--tint); text-decoration: none; }
+.adm-tabs a[aria-current="page"] { color: var(--strong); font-weight: 500; background: var(--tint-hi); }
+.adm-tabs a:focus-visible { outline: 2px solid var(--line-focus); outline-offset: -2px; }
+/* Under the row the title needs less air than at the top of a page. */
+.adm-tabs + .page-title { margin-bottom: 1.5rem; }
+
+/* The side that has more links fades out. */
+.adm-tabs ul[data-fade="end"] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+.adm-tabs ul[data-fade="start"] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); }
+.adm-tabs ul[data-fade="both"] {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+}
+
+/* Phones: the row starts under the menu button; the page title follows closer. */
+@media (max-width: 900px) {
+  .adm-tabs { margin: 0 -1.25rem 12px; }
+  .adm-tabs ul { padding: 0 1.25rem; scroll-padding-inline: 1.25rem; }
+}
+@media (pointer: coarse) {
+  .adm-tabs a { height: 44px; padding: 0 12px; }
+}

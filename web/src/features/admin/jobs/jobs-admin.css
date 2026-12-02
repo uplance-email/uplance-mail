@@ -1,0 +1,67 @@
+/* /admin/jobs and /admin/jobs/:id: hairlines, 14px cards; nothing wider than the screen. */
+
+.jb-err { color: var(--danger-text); }
+.jb-back { display: inline-flex; align-items: center; min-height: 44px; justify-self: start; font-size: var(--fs-13h); color: var(--muted); text-decoration: none; }
+.jb-back:hover { color: var(--strong); }
+.jb-sub { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; min-width: 0; overflow-wrap: anywhere; }
+
+/* The postings. */
+.jb-panel { padding: 0; overflow: hidden; }
+.jb-list { list-style: none; margin: 0; padding: 0; }
+.jb-list li {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 1rem; align-items: center;
+  padding: 0.85rem 1.1rem; min-width: 0;
+}
+.jb-list li + li { border-top: 1px solid var(--line); }
+.jb-main { display: grid; gap: 0.2rem; min-width: 0; }
+.jb-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; min-width: 0; }
+.jb-title a { font-weight: 600; color: var(--strong); text-decoration: none; overflow-wrap: anywhere; min-width: 0; }
+.jb-title a:hover { text-decoration: underline; }
+.jb-main small { color: var(--muted); font-size: var(--fs-12h); overflow-wrap: anywhere; }
+.jb-count { font-size: var(--fs-13); color: var(--muted); text-decoration: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.jb-count:hover { color: var(--strong); }
+.jb-count-new { color: var(--strong); }
+.jb-actions { display: flex; gap: 0.35rem; }
+
+/* The form. */
+.jb-pair { display: grid; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.jb-pair > * { min-width: 0; }
+.jb-seg { min-width: 0; }
+.jb-seg .segmented { max-width: 100%; }
+.jb-seg .segmented span { height: 100%; white-space: normal; text-align: center; }
+
+/* The applications. */
+.jb-apps-anchor { scroll-margin-top: 1rem; min-width: 0; }
+.jb-apps { display: grid; gap: 0.75rem; margin: 0; padding: 0; list-style: none; }
+.jb-app { display: grid; gap: 0.75rem; min-width: 0; padding: 1rem 1.1rem; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+.jb-app-new { border-color: var(--line-hover); }
+.jb-app-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 0.75rem 1rem; min-width: 0; }
+.jb-app-who { display: grid; gap: 0.15rem; min-width: 0; }
+.jb-app-who b { color: var(--strong); overflow-wrap: anywhere; }
+.jb-app-who a { color: var(--fg-soft); overflow-wrap: anywhere; font-size: var(--fs-14); }
+.jb-app-who small { color: var(--muted); font-size: var(--fs-12h); }
+.jb-app-status { min-width: 0; }
+.jb-app-status select { width: auto; max-width: 100%; }
+.jb-app-links { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 0; padding: 0; list-style: none; min-width: 0; }
+.jb-app-links li { min-width: 0; max-width: 100%; }
+.jb-app-links a { display: inline-block; max-width: 100%; font-size: var(--fs-13h); color: var(--fg-soft); overflow-wrap: anywhere; }
+.jb-app-links a:hover { color: var(--strong); }
+.jb-app-msg { margin: 0; font-weight: 400; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; font-size: var(--fs-14); color: var(--fg); }
+.jb-app-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: space-between; }
+
+@media (max-width: 640px) {
+  .jb-list li { grid-template-columns: minmax(0, 1fr) auto; padding: 0.75rem 0.9rem; gap: 0.5rem 0.75rem; }
+  .jb-main { grid-column: 1 / -1; }
+  .jb-count { white-space: normal; }
+  .jb-pair { grid-template-columns: minmax(0, 1fr); }
+  .jb-app { padding: 0.9rem; }
+  .jb-app-status, .jb-app-status select { width: 100%; }
+}
+
+/* Touch: every control is at least 44 px; inputs at 16 px (no iOS zoom). */
+@media (max-width: 900px), (pointer: coarse) {
+  :is(.jb-list, .jb-apps, .jb-pair, .jb-seg) :is(.btn, input, select), .jb-app .btn { min-height: 44px !important; }
+  .jb-list .btn-square { min-width: 44px; width: 44px; height: 44px; }
+  .jb-count, .jb-app-links a, .jb-app-who a, .jb-title a { display: inline-flex; align-items: center; min-height: 44px; }
+  .jb-seg .segmented span { min-height: 44px; }
+}

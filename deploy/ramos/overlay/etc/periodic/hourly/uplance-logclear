@@ -1,0 +1,5 @@
+#!/bin/sh
+# Empty the RAM-only syslog buffer every hour (deploy/ramos): restarting
+# busybox syslogd drops its shared-memory ring buffer. Loggers reconnect on
+# their own; mail service and connections are not touched.
+rc-service syslog restart >/dev/null 2>&1

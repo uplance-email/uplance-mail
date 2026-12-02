@@ -1,0 +1,11 @@
+{
+  "fn": "nope",
+  "input": {},
+  "output": {
+    "ok": false,
+    "error": {
+      "code": "unknown_function",
+      "message": "No function nope"
+    }
+  }
+}

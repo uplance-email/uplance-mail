@@ -1,0 +1,36 @@
+#!/bin/sh
+# Runs the Uplance Mail binary (installed in RAM by uplance-unlock/-update)
+# with the environment uplance-unlock generated in RAM. Used by the OpenRC
+# service (as the unprivileged user, with CAP_NET_BIND_SERVICE) and by the
+# uplancemail CLI wrapper.
+#
+# The env file has Docker env-file semantics: KEY=value per line, no
+# quoting, no expansion; blank lines and # comments are ignored; later lines
+# win.
+set -eu
+
+env_file=${UPLANCEMAIL_ENV_FILE:-/run/uplancemail/env}
+bin=${UPLANCEMAIL_BIN:-/run/uplancemail/bin/uplancemail}
+
+[ -r "$env_file" ] || {
+	echo "uplancemail-run: $env_file is missing; run uplance-unlock" >&2
+	exit 78
+}
+[ -x "$bin" ] || {
+	echo "uplancemail-run: $bin is missing; run uplance-unlock" >&2
+	exit 78
+}
+
+while IFS= read -r line || [ -n "$line" ]; do
+	case $line in
+	'' | '#'*) continue ;;
+	esac
+	key=${line%%=*}
+	[ "$key" != "$line" ] || continue
+	case $key in
+	'' | [0-9]* | *[!A-Za-z0-9_]*) continue ;;
+	esac
+	export "$line"
+done <"$env_file"
+
+exec "$bin" "$@"

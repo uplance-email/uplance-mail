@@ -1,0 +1,8 @@
+/* /notices and its banner. */
+.notices .notice-body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-14); line-height: 1.5; margin: 0.4rem 0 0.8rem; }
+.notices-held { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.9rem; }
+.notices-held li { display: grid; gap: 0.3rem; padding-top: 0.8rem; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.notices-held li:first-child { border-top: 0; padding-top: 0; }
+/* Another reminder card (account number, recovery key) has the place first. */
+/* (The domain invitation card waits for this one, not the other way round.) */
+.app:has(> .acct-notice:not(.notices-banner):not(.domain-invite-banner)) > .notices-banner { display: none; }

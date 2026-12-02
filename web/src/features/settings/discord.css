@@ -1,0 +1,20 @@
+/* Settings → Profile → Discord. A long Discord name wraps; on phones and
+   touch screens the buttons are full-width 44 px targets. */
+
+.dc-body { min-width: 0; }
+.dc-name { overflow-wrap: anywhere; word-break: break-word; white-space: normal; }
+.dc-body .status { max-width: 100%; white-space: normal; }
+.dc-body .facts dd { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.dc-roles { display: inline-flex; flex-wrap: wrap; gap: 0.35rem; min-width: 0; }
+.dc-privacy { padding: 0.85rem 1rem; border: 1px solid var(--line-hi); border-radius: var(--r-md); min-width: 0; }
+.dc-privacy-title b { color: var(--strong); font-weight: 600; font-size: var(--fs-13); }
+.dc-privacy ul { margin: 0.45rem 0 0; padding-left: 1.1rem; display: grid; gap: 0.3rem; color: var(--muted); font-size: var(--fs-13); line-height: 1.5; }
+.dc-privacy li { overflow-wrap: anywhere; }
+
+@media (max-width: 600px), (max-height: 500px), (pointer: coarse) {
+  .dc-body .btn { min-height: 44px; }
+}
+@media (max-width: 600px) {
+  .dc-body .btn-row { flex-direction: column; align-items: stretch; }
+  .dc-body .btn-row .btn { justify-content: center; }
+}

@@ -1,0 +1,40 @@
+#!/bin/sh
+# uplance-lock: stop Uplance Mail, unmount /data and close the encrypted
+# volume (its key leaves kernel RAM). Mail is down until uplance-unlock;
+# remote senders retry for days. Use it before maintenance on the volume or
+# to take the data offline without rebooting. The tamper watcher is disarmed
+# first (it waits for the next uplance-unlock).
+set -eu
+. /usr/local/lib/uplance/common.sh
+
+case ${1:-} in
+-h | --help)
+	usage_header "$0"
+	exit 0
+	;;
+'') ;;
+*) die "unknown option $1 (see --help)" ;;
+esac
+
+need_root
+lock
+
+if data_suspended; then
+	die "the tamper watcher suspended the volume; reboot (or uplance-unlock to resume it)"
+fi
+tamper_disarm
+
+if rc-service uplancemail status >/dev/null 2>&1 9>&-; then
+	rc-service uplancemail stop 9>&-
+fi
+# Always: tor holds the onion key in memory even when the app already stopped.
+tor_stop
+if data_mounted; then
+	sync
+	umount "$DATA_MNT" || die "cannot unmount $DATA_MNT (still in use: fuser -m $DATA_MNT)"
+fi
+if [ -b "/dev/mapper/$DATA_MAPPER" ]; then
+	cryptsetup close "$DATA_MAPPER"
+fi
+rm -f "$ENV_FILE"
+say "Locked: the server is stopped and the volume is closed."

@@ -1,0 +1,56 @@
+#!/sbin/openrc-run
+# Device tamper watcher (deploy/ramos, docs/RAMOS.md "Tamper watcher").
+#
+# In the default runlevel; until uplance-unlock has unlocked /data it only
+# waits (/usr/local/libexec/uplance-tamper-run). Then it runs
+# `uplancemail tamper watch` from the verified binary in RAM as root:
+# after TAMPER_GRACE seconds it records the devices present and locks the
+# encrypted volume as soon as a new one appears (TAMPER_MODE in
+# /etc/conf.d/uplance-tamper). Control: uplance-tamper status|on|off|test.
+
+name="Uplance tamper watcher"
+description="Locks the encrypted volume when a new device appears"
+
+supervisor="supervise-daemon"
+command="/usr/local/libexec/uplance-tamper-run"
+command_args="-mode ${TAMPER_MODE:-lock} -grace ${TAMPER_GRACE:-30}s -telegram-file ${TAMPER_TELEGRAM_FILE:-/etc/conf.d/uplance-tamper}"
+output_logger="logger -t uplance-tamper -p auth.notice"
+error_logger="logger -t uplance-tamper -p auth.notice"
+respawn_delay=2
+respawn_max=0
+umask="077"
+
+depend() {
+	need localmount
+	use logger
+	after uplancemail
+}
+
+start_pre() {
+	case ${TAMPER_MODE:-lock} in
+	lock | alert | poweroff) ;;
+	*)
+		eerror "TAMPER_MODE must be lock, alert or poweroff (/etc/conf.d/uplance-tamper)"
+		return 1
+		;;
+	esac
+	case ${TAMPER_GRACE:-30} in
+	'' | *[!0-9]*)
+		eerror "TAMPER_GRACE must be a number of seconds"
+		return 1
+		;;
+	esac
+	case ${TAMPER_TELEGRAM_FILE:-/etc/conf.d/uplance-tamper} in
+	/*[!A-Za-z0-9._/-]* | [!/]*)
+		eerror "TAMPER_TELEGRAM_FILE must be an absolute path (letters, digits, . _ - /)"
+		return 1
+		;;
+	esac
+	if [ "${TAMPER_DRYRUN:-0}" = 1 ]; then
+		command_args="$command_args -dry-run"
+	fi
+	# The watcher reads its own bot token from the file itself (root-only
+	# check); keep it out of the environment of the processes started here.
+	unset TAMPER_TELEGRAM_TOKEN TAMPER_TELEGRAM_CHAT
+	checkpath -d -o root:root -m 0700 /run/uplance-tamper
+}

@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="__LANG__">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="strict-origin">
+<meta name="back-url" content="__BACK_URL__">
+<title>Zahlung · Uplance Mail</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/pay.css">
+<script src="/pay.js" defer></script>
+</head>
+<body data-page="checkout">
+<main class="pay">
+  <header class="pay-head">
+    <a class="pay-mark" data-back href="#" aria-label="Uplance Mail">
+      <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M48.6 5.6Q50 3.4 51.4 5.6C59.6 19 79.5 39.4 79.5 61a29.5 29.5 0 0 1-59 0C20.5 39.4 40.4 19 48.6 5.6ZM45 49.5A5 5 0 0 1 55 49.5L55 60.92L57.96 57.96A5 5 0 0 1 65.04 65.04L53.54 76.54A5 5 0 0 1 46.46 76.54L34.96 65.04A5 5 0 0 1 42.04 57.96L45 60.92Z"/></svg>
+    </a>
+    <h1 class="pay-title" id="pay-title" data-i18n="checkout.loading">Zahlung wird vorbereitet …</h1>
+    <p class="pay-lead" id="pay-lead" hidden></p>
+    <p class="pay-account" id="pay-account" hidden></p>
+  </header>
+
+  <div class="pay-spinner" id="pay-spinner" aria-hidden="true"></div>
+
+  <div class="pay-card pay-error" id="pay-error" role="alert" hidden>
+    <p id="pay-error-text"></p>
+    <a class="pay-btn" data-back href="#" data-i18n="back">Zurück zu Uplance Mail</a>
+  </div>
+
+  <!-- Changing the payment method: Stripe's embedded Checkout page. -->
+  <div class="pay-checkout" id="checkout"></div>
+
+  <!-- Buying a plan: Stripe's fields (Checkout elements), then our order
+       summary and the one purchase button right under it (§ 312j BGB). -->
+  <div class="pay-order" id="pay-order" hidden>
+    <section class="pay-card pay-fields" aria-labelledby="pay-fields-title">
+      <h2 class="pay-h2" id="pay-fields-title" data-i18n="form.title">Deine Angaben</h2>
+      <h3 class="pay-h3" data-i18n="form.contact">E-Mail für Rechnung und Beleg</h3>
+      <div class="pay-el" id="contact-element"></div>
+      <h3 class="pay-h3" id="billing-title" data-i18n="form.billing">Rechnungsadresse</h3>
+      <div class="pay-el" id="billing-element"></div>
+      <h3 class="pay-h3" data-i18n="form.payment">Zahlungsmethode</h3>
+      <div class="pay-el" id="payment-element"></div>
+    </section>
+
+    <!-- Voluntary support: the amount, the notice and the one button. -->
+    <section class="pay-card pay-summary" id="pay-support" aria-labelledby="pay-sup-title" hidden>
+      <h2 class="pay-h2" id="pay-sup-title" data-i18n="sup.title">Freiwillige Unterstützung</h2>
+      <dl class="pay-sum">
+        <div class="pay-sum-total"><dt data-i18n="sup.amount">Betrag</dt><dd id="sup-amount"></dd></div>
+      </dl>
+      <p class="pay-term" data-i18n="sup.notice">Freiwillige Zahlung ohne Gegenleistung. Steuerlich nicht absetzbar; wir stellen keine Zuwendungsbestätigung aus. Dein Plan und deine Limits ändern sich nicht.</p>
+      <p class="pay-vat" data-i18n="sup.refund">Auf Wunsch erstatten wir eine Unterstützung innerhalb von 14 Tagen.</p>
+      <p class="pay-docs">
+        <a id="sup-terms" target="_blank" rel="noopener noreferrer" data-i18n="sum.terms">AGB</a><span aria-hidden="true">·</span><a id="sup-privacy" target="_blank" rel="noopener noreferrer" data-i18n="sum.privacy">Datenschutz</a>
+      </p>
+      <p class="pay-msg" id="sup-msg" role="alert" hidden></p>
+      <button type="button" class="pay-btn pay-submit" id="sup-submit" disabled>…</button>
+      <p class="pay-hint" id="sup-hint" data-i18n="sup.hint">Fülle die Angaben oben aus, dann kannst du bezahlen.</p>
+    </section>
+
+    <section class="pay-card pay-summary" id="pay-summary" aria-labelledby="pay-sum-title">
+      <h2 class="pay-h2" id="pay-sum-title" data-i18n="sum.title">Deine Bestellung</h2>
+      <dl class="pay-sum">
+        <div><dt data-i18n="sum.plan">Plan</dt><dd id="sum-plan"></dd></div>
+        <div><dt data-i18n="sum.price">Preis</dt><dd id="sum-price"></dd></div>
+        <div class="pay-sum-total"><dt data-i18n="sum.today">Heute fällig</dt><dd id="sum-total" aria-live="polite">…</dd></div>
+      </dl>
+      <ul class="pay-features" id="sum-features"></ul>
+      <p class="pay-term" id="sum-term"></p>
+      <p class="pay-vat" data-i18n="sum.vat">Keine Umsatzsteuer (§ 19 UStG); Endpreise.</p>
+      <p class="pay-docs" id="sum-links">
+        <a id="link-terms" target="_blank" rel="noopener noreferrer" data-i18n="sum.terms">AGB</a><span aria-hidden="true">·</span><a id="link-withdrawal" target="_blank" rel="noopener noreferrer" data-i18n="sum.withdrawal">Widerrufsbelehrung</a><span aria-hidden="true">·</span><a id="link-privacy" target="_blank" rel="noopener noreferrer" data-i18n="sum.privacy">Datenschutz</a>
+      </p>
+      <label class="pay-consent">
+        <input type="checkbox" id="pay-consent" required aria-describedby="pay-consent-msg">
+        <span id="pay-consent-text"></span>
+      </label>
+      <p class="pay-msg" id="pay-consent-msg" role="alert" hidden></p>
+      <p class="pay-msg" id="pay-msg" role="alert" hidden></p>
+      <button type="button" class="pay-btn pay-submit" id="pay-submit" disabled data-i18n="sum.submit">Zahlungspflichtig abonnieren</button>
+      <p class="pay-hint" id="pay-hint" data-i18n="sum.hint">Fülle die Angaben oben aus und bestätige das Kästchen, dann kannst du abonnieren.</p>
+    </section>
+  </div>
+
+  <footer class="pay-foot">
+    <p data-i18n="note.stripe">Die Zahlung wird von Stripe abgewickelt. Uplance Mail sieht keine Kartendaten.</p>
+    <p id="note-vat" data-i18n="note.vat">Preise inkl. aller Abgaben – gemäß § 19 UStG wird keine Umsatzsteuer berechnet.</p>
+    <a class="pay-link" data-back href="#" data-i18n="back">Zurück zu Uplance Mail</a>
+  </footer>
+</main>
+</body>
+</html>

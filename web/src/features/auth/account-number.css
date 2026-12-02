@@ -1,0 +1,83 @@
+/* Account numbers: the grouped number (AccountNumberSecret) and the reminder
+   card for users who have not saved theirs yet (AccountNumberNotice). */
+
+/* Seven groups of five: wrap between groups, never inside one. ".secret code"
+   breaks anywhere and this file can load before drop.css, so the wrapping
+   rule carries an extra class to win either way. */
+.acct-no code { font-family: var(--font-mono); letter-spacing: 0.06em; font-size: var(--fs-14); }
+.acct-no .secret code { word-break: normal; overflow-wrap: normal; }
+/* Phones, with Show and Copy beside it: the number gets the whole line and the
+   buttons go under it (beside them it was one group per line, and at 320px the
+   buttons no longer fit next to a group). */
+@media (max-width: 480px) {
+  .acct-no .secret:has(> .btn ~ .btn) { flex-wrap: wrap; row-gap: 0.25rem; }
+  .acct-no .secret:has(> .btn ~ .btn) code { flex: 1 1 100%; }
+}
+
+/* A calm card at the bottom, centred; the page behind stays usable. */
+.acct-notice {
+  position: fixed; left: 50%; bottom: max(1rem, env(safe-area-inset-bottom)); z-index: var(--z-banner);
+  width: min(520px, calc(100vw - 2rem)); transform: translateX(-50%);
+  display: grid; gap: 0.7rem; padding: 1rem 1rem 0.9rem;
+  border-radius: var(--r-lg); border: 1px solid var(--line-hi); background: var(--raised); color: var(--strong);
+  box-shadow: var(--edge), var(--shadow-pop); animation: acct-notice-in 0.3s var(--ease) both;
+}
+.acct-notice h2 { margin: 0; font-size: var(--fs-14); font-weight: 600; }
+.acct-notice p { margin: 0; font-size: var(--fs-13); color: var(--muted); }
+.acct-notice .btn-row { justify-content: flex-end; }
+@keyframes acct-notice-in { from { opacity: 0; transform: translate(-50%, 0.6rem); } }
+@media (prefers-reduced-motion: reduce) { .acct-notice { animation: none; } }
+
+/* The card never covers the page: while it shows, the frame keeps room for
+   it at the bottom (its measured height, --acct-notice-h, set by
+   AccountNumberNotice, plus its offset from the edge and a small gap), so the
+   last rows, buttons and the mail panes end above it. */
+.app:has(> .acct-notice):not(:has(.mc-compose)) {
+  padding-bottom: calc(max(1rem, env(safe-area-inset-bottom)) + var(--acct-notice-h, 0px) + 0.5rem);
+}
+/* While a message is being written the compose window has the bottom edge;
+   the reminder steps aside and comes back afterwards. */
+.app:has(.mc-compose) > .acct-notice { display: none; }
+.acct-notice { max-height: calc(100dvh - 2rem); overflow-y: auto; overscroll-behavior: contain; }
+@media (max-width: 600px) {
+  .acct-notice { bottom: max(0.5rem, env(safe-area-inset-bottom)); width: calc(100vw - 1rem - env(safe-area-inset-left) - env(safe-area-inset-right)); gap: 0.5rem; padding: 0.75rem; }
+  .app:has(> .acct-notice):not(:has(.mc-compose)) { padding-bottom: calc(max(0.5rem, env(safe-area-inset-bottom)) + var(--acct-notice-h, 0px) + 0.5rem); }
+  .acct-notice .btn-row { display: grid; grid-template-columns: 1fr 1fr; }
+}
+@media (pointer: coarse), (max-width: 600px) {
+  .acct-notice .btn { min-height: 44px; }
+  .acct-notice .btn-square, .acct-notice .btn-square.btn-sm { width: 44px; height: 44px; }
+}
+/* Phone landscape: little height, so the card is one compact line (title,
+   the number, Later and Saved); --acct-notice-h follows its measured height. */
+@media (max-height: 480px) {
+  .acct-notice p { display: none; }
+  .acct-notice {
+    grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.75rem;
+    width: min(860px, calc(100vw - 1rem - env(safe-area-inset-left) - env(safe-area-inset-right)));
+    bottom: max(0.5rem, env(safe-area-inset-bottom)); padding: 0.35rem 0.4rem 0.35rem 0.9rem;
+  }
+  .acct-notice h2 { font-size: var(--fs-13); white-space: nowrap; }
+  .acct-notice .secret { padding-top: 0.15rem; padding-bottom: 0.15rem; }
+  .acct-notice .secret code { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-13); letter-spacing: 0.02em; }
+  .acct-notice .btn-row { display: flex; flex-wrap: nowrap; margin: 0; gap: 0.4rem; }
+  .app:has(> .acct-notice):not(:has(.mc-compose)) { padding-bottom: calc(max(0.5rem, env(safe-area-inset-bottom)) + var(--acct-notice-h, 0px) + 0.5rem); }
+}
+@media (max-height: 480px) and (max-width: 640px) {
+  .acct-notice h2 { display: none; }
+  .acct-notice { grid-template-columns: minmax(0, 1fr) auto; }
+}
+
+/* Collapsed (phones): one slim row, the title and two small controls; Show
+   opens the full card (AccountNumberNotice). Last, so it wins in every
+   viewport block above (including phone landscape). */
+.acct-notice.is-compact {
+  grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.5rem;
+  padding: 0.3rem 0.35rem 0.3rem 0.9rem;
+}
+.acct-notice.is-compact h2 { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acct-notice.is-compact .btn-row { display: flex; flex-wrap: nowrap; margin: 0; gap: 0.35rem; }
+@media (pointer: coarse), (max-width: 600px) {
+  .acct-notice.is-compact .btn { min-height: 44px; }
+  .acct-notice.is-compact .btn:not(.btn-square) { padding-inline: 1rem; }
+}

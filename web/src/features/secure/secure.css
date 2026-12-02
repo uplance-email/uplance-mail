@@ -1,0 +1,49 @@
+/* /s/<id>: a password-protected message (docs/E2EE.md, stage C). Black,
+   centered, no header or footer; one column on phones, nothing wider than
+   the screen (long addresses, file names and URLs wrap). */
+
+.secure-card {
+  width: 100%; max-width: 46rem; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem;
+  padding: clamp(1rem, 4vw, 2rem); background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+.secure-card.is-narrow { max-width: 27rem; }
+.secure-head { display: grid; justify-items: center; gap: 0.5rem; text-align: center; }
+.secure-head h1 { margin: 0; font-size: 1.6rem; font-weight: 600; letter-spacing: -0.03em; color: var(--strong); }
+.secure-head p { margin: 0; color: var(--fg-soft); }
+.secure-icon { display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 50%; border: 1px solid var(--line-hi); color: var(--strong); }
+.secure-icon .i { width: 20px; height: 20px; }
+.secure-muted { color: var(--muted); }
+.secure-small { display: flex; align-items: flex-start; gap: 0.4rem; margin: 0; font-size: var(--fs-12h); }
+.secure-small .i { flex: none; width: 13px; height: 13px; margin-top: 0.15rem; }
+.secure-form { display: grid; gap: 0.95rem; min-width: 0; }
+.secure-form .btn, .secure-reply .btn { min-height: 44px; justify-content: center; }
+.secure-hint { margin: 0; padding: 0.55rem 0.75rem; border: 1px solid var(--line-hi); border-radius: var(--r-sm); color: var(--fg); font-size: var(--fs-13h); }
+
+.secure-msg { display: grid; gap: 0.6rem; min-width: 0; }
+.secure-msg h1 { margin: 0; font-size: 1.35rem; font-weight: 600; letter-spacing: -0.02em; color: var(--strong); }
+.secure-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1rem; margin: 0; font-size: var(--fs-13); color: var(--fg-soft); }
+.secure-meta time { color: var(--muted); }
+.secure-frame { width: 100%; height: min(32rem, 70svh); border: 1px solid var(--line); border-radius: var(--r-sm); background: #fff; }
+.secure-text { margin: 0; padding: 0.85rem 1rem; max-height: 70svh; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-sm); font: 14px/1.6 var(--font-sans); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg); unicode-bidi: plaintext; }
+.secure-files { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.secure-file {
+  display: inline-flex; align-items: center; gap: 0.4rem; max-width: 100%; min-height: 44px; padding: 0.35rem 0.75rem;
+  border: 1px solid var(--line-hi); border-radius: var(--r-sm); color: var(--fg); font-size: var(--fs-13); text-decoration: none;
+}
+.secure-file:hover { border-color: var(--line-hover); background: var(--glass); }
+.secure-file .i { flex: none; width: 14px; height: 14px; }
+.secure-file span { min-width: 0; overflow-wrap: anywhere; }
+.secure-file small { flex: none; color: var(--muted); }
+
+.secure-reply { display: grid; gap: 0.75rem; padding-top: 1.1rem; border-top: 1px solid var(--line); min-width: 0; }
+.secure-reply h2 { display: flex; align-items: center; gap: 0.5rem; margin: 0; font-size: var(--fs-15); font-weight: 600; color: var(--strong); }
+.secure-reply h2 .i { width: 15px; height: 15px; }
+.secure-reply textarea { width: 100%; min-width: 0; resize: vertical; }
+.secure-reply-done { margin: 0; }
+
+@media (max-width: 480px) {
+  .secure-card { border-radius: 12px; }
+  .secure-head h1 { font-size: 1.35rem; }
+  .secure-frame { height: 60svh; }
+}

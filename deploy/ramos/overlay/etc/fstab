@@ -1,0 +1,11 @@
+# /etc/fstab (deploy/ramos). The root file system is RAM (tmpfs); the boot
+# partition (Alpine boot files, package cache, this config as apkovl; no
+# secrets) is mounted read-only at /media/boot and only made writable for
+# `lbu commit` / uplance-os-update. The encrypted data volume is not listed:
+# uplance-unlock opens and mounts it at /data.
+#
+# The size of / caps how much RAM the OS itself may use (installed packages
+# need about 150 MB); /tmp is separate and small.
+tmpfs                 /            tmpfs  rw,mode=0755,size=448m                   0 0
+LABEL=UPLANCEBOOT     /media/boot  vfat   ro,noauto                                0 0
+tmpfs                 /tmp         tmpfs  rw,nosuid,nodev,noexec,mode=1777,size=128m  0 0

@@ -1,0 +1,36 @@
+/* Layout bits of the domains pages, on top of the UI kit's tokens. */
+
+/* One column each that never grows past the card: a long record name (a DKIM
+   selector under a long domain) made the implicit column wider than the card. */
+.dm-records { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
+.dm-record { border: 1px solid var(--line); border-radius: var(--r-md); padding: 0.8rem 0.9rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.55rem; min-width: 0; }
+.dm-record-head { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.dm-record-head .dm-type { font: 600 11px/1 var(--font-mono); letter-spacing: 0.06em; color: var(--muted); border: 1px solid var(--line-hi); border-radius: 6px; padding: 0.25rem 0.4rem; }
+.dm-record-head b { color: var(--strong); font-weight: 600; }
+.dm-record-head .status { margin-left: auto; }
+.dm-record-purpose { color: var(--muted); font-size: var(--fs-13); margin: 0; }
+.dm-kv { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: 0.4rem 0.6rem; align-items: center; }
+.dm-kv > span { font-size: var(--fs-13); line-height: 1.4; color: var(--muted); }
+.dm-problem { font-size: var(--fs-13); color: var(--strong); margin: 0; overflow-wrap: anywhere; }
+.dm-found { font: 12px/1.5 var(--font-mono); color: var(--muted); word-break: break-all; margin: 0; }
+.dm-wizard { max-width: 46rem; }
+.dm-targets { display: grid; gap: 0.4rem; }
+.dm-targets-row { display: flex; gap: 0.4rem; }
+.dm-targets-row .input { flex: 1; min-width: 0; }
+.dm-filters { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+.dm-filters .input { width: auto; flex: 1 1 12rem; min-width: 0; }
+.dm-table-sub { color: var(--muted); font-size: var(--fs-12h); }
+.dm-tabs { overflow-x: auto; }
+.dm-detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; }
+.dm-num-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.75rem; }
+
+@media (max-width: 767px) {
+  .dm-kv { grid-template-columns: minmax(0, 1fr); gap: 0.2rem; }
+  .dm-record-head .status { margin-left: 0; }
+}
+
+/* Grid children default to min-width: auto; long values (DKIM keys, zone lines) must not widen the page. */
+.dm-panels > *, .dm-panels .stack > *, .dm-detail-grid > * { min-width: 0; }
+/* Zone file and policy text wrap (long TXT values break anywhere): nothing scrolls sideways. */
+.dm-zone { max-width: 100%; min-width: 0; }
+.dm-zone .code-block { margin: 0; white-space: break-spaces; tab-size: 4; overflow-wrap: anywhere; overflow: visible; }

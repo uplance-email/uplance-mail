@@ -1,0 +1,114 @@
+#!/bin/sh
+# uplance-unlock: run after every boot (docs/RAMOS.md).
+#
+#   1. opens the LUKS2 data partition (passphrase from the terminal, or one
+#      line from stdin, e.g. piped from a password manager over ssh);
+#      the volume key then exists only in kernel RAM,
+#   2. checks and mounts it at /data,
+#   3. fetches the release pinned in /data/host/release.conf (default: the
+#      latest) from GitHub, verifies its signature (ssh-keygen -Y verify
+#      against /etc/uplance/allowed_signers) and hash, installs it to
+#      /run/uplancemail (RAM); if GitHub is unreachable, the last verified
+#      copy in /data/host/releases is verified again and used,
+#   4. writes the environment to /run/uplancemail/env (RAM) and starts the
+#      uplancemail service,
+#   5. arms the tamper watcher (uplance-tamper) with a fresh baseline.
+#
+# If the tamper watcher suspended the volume (a new device appeared), it is
+# resumed instead of opened (cryptsetup luksResume, same passphrase) and the
+# server is restarted. This is refused while any watched device that is not
+# in the watcher's baseline is attached (the one that tripped it, any added
+# after it, a different device on a known port, a medium left in the drive).
+# The devices are checked again right after luksResume: one plugged in
+# while it waited for the passphrase suspends the volume again at once (the
+# watcher stays tripped, the owner is told) and uplance-unlock fails.
+#
+# Options:
+#   --no-start          stop after step 3/4 without starting the server
+#                       (e.g. to restore a backup into the empty /data/mail)
+#   --allow-downgrade   accept a release older than the last installed one
+#   --keep-devices      resume although such devices are attached: lists and
+#                       logs them, asks for "JA" (the first input line when
+#                       piped) and tells the owner on Telegram; they join the
+#                       new baseline. A device plugged in after the JA (while
+#                       luksResume waits) is refused all the same: run it
+#                       again to confirm that one too
+set -eu
+. /usr/local/lib/uplance/common.sh
+
+start=1
+allow_down=
+keep_devices=
+for arg; do
+	case $arg in
+	--no-start) start= ;;
+	--allow-downgrade) allow_down=1 ;;
+	--keep-devices) keep_devices=1 ;;
+	-h | --help)
+		usage_header "$0"
+		exit 0
+		;;
+	*) die "unknown option $arg (see --help)" ;;
+	esac
+done
+
+need_root
+lock
+
+if data_suspended; then
+	tamper_resume "$keep_devices"
+fi
+
+if data_mounted; then
+	say "/data is already unlocked and mounted."
+else
+	dev=$(data_device)
+	cryptsetup isLuks "$dev" 2>/dev/null || die "$dev is not a LUKS volume yet: run uplance-init-data first"
+	if [ ! -b "/dev/mapper/$DATA_MAPPER" ]; then
+		say "Unlocking $dev (passphrase)..."
+		# Without --key-file cryptsetup prompts on a terminal (no echo, 3
+		# tries) or reads one line from stdin; the shell never sees it.
+		cryptsetup open --type luks2 --tries 3 "$dev" "$DATA_MAPPER" ||
+			die "could not unlock $dev"
+	fi
+	rc=0
+	e2fsck -p "/dev/mapper/$DATA_MAPPER" >&2 || rc=$?
+	[ "$rc" -lt 4 ] || die "e2fsck found errors it could not fix (exit $rc): run e2fsck -f /dev/mapper/$DATA_MAPPER by hand"
+	mkdir -p "$DATA_MNT"
+	mount -t ext4 -o noatime,nodev,nosuid,noexec "/dev/mapper/$DATA_MAPPER" "$DATA_MNT"
+	say "Mounted the encrypted volume at $DATA_MNT."
+fi
+
+[ -d "$HOST_DIR" ] || die "$HOST_DIR is missing: was this volume set up with uplance-init-data?"
+
+want=$(pinned_version)
+say "Fetching release ($want) from $RELEASE_REPO and verifying it..."
+tag=$(fetch_release "$want" "$allow_down")
+install_binary "$tag"
+say "Installed Uplance Mail $tag to $BIN (RAM)."
+# The tamper watcher's device list from boot (paths only: the binary was
+# not there yet) gets the device identities now, as early as possible.
+tamper_snapshot || warn "could not list the devices for the tamper watcher's grace window"
+
+tor_start
+write_env
+
+if [ -z "$start" ]; then
+	tamper_arm
+	say "Not starting the server (--no-start). Start it with: rc-service uplancemail start"
+	exit 0
+fi
+
+if rc-service uplancemail status >/dev/null 2>&1 9>&-; then
+	rc-service uplancemail restart 9>&-
+else
+	rc-service uplancemail start 9>&-
+fi
+say "Waiting for the server to answer..."
+if health 120; then
+	tamper_arm
+	say "Uplance Mail $tag is up. Logs: logread -f"
+else
+	tamper_arm
+	die "the server did not answer on https://127.0.0.1/api/health within 2 minutes; see logread | grep uplancemail"
+fi

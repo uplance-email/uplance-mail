@@ -1,0 +1,14 @@
+{
+  "fn": "deleteInstance",
+  "input": {
+    "data": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\nUID:trip\r\nDTSTAMP:20261001T000000Z\r\nDTSTART;VALUE=DATE:20261024\r\nDTEND;VALUE=DATE:20261027\r\nSUMMARY:Trip\r\nLOCATION:Lisbon\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+    "recurrenceId": "2026-10-24",
+    "tz": "Europe/Berlin"
+  },
+  "output": {
+    "ok": true,
+    "result": {
+      "deleteAll": true
+    }
+  }
+}

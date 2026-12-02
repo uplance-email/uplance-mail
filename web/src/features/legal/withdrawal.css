@@ -1,0 +1,29 @@
+/* The withdrawal instructions (/widerruf, WithdrawalPage.tsx): the model
+   text and form in framed boxes inside the legal card. */
+
+.legal-text .wd-box {
+  padding: 1.25rem 1.35rem; border: 1px solid var(--line-hi); border-radius: var(--r-lg); background: var(--glass);
+}
+.legal-text .wd-box > * + * { margin-top: 0.75rem; }
+.legal-text .wd-box-title { margin: 0; font-size: 1.1rem; }
+.legal-text .wd-box h3 { margin-top: 1.25rem; }
+.legal-text .wd-end { margin-top: 1.25rem; font-size: var(--fs-13h); color: var(--muted); }
+.legal-text .wd-lines { padding-left: 0; list-style: none; }
+.legal-text .wd-lines li { position: relative; padding-left: 1.1rem; }
+.legal-text .wd-lines li::before { content: "–"; position: absolute; left: 0; color: var(--muted); }
+.legal-text .wd-lines li + li { margin-top: 0.6rem; }
+.legal-text .wd-note { font-size: var(--fs-13h); color: var(--muted); }
+.legal-text .wd-pending { color: var(--muted); font-style: italic; }
+.legal-text .wd-translation {
+  padding: 0.75rem 0.9rem; border: 1px dashed var(--line-hover); border-radius: var(--r-md); color: var(--fg); font-size: var(--fs-14);
+}
+.legal-text .wd-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.legal-text .wd-actions .btn { text-decoration: none; }
+.legal-text .wd-actions .btn-primary { color: var(--on-accent); }
+@media (max-width: 767px) {
+  .legal-text .wd-box { padding: 1rem 0.95rem; }
+  .legal-text .wd-actions .btn { flex: 1 1 100%; }
+}
+@media (pointer: coarse) {
+  .legal-text .wd-box a { overflow-wrap: anywhere; }
+}

@@ -1,0 +1,177 @@
+# Signed release binaries for the RAM-only server (deploy/ramos, docs/RAMOS.md).
+#
+# Push a tag "v*" (e.g. `git tag -a v1.0.0 -m v1.0.0 && git push origin v1.0.0`):
+# this builds the web app, then static linux/amd64 + linux/arm64 binaries with the
+# version from the tag, writes SHA256SUMS, signs it with `ssh-keygen -Y sign`
+# (namespace "uplance-release") and publishes a GitHub release with
+#
+#   uplancemail-linux-amd64, uplancemail-linux-arm64, SHA256SUMS, SHA256SUMS.sig
+#
+# The server verifies SHA256SUMS.sig against the allowed_signers file baked into
+# its OS config (deploy/ramos/overlay/etc/uplance/allowed_signers), then the
+# binary's hash against SHA256SUMS.
+#
+# Needs the repository secret RELEASE_SIGNING_KEY (or an environment secret, see
+# "environment" below): an unencrypted OpenSSH Ed25519 private key
+# (docs/RAMOS.md, "Release signing key"). For a private repository the server
+# needs a read-only token to download (/data/host/github-token).
+# The Docker/Coolify deployment does not use these releases.
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+# Two jobs: "build" runs our code and that of every npm and Go dependency
+# (install scripts, init functions, tests), which can change later steps of
+# its job (GITHUB_PATH, GITHUB_ENV, files). The signing key and a writing
+# token are only in "release", which runs no code from the repository or a
+# dependency. Actions are pinned by commit; update the hash with the version.
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check the tag
+        run: |
+          case "$GITHUB_REF_NAME" in
+            v[0-9]*.[0-9]*.[0-9]*) ;;
+            *) echo "::error::tag $GITHUB_REF_NAME is not vMAJOR.MINOR.PATCH[-suffix]"; exit 1 ;;
+          esac
+          if printf '%s' "$GITHUB_REF_NAME" | grep -q '[^A-Za-z0-9._-]'; then
+            echo "::error::tag $GITHUB_REF_NAME has characters outside [A-Za-z0-9._-]"; exit 1
+          fi
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # tsc + vite build + scripts/embed.mjs -> internal/webui/dist (embedded by the binary)
+      - name: Build the web app
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          test -f ../internal/webui/dist/index.html
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Vet and test
+        run: |
+          test -z "$(gofmt -l cmd internal)" || (gofmt -l cmd internal; exit 1)
+          go vet ./...
+          go test -count=1 ./...
+
+      - name: Build static binaries
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          mkdir -p dist
+          for arch in amd64 arm64; do
+            GOOS=linux GOARCH=$arch go build -trimpath -buildvcs=false \
+              -ldflags "-s -w -X uplancemail/internal/app.version=${GITHUB_REF_NAME}" \
+              -o "dist/uplancemail-linux-$arch" ./cmd/uplancemail
+          done
+          # Smoke test: static, and it reports the tag as its version.
+          file dist/uplancemail-linux-amd64 | grep -q 'statically linked'
+          test "$(./dist/uplancemail-linux-amd64 version)" = "uplancemail ${GITHUB_REF_NAME}"
+
+      - name: Checksums
+        working-directory: dist
+        run: |
+          sha256sum uplancemail-linux-amd64 uplancemail-linux-arm64 > SHA256SUMS
+          cat SHA256SUMS
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: dist
+          path: |
+            dist/uplancemail-linux-amd64
+            dist/uplancemail-linux-arm64
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    # Optional stronger gate (environments in private repositories need a paid
+    # plan): create Settings -> Environments -> "release" with deployment tags
+    # v* and/or a required reviewer, move RELEASE_SIGNING_KEY there as an
+    # environment secret, and uncomment:
+    # environment: release
+    permissions:
+      contents: write # create the release
+    env:
+      SIGN_NAMESPACE: uplance-release
+      SIGNER: release@uplance
+    steps:
+      # Only the allowed_signers file: nothing from the repository runs here.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout: deploy/ramos/overlay/etc/uplance/allowed_signers
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: dist
+          path: dist
+
+      - name: Sign
+        working-directory: dist
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          if [ -z "$RELEASE_SIGNING_KEY" ]; then
+            echo "::error::secret RELEASE_SIGNING_KEY is not set (docs/RAMOS.md, Release signing key)"; exit 1
+          fi
+          sha256sum -c SHA256SUMS
+          umask 077
+          key="$RUNNER_TEMP/release_signing_key"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$RELEASE_SIGNING_KEY" > "$key"
+          ssh-keygen -Y sign -q -f "$key" -n "$SIGN_NAMESPACE" SHA256SUMS
+          test -s SHA256SUMS.sig
+
+          # Verify exactly as the server does. Prefer the allowed_signers file the
+          # OS config ships; while it still holds the placeholder, check against
+          # the key itself so a broken signature never gets published.
+          signers=../deploy/ramos/overlay/etc/uplance/allowed_signers
+          if grep -q '^[^#].*ssh-ed25519 AAAA' "$signers"; then
+            ssh-keygen -Y verify -f "$signers" -I "$SIGNER" -n "$SIGN_NAMESPACE" -s SHA256SUMS.sig < SHA256SUMS
+          else
+            echo "::warning::$signers has no key yet; verified against the signing key only. Servers will refuse this release until the file holds the public key."
+            printf '%s namespaces="%s" %s\n' "$SIGNER" "$SIGN_NAMESPACE" "$(ssh-keygen -y -f "$key")" > "$RUNNER_TEMP/allowed_signers"
+            ssh-keygen -Y verify -f "$RUNNER_TEMP/allowed_signers" -I "$SIGNER" -n "$SIGN_NAMESPACE" -s SHA256SUMS.sig < SHA256SUMS
+          fi
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          flags=""
+          case "$GITHUB_REF_NAME" in *-*) flags="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" $flags --verify-tag \
+            --title "Uplance Mail $GITHUB_REF_NAME" \
+            --notes "Static Linux binaries (web app embedded). Verify: \`ssh-keygen -Y verify -f allowed_signers -I $SIGNER -n $SIGN_NAMESPACE -s SHA256SUMS.sig < SHA256SUMS && sha256sum -c --ignore-missing SHA256SUMS\` (docs/RAMOS.md)." \
+            dist/uplancemail-linux-amd64 dist/uplancemail-linux-arm64 dist/SHA256SUMS dist/SHA256SUMS.sig

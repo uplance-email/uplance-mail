@@ -1,0 +1,8 @@
+# /etc/conf.d/syslog (deploy/ramos): busybox syslogd logs only into a
+# circular buffer in shared memory (-C<KiB>): nothing is written to any file,
+# old lines are overwritten, everything is gone at reboot. Read it with
+# `logread` (`logread -f` follows). The buffer is small (128 KiB) and
+# /etc/periodic/hourly/uplance-logclear empties it every hour, so at most
+# about an hour of log exists, only in RAM. sshd logs nothing (LogLevel
+# QUIET) and Uplance Mail masks addresses, so the buffer holds no client IPs.
+SYSLOGD_OPTS="-C128 -t"

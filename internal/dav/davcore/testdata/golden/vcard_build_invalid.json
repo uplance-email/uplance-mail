@@ -1,0 +1,38 @@
+{
+  "fn": "buildVCard",
+  "input": {
+    "fields": {
+      "fullName": "",
+      "givenName": "",
+      "familyName": "",
+      "nickname": "",
+      "emails": [
+        {
+          "type": "",
+          "value": "not an address"
+        }
+      ],
+      "phones": null,
+      "org": "",
+      "title": "",
+      "birthday": "2026-02-30",
+      "note": "",
+      "addresses": null,
+      "urls": null,
+      "categories": null
+    },
+    "now": "2026-11-27T10:00:00Z",
+    "uid": "x"
+  },
+  "output": {
+    "ok": false,
+    "error": {
+      "code": "invalid",
+      "message": "Check the highlighted fields",
+      "fields": {
+        "birthday": "Enter a valid date (YYYY-MM-DD, or --MM-DD without a year).",
+        "emails": "\"not an address\" is not an email address."
+      }
+    }
+  }
+}

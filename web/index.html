@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="%DESCRIPTION%">
+<title>%BRAND%</title>
+<meta name="color-scheme" content="dark light">
+<!-- Name and description are filled from src/lib by vite.config.ts. -->
+<!-- The server replaces the next comment with theme-color and the route's Open Graph / Twitter card tags (internal/httpapi/spa.go). -->
+<!--social-meta-->
+<!-- Before anything paints: the theme saved in this browser ("light" | "dark"; none = the system's) goes onto data-theme, so there is no flash (src/lib/theme.ts keeps it current). The server allows this one inline script by its hash (spa.go appCSP). -->
+<script>(function(){var t;try{t=localStorage.getItem("uplance-theme")}catch(e){}if(t!=="light"&&t!=="dark")t=window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";document.documentElement.setAttribute("data-theme",t);var m=t==="light"&&document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content","#f3f3f4")})()</script>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="icon" href="/favicon-16.png" type="image/png" sizes="16x16">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<!-- With JavaScript off (e.g. Tor Browser's "Safest" level) only the note below shows. A static style block (always dark: without JavaScript there is no theme to read). -->
+<noscript><style>
+@font-face { font-family: "Inter"; src: url("/fonts/inter-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+html, body { margin: 0; min-height: 100%; background: #000; color: #ededed; }
+.nojs { box-sizing: border-box; display: flex; align-items: center; justify-content: center; min-height: 100vh; min-height: 100svh;
+  padding: max(1.5rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1.5rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+  font: 400 15px/1.6 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+.nojs-card { box-sizing: border-box; width: 100%; max-width: 32rem; padding: 1.6rem 1.5rem; background: #0a0a0a; border: 1px solid #1f1f1f; border-radius: 14px; }
+.nojs-card section + section { margin-top: 1.4rem; padding-top: 1.4rem; border-top: 1px solid #1a1a1a; }
+.nojs h1 { margin: 0 0 0.55rem; font-size: 1.2rem; font-weight: 600; line-height: 1.3; letter-spacing: -0.02em; color: #f2f2f2; }
+.nojs p { margin: 0.5rem 0 0; color: #a1a1a1; overflow-wrap: anywhere; }
+.nojs strong { color: #ededed; font-weight: 500; }
+.nojs .nojs-mark { display: block; margin: 0 0 1.25rem; font: 500 12px/1.4 ui-monospace, "JetBrains Mono", Consolas, monospace; letter-spacing: 0.06em; text-transform: uppercase; color: #737373; }
+</style></noscript>
+</head>
+<body>
+<noscript>
+<main class="nojs">
+<div class="nojs-card">
+<span class="nojs-mark">%BRAND%</span>
+<section lang="de">
+<h1>JavaScript ist aus</h1>
+<p>Die Verschlüsselung in deinem Browser braucht JavaScript und WebAssembly.</p>
+<p>Im Tor Browser: Schild-Symbol → <strong>Einstellungen</strong> → Sicherheitsstufe <strong>„Standard“</strong>. Die höheren Stufen sperren beides oder können es sperren.</p>
+<p>Mail-Apps (IMAP/SMTP) sind über Tor nicht verfügbar.</p>
+</section>
+<section lang="en">
+<h1>JavaScript is off</h1>
+<p>The encryption in your browser needs JavaScript and WebAssembly.</p>
+<p>In Tor Browser: shield icon → <strong>Settings</strong> → security level <strong>“Standard”</strong>. The higher levels block them, or may.</p>
+<p>Mail apps (IMAP/SMTP) are not available over Tor.</p>
+</section>
+</div>
+</main>
+</noscript>
+<div id="root"></div>
+<script type="module" src="/src/main.tsx"></script>
+</body>
+</html>

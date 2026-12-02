@@ -1,0 +1,51 @@
+/* Settings → Aliases. Long addresses wrap instead of being cut off; on phones
+   the actions go under the alias, and on touch screens every control is a
+   44 px target. */
+
+.al-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem; margin: 0; }
+.al-form > .field { flex: 1 1 14rem; min-width: 0; margin: 0; }
+.al-form > .field:nth-child(2) { flex: 0 1 12rem; }
+.al-form > .btn { flex: none; min-height: 36px; }
+
+.al-fresh { display: grid; gap: 0.45rem; padding: 0.85rem; border: 1px solid var(--line-hi); border-radius: var(--r-md); min-width: 0; }
+.al-fresh b { color: var(--strong); font-weight: 600; }
+.al-fresh small { color: var(--muted); font-size: var(--fs-12h); }
+.al-fresh .secret { flex-wrap: wrap; min-width: 0; }
+.al-fresh .secret code { min-width: 0; overflow-wrap: anywhere; font-family: var(--font-mono); }
+
+.al-list .row { min-width: 0; }
+.al-list .row-main { min-width: 0; }
+.al-list .row-main b { white-space: normal; overflow: visible; }
+.al-email { font-family: var(--font-mono); font-size: var(--fs-13); overflow-wrap: anywhere; word-break: break-all; }
+.al-list .row-main small { display: flex; flex-wrap: wrap; gap: 0 0.5rem; }
+.al-list .row-main small > span + span::before { content: "·"; margin-right: 0.5rem; color: var(--faint); }
+.al-label { color: var(--fg-soft); overflow-wrap: anywhere; }
+.al-list .is-off .al-email { color: var(--muted); }
+.al-list .row-actions { align-items: center; gap: 0.35rem; }
+.al-list .row-actions .status { margin-right: auto; }
+.al-toggle { display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.al-dialog .dialog-title, .al-dialog h2 { overflow-wrap: anywhere; }
+
+@media (max-width: 600px) {
+  .al-form { flex-direction: column; align-items: stretch; }
+  .al-form > .field, .al-form > .field:nth-child(2) { flex: none; }
+  .al-form > .btn { min-height: 44px; justify-content: center; }
+  .al-fresh .secret .btn { flex: 1 1 100%; min-height: 44px; justify-content: center; }
+  .al-list .row { flex-wrap: wrap; }
+  .al-list .row-main { flex: 1 1 calc(100% - 3rem); }
+  .al-list .row-actions { flex: 1 1 100%; justify-content: flex-end; margin-left: 0; }
+  .al-list .row-main small { flex-direction: column; }
+  .al-list .row-main small > span + span::before { content: none; }
+}
+
+@media (pointer: coarse) {
+  .al-form > .btn { min-height: 44px; }
+  /* Beats the global :is(...):not(...) 36 px rule (mail.css). */
+  .al-form.al-form :is(input, select):not([type="checkbox"]):not([type="radio"]),
+  .al-dialog.al-dialog input:not([type="checkbox"]):not([type="radio"]) { min-height: 44px; }
+  .al-dialog .btn-row .btn { min-height: 44px; }
+  .al-list .row-actions .btn-square,
+  .al-list .row-actions .btn-square.btn-sm { width: 44px; height: 44px; }
+  .al-toggle { min-width: 44px; min-height: 44px; }
+  .al-fresh .secret .btn { min-height: 44px; }
+}

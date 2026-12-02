@@ -1,0 +1,7 @@
+/* The admin's billing panels (UserBilling.tsx). */
+
+.bl-link { overflow-wrap: anywhere; }
+/* Touch: the customer link is a 44 px target; the fact box keeps its height. */
+@media (pointer: coarse) {
+  .bl-link { display: inline-flex; align-items: center; min-height: 44px; margin-block: -12px; }
+}

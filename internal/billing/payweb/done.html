@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="__LANG__">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="strict-origin">
+<meta name="back-url" content="__BACK_URL__">
+<title>Zahlung · Uplance Mail</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/pay.css">
+<script src="/pay.js" defer></script>
+</head>
+<body data-page="done">
+<main class="pay pay-narrow">
+  <header class="pay-head">
+    <a class="pay-mark" data-back href="#" aria-label="Uplance Mail">
+      <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M48.6 5.6Q50 3.4 51.4 5.6C59.6 19 79.5 39.4 79.5 61a29.5 29.5 0 0 1-59 0C20.5 39.4 40.4 19 48.6 5.6ZM45 49.5A5 5 0 0 1 55 49.5L55 60.92L57.96 57.96A5 5 0 0 1 65.04 65.04L53.54 76.54A5 5 0 0 1 46.46 76.54L34.96 65.04A5 5 0 0 1 42.04 57.96L45 60.92Z"/></svg>
+    </a>
+  </header>
+
+  <section class="pay-card pay-result" aria-live="polite">
+    <span class="pay-dot" id="pay-dot" aria-hidden="true"></span>
+    <h1 class="pay-title" id="pay-title" data-i18n="done.loading">Stand wird abgefragt …</h1>
+    <p class="pay-lead" id="pay-lead" hidden></p>
+    <a class="pay-btn" id="pay-continue" data-back href="#" data-i18n="back">Zurück zu Uplance Mail</a>
+  </section>
+
+  <footer class="pay-foot">
+    <p data-i18n="note.stripe">Die Zahlung wird von Stripe abgewickelt. Uplance Mail sieht keine Kartendaten.</p>
+    <p id="note-vat" data-i18n="note.vat">Preise inkl. aller Abgaben – gemäß § 19 UStG wird keine Umsatzsteuer berechnet.</p>
+  </footer>
+</main>
+</body>
+</html>

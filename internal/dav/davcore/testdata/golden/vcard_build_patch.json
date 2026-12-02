@@ -1,0 +1,58 @@
+{
+  "fn": "buildVCard",
+  "input": {
+    "data": "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:card-1\r\nFN:Anna Example\r\nN:Example;Anna;;;\r\nEMAIL;TYPE=work:anna@example.test\r\nEMAIL;TYPE=home:anna@home.test\r\nTEL;TYPE=cell:+49 30 1234\r\nORG:Example GmbH;Sales\r\nTITLE:Head of Sales\\; EMEA\r\nBDAY:19900102\r\nNOTE:Met at the fair\\nCall back in spring\r\nADR;TYPE=work:;;Street 1;Berlin;;10115;Germany\r\nURL:https://example.test/?a=1\\,2\r\nCATEGORIES:Friends,Work\r\nX-CUSTOM:keep me\r\nEND:VCARD\r\n",
+    "fields": {
+      "fullName": "Anna Changed",
+      "givenName": "Anna",
+      "familyName": "Changed",
+      "nickname": "",
+      "emails": [
+        {
+          "type": "",
+          "value": "anna@example.test"
+        }
+      ],
+      "phones": null,
+      "org": "",
+      "title": "",
+      "birthday": "",
+      "note": "",
+      "addresses": null,
+      "urls": null,
+      "categories": null
+    },
+    "now": "2026-11-27T10:00:00Z"
+  },
+  "output": {
+    "ok": true,
+    "result": {
+      "data": "BEGIN:VCARD\r\nVERSION:3.0\r\nCATEGORIES:Friends\r\nCATEGORIES:Work\r\nEMAIL:anna@example.test\r\nFN:Anna Changed\r\nN:Changed;Anna;;;\r\nREV:20261127T100000Z\r\nUID:card-1\r\nX-CUSTOM:keep me\r\nEND:VCARD\r\n",
+      "summary": {
+        "fullName": "Anna Changed",
+        "givenName": "Anna",
+        "familyName": "Changed",
+        "nickname": "",
+        "emails": [
+          {
+            "type": "",
+            "value": "anna@example.test"
+          }
+        ],
+        "phones": [],
+        "org": "",
+        "title": "",
+        "birthday": "",
+        "note": "",
+        "addresses": [],
+        "urls": [],
+        "categories": [
+          "Friends",
+          "Work"
+        ],
+        "hasPhoto": false
+      },
+      "uid": "card-1"
+    }
+  }
+}

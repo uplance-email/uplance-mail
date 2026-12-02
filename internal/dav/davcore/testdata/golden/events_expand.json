@@ -1,0 +1,118 @@
+{
+  "fn": "expandEvents",
+  "input": {
+    "end": "2026-11-15",
+    "me": "bert@other.test",
+    "objects": [
+      {
+        "calendarId": 7,
+        "data": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\nUID:standup\r\nDTSTAMP:20261001T000000Z\r\nDTSTART;TZID=Europe/Berlin:19900104T093000\r\nDTEND;TZID=Europe/Berlin:19900104T100000\r\nRRULE:FREQ=WEEKLY;BYDAY=MO,TH\r\nEXDATE;TZID=Europe/Berlin:20261102T093000\r\nSUMMARY:Standup\r\nORGANIZER;CN=Anna:mailto:anna@example.test\r\nATTENDEE;PARTSTAT=ACCEPTED;CN=Bert:mailto:bert@other.test\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT15M\r\nDESCRIPTION:Standup\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:standup\r\nDTSTAMP:20261001T000000Z\r\nRECURRENCE-ID;TZID=Europe/Berlin:20261105T093000\r\nDTSTART;TZID=Europe/Berlin:20261105T150000\r\nDTEND;TZID=Europe/Berlin:20261105T153000\r\nSUMMARY:Standup (moved)\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+        "etag": "e1",
+        "id": 1,
+        "uid": "standup"
+      },
+      {
+        "calendarId": 7,
+        "data": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\nUID:trip\r\nDTSTAMP:20261001T000000Z\r\nDTSTART;VALUE=DATE:20261024\r\nDTEND;VALUE=DATE:20261027\r\nSUMMARY:Trip\r\nLOCATION:Lisbon\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+        "etag": "e2",
+        "id": 2,
+        "uid": "trip"
+      }
+    ],
+    "start": "2026-11-01",
+    "tz": "Europe/Berlin"
+  },
+  "output": {
+    "ok": true,
+    "result": {
+      "incomplete": [],
+      "items": [
+        {
+          "id": 1,
+          "calendarId": 7,
+          "uid": "standup",
+          "etag": "e1",
+          "recurrenceId": "2026-11-05T08:30:00Z",
+          "title": "Standup (moved)",
+          "location": "",
+          "notes": "",
+          "start": "2026-11-05T14:00:00Z",
+          "end": "2026-11-05T14:30:00Z",
+          "allDay": false,
+          "tz": "Europe/Berlin",
+          "recurring": true,
+          "override": true,
+          "rrule": "FREQ=WEEKLY;BYDAY=MO,TH",
+          "reminders": [],
+          "attendees": [],
+          "invitation": false
+        },
+        {
+          "id": 1,
+          "calendarId": 7,
+          "uid": "standup",
+          "etag": "e1",
+          "recurrenceId": "2026-11-09T08:30:00Z",
+          "title": "Standup",
+          "location": "",
+          "notes": "",
+          "start": "2026-11-09T08:30:00Z",
+          "end": "2026-11-09T09:00:00Z",
+          "allDay": false,
+          "tz": "Europe/Berlin",
+          "recurring": true,
+          "override": false,
+          "rrule": "FREQ=WEEKLY;BYDAY=MO,TH",
+          "reminders": [
+            15
+          ],
+          "organizer": {
+            "email": "anna@example.test",
+            "name": "Anna"
+          },
+          "attendees": [
+            {
+              "email": "bert@other.test",
+              "name": "Bert",
+              "status": "ACCEPTED"
+            }
+          ],
+          "invitation": true
+        },
+        {
+          "id": 1,
+          "calendarId": 7,
+          "uid": "standup",
+          "etag": "e1",
+          "recurrenceId": "2026-11-12T08:30:00Z",
+          "title": "Standup",
+          "location": "",
+          "notes": "",
+          "start": "2026-11-12T08:30:00Z",
+          "end": "2026-11-12T09:00:00Z",
+          "allDay": false,
+          "tz": "Europe/Berlin",
+          "recurring": true,
+          "override": false,
+          "rrule": "FREQ=WEEKLY;BYDAY=MO,TH",
+          "reminders": [
+            15
+          ],
+          "organizer": {
+            "email": "anna@example.test",
+            "name": "Anna"
+          },
+          "attendees": [
+            {
+              "email": "bert@other.test",
+              "name": "Bert",
+              "status": "ACCEPTED"
+            }
+          ],
+          "invitation": true
+        }
+      ],
+      "truncated": false
+    }
+  }
+}

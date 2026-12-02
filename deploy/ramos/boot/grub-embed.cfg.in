@@ -1,0 +1,3 @@
+search --no-floppy --set=root --label @@BOOT_LABEL@@
+set prefix=($root)/boot/grub
+configfile ($root)/boot/grub/grub.cfg
