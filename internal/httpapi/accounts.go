@@ -272,16 +272,23 @@ func (s *Server) handleAccounts(w http.ResponseWriter, r *http.Request) error {
 // session ends and its cookie goes. Like POST /api/auth/logout it needs no
 // CSRF token (cross-site posts are refused anyway, and the worst a forged
 // one could do is sign out).
+//
+// A failure to end one session does not stop the others: every slot is
+// tried, every slot cookie is deleted, and the failures are reported
+// together (the browser is signed out either way; a session left on the
+// server expires, or ends at "sign out other sessions").
 func (s *Server) handleLogoutAll(w http.ResponseWriter, r *http.Request) error {
+	var errs []error
 	for i := range MaxAccountSlots {
-		tok := s.slotToken(r, i)
-		if tok == "" {
-			continue
-		}
-		if err := s.endSession(r.Context(), tok); err != nil {
-			return err
+		if tok := s.slotToken(r, i); tok != "" {
+			if err := s.endSession(r.Context(), tok); err != nil {
+				errs = append(errs, err)
+			}
 		}
 		s.setSlotCookie(w, i, "")
+	}
+	if err := errors.Join(errs...); err != nil {
+		return err
 	}
 	NoContent(w)
 	return nil

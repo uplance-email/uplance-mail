@@ -426,7 +426,15 @@ func (s *Server) wrap(pattern string, h HandlerFunc, lvl level, perm store.Perm)
 		}
 		if user != nil {
 			admin, role := user.IsAdmin, user.StaffRole
-			if user.IsStaff() && lvl != levelStaff {
+			if user.IsStaff() && lvl != levelStaff && !explicit && s.signedInSlots(r) > 1 {
+				// Several accounts in this browser and the request names none
+				// (a link, a script): many User routes give staff more (any
+				// domain, backups, diagnostics), so here staff are ordinary
+				// users, as team routes refuse such a request (accounts.go).
+				plain := *user
+				plain.IsAdmin, plain.StaffRole = false, store.RoleNone
+				user = &plain
+			} else if user.IsStaff() && lvl != levelStaff {
 				// "auth.require_2fa_admins" also holds outside the Staff routes:
 				// many User routes give staff more (administrators every domain
 				// and its mailboxes, backups, diagnostics; support the desk) by

@@ -345,6 +345,29 @@ func TestMultiAccountStaffNeedsExplicitSlot(t *testing.T) {
 	wantStatus(t, "single account, no slot named", inSlot(single, -1, ""), http.MethodGet, route, nil, http.StatusOK, "")
 }
 
+// Review L3: User routes that give staff more (here the diagnostics of any
+// domain) treat an administrator as an ordinary user when several accounts
+// are signed in and the request names no slot.
+func TestMultiAccountStaffPowersNeedExplicitSlot(t *testing.T) {
+	m := newMultiEnv(t) // alice (administrator) in slot 0, bob in slot 1
+	const route = "/api/diagnostics/domains/uplance.test" // no owner: only an administrator sees it
+	if st := inSlot(m.browser, 0, "").Get(route, nil); st != http.StatusOK {
+		t.Fatalf("admin slot named: HTTP %d, want 200", st)
+	}
+	if st := inSlot(m.browser, -1, "").Get(route, nil); st != http.StatusNotFound {
+		t.Errorf("no slot named: HTTP %d, want 404 (no admin powers)", st)
+	}
+	if st := inSlot(m.browser, 1, "").Get(route, nil); st != http.StatusNotFound {
+		t.Errorf("customer slot: HTTP %d, want 404", st)
+	}
+	// One account only: unchanged.
+	single := m.env.Client()
+	signInSlot(t, single, -1, "alice@uplance.test")
+	if st := inSlot(single, -1, "").Get(route, nil); st != http.StatusOK {
+		t.Errorf("single account, no slot named: HTTP %d, want 200", st)
+	}
+}
+
 // Review M1: an account without a key is signed in in slot 0 by a sign-in
 // that makes no key (a passkey; here a session made directly). "Add
 // account" with its password in slot 1 is refused as a duplicate before
