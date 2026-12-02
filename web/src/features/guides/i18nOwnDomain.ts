@@ -50,6 +50,7 @@ const en = {
   "own.priceFree": "0 €",
   "own.pricePaid": "{month} a month or {year} a year",
   "own.plansMore": "All plans and limits",
+  "own.plansCustom": "Need more? Custom plans on request",
 
   "own.faqTitle": "Questions",
   "own.q1": "Does my domain cost anything on Uplance Mail?",
@@ -107,6 +108,7 @@ const de: Translation<typeof en> = {
   "own.priceFree": "0 €",
   "own.pricePaid": "{month} im Monat oder {year} im Jahr",
   "own.plansMore": "Alle Pläne und Limits",
+  "own.plansCustom": "Mehr gebraucht? Individuelle Pläne auf Anfrage",
 
   "own.faqTitle": "Fragen",
   "own.q1": "Kostet meine Domain bei Uplance Mail etwas?",

@@ -4,6 +4,9 @@
 
 import type { Locale } from "@/i18n";
 
+/** The anchor of the custom plan block on the pricing page (CustomPlan.tsx). */
+export const CUSTOM_ANCHOR = "custom";
+
 export function pricingPath(locale: Locale): string {
   return locale === "en" ? "/pricing" : "/preise";
 }

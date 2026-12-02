@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { Icon, type IconName } from "@/components/ui";
-import { pricingPath } from "@/features/pricing/paths";
+import { CUSTOM_ANCHOR, pricingPath } from "@/features/pricing/paths";
 import { useLocale } from "@/i18n";
 import { price, size, useFacts, type Facts } from "./facts";
 import { Card, Guide, GuideCta, GuideEnd, GuideHead, GuideSection, Steps } from "./Guide";
@@ -61,6 +61,7 @@ function OwnDomain() {
         <p className="gd-sub">{t("own.plansSub")}</p>
         <Plans facts={facts} />
         <p className="gd-more"><Link className="gd-inline-more" to={pricingPath(locale)}>{t("own.plansMore")}</Link></p>
+        <p className="gd-more"><Link className="gd-inline-more" to={`${pricingPath(locale)}#${CUSTOM_ANCHOR}`}>{t("own.plansCustom")}</Link></p>
       </GuideSection>
 
       <GuideSection id="gd-faq" title={t("own.faqTitle")}>

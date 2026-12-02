@@ -5,14 +5,14 @@
 // of the instance settings sales.* (GET /api/billing/plans → sales); with
 // neither set, the line links to the block on the pricing page.
 
-import { useEffect, useState } from "react";
-import { Link } from "react-router";
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation } from "react-router";
 import { api } from "@/api";
 import { ButtonRow } from "@/components/ui";
 import { composeHref } from "@/features/mail/prefill";
 import { defineMessages, useLocale, type Translation } from "@/i18n";
 import { cx } from "@/lib/cx";
-import { pricingPath } from "./paths";
+import { CUSTOM_ANCHOR, pricingPath } from "./paths";
 import type { BillingPlans, Sales } from "./types";
 
 const en = {
@@ -38,9 +38,6 @@ const de: Translation<typeof en> = {
 };
 
 const { useT } = defineMessages(en, de);
-
-/** The anchor of the block on the pricing page. */
-export const CUSTOM_ANCHOR = "custom";
 
 /** The booking page if it is an https URL (the server checks it too), else "". */
 export function bookingHref(s: Sales | null | undefined): string {
@@ -91,8 +88,15 @@ export function CustomPlanBlock({ sales, signedIn }: { sales: Sales | null | und
   const t = useT();
   const book = bookingHref(sales);
   const mail = emailHref(sales?.email ?? "", t("custom.subject"), signedIn);
+  const { hash } = useLocation();
+  const ref = useRef<HTMLElement>(null);
+  // /preise#custom (the NeedMore line, the guides): the block renders only
+  // after the plans load, so the browser's own jump comes too early.
+  useEffect(() => {
+    if (hash === `#${CUSTOM_ANCHOR}`) ref.current?.scrollIntoView({ block: "start" });
+  }, [hash]);
   return (
-    <section id={CUSTOM_ANCHOR} className="home-card pr-custom" aria-labelledby="pr-custom-title">
+    <section ref={ref} id={CUSTOM_ANCHOR} className="home-card pr-custom" aria-labelledby="pr-custom-title">
       <div className="pr-custom-head">
         <h2 id="pr-custom-title">{t("custom.title")}</h2>
         <span className="pr-custom-price">{t("custom.price")}</span>
