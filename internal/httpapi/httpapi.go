@@ -305,10 +305,12 @@ const (
 	adminKey
 	cookieKey
 	staffKey
+	slotKey
 )
 
-// SessionToken returns the session cookie value of the request (for binding
-// a mailbox unlock to the session, keyring.Service.BindSession), or "".
+// SessionToken returns the session cookie value the request acts with (its
+// account slot's, accounts.go), for binding a mailbox unlock to the session
+// (keyring.Service.BindSession), or "".
 func SessionToken(ctx context.Context) string {
 	t, _ := ctx.Value(cookieKey).(string)
 	return t
@@ -355,8 +357,20 @@ func (s *Server) wrap(pattern string, h HandlerFunc, lvl level, perm store.Perm)
 		var user *store.User
 		var sess *store.Session
 		var cookie string
+		// The account slot the request acts as (accounts.go): it picks the
+		// session cookie, and with it the user, the CSRF token and the keyring.
+		slot, explicit, err := requestSlot(r)
+		if err != nil {
+			s.WriteError(w, r, err)
+			return
+		}
+		w.Header().Set(AccountHeader, strconv.Itoa(slot))
+		// One URL answers for several accounts: a cached answer is the slot's only.
+		w.Header().Add("Vary", AccountHeader)
+		ctx = context.WithValue(ctx, slotKey, slot)
+		r = r.WithContext(ctx)
 		s.dropLegacyCookie(w, r)
-		if tok := s.SessionToken(r); tok != "" {
+		if tok := s.slotToken(r, slot); tok != "" {
 			u, ss, err := s.auth.Session(ctx, tok)
 			switch {
 			case err == nil:
@@ -388,6 +402,13 @@ func (s *Server) wrap(pattern string, h HandlerFunc, lvl level, perm store.Perm)
 				return
 			}
 			if lvl == levelStaff {
+				// Team pages act only as the account the request names: with
+				// several accounts in this browser, never as slot 0 by default
+				// (a download link or a script that left the account out).
+				if !explicit && s.signedInSlots(r) > 1 {
+					s.WriteError(w, r, errAccountNotSelected)
+					return
+				}
 				if !user.Can(perm) {
 					s.WriteError(w, r, ErrForbidden)
 					return

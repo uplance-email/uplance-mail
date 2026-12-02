@@ -5,7 +5,7 @@
 // event goes to the server in plaintext.
 
 import { createContext, useContext } from "react";
-import { api, ApiError, query } from "@/api";
+import { api, ApiError, query, withAccount } from "@/api";
 import { browserDeps, sealedDavEnabled } from "@/crypto/davapi";
 import { DavcoreError } from "@/crypto/davsync";
 import { getKeyring, onKeyringChange } from "@/crypto/keys";
@@ -52,8 +52,8 @@ export const plainCalendar = (): CalendarBackend => ({
   updateCalendar: (cal, p) => api.patch(`/api/calendar/calendars/${cal.id}`, { displayName: p.displayName ?? cal.displayName, color: p.color }),
   deleteCalendar: cal => api.delete(`/api/calendar/calendars/${cal.id}`),
   importIcs: (calendarId, data) => api.post<ImportResult>("/api/calendar/import", { calendarId, data }),
-  exportCalendar: async cal => { downloadUrl(`/api/calendar/calendars/${cal.id}/export`); return 0; },
-  exportEvent: async occ => { downloadUrl(`/api/calendar/events/${occ.id}/export`); },
+  exportCalendar: async cal => { downloadUrl(withAccount(`/api/calendar/calendars/${cal.id}/export`)); return 0; },
+  exportEvent: async occ => { downloadUrl(withAccount(`/api/calendar/events/${occ.id}/export`)); },
   locked: () => 0,
   onProgress: () => () => {},
 });

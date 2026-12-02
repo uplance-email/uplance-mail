@@ -225,6 +225,9 @@ type Client struct {
 	HTTP *http.Client
 	CSRF string // sent on unsafe requests when non-empty
 	Host string // Host header when non-empty (e.g. an .onion name)
+	// Header is sent with every request (e.g. httpapi.AccountHeader to act
+	// as another account slot of the same cookie jar).
+	Header http.Header
 }
 
 // Client returns a client that is not signed in.
@@ -340,6 +343,9 @@ func (c *Client) Do(method, path string, body, out any, errOut *APIError) int {
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	for k, v := range c.Header {
+		req.Header[k] = v
 	}
 	if c.Host != "" {
 		// The jar picks cookies by req.Host then; the session still belongs

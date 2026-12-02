@@ -5,7 +5,7 @@
 // contact goes to the server in plaintext.
 
 import { createContext, useContext } from "react";
-import { api, ApiError, query, type Page } from "@/api";
+import { api, ApiError, query, withAccount, type Page } from "@/api";
 import { browserDeps, sealedDavEnabled } from "@/crypto/davapi";
 import { DavcoreError } from "@/crypto/davsync";
 import { getKeyring, onKeyringChange } from "@/crypto/keys";
@@ -60,11 +60,11 @@ export const plainContacts: ContactsBackend = {
   update: (c, body) => api.put<Contact>(`/api/contacts/${c.id}`, body),
   remove: c => api.delete(`/api/contacts/${c.id}`),
   importVcf: (bookId, data) => api.post<ImportResult>("/api/contacts/import", { bookId: bookId || undefined, data }),
-  exportVcf: async bookId => { downloadUrl("/api/contacts/export" + query({ bookId: bookId || undefined })); return 0; },
+  exportVcf: async bookId => { downloadUrl(withAccount("/api/contacts/export" + query({ bookId: bookId || undefined }))); return 0; },
   merge: ids => api.post<Contact>("/api/contacts/merge", { ids }),
   setPhoto: (c, data) => api.put<Contact>(`/api/contacts/photo/${c.id}`, { data }),
   removePhoto: c => api.delete<Contact>(`/api/contacts/photo/${c.id}`),
-  photo: c => `/api/contacts/photo/${c.id}?v=${encodeURIComponent(c.updatedAt)}`,
+  photo: c => withAccount(`/api/contacts/photo/${c.id}?v=${encodeURIComponent(c.updatedAt)}`),
   createBook: name => api.post<AddressBook>("/api/contacts/books", { displayName: name }),
   renameBook: (b, name) => api.patch(`/api/contacts/books/${b.id}`, { displayName: name }),
   deleteBook: b => api.delete(`/api/contacts/books/${b.id}`),

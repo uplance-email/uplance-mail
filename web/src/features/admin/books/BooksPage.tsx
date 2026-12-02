@@ -4,7 +4,7 @@
 // every download is audited there ("books.export").
 
 import { Fragment, useMemo, useState } from "react";
-import { api } from "@/api";
+import { api, withAccount } from "@/api";
 import { Alert, Chip, Meter, Panel, PanelHead, Segmented, Select, Spinner } from "@/components/ui";
 import { useLocale, type Locale } from "@/i18n";
 import { useLoad } from "@/features/domains/util";
@@ -110,8 +110,8 @@ function Configured({ s }: { s: BooksState }) {
             )}
           </div>
           <div className="btn-row">
-            <a className="btn" href={`/api/admin/books/journal.csv?${q}`} download>{t("dl.journal")}</a>
-            <a className="btn btn-ghost" href={`/api/admin/books/summary.csv?${q}`} download>{t("dl.summary")}</a>
+            <a className="btn" href={withAccount(`/api/admin/books/journal.csv?${q}`)} download>{t("dl.journal")}</a>
+            <a className="btn btn-ghost" href={withAccount(`/api/admin/books/summary.csv?${q}`)} download>{t("dl.summary")}</a>
           </div>
           {s.problems.length > 0 && (
             <Alert tone="warn" stack>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type DragEvent, type KeyboardEvent, type Ref } from "react";
-import { api, errorMessage, isApiError, useSession } from "@/api";
+import { api, errorMessage, fetchAs, isApiError, useSession } from "@/api";
 import { onSignOut } from "@/api/client";
+import { SendFromAccount } from "@/app/AccountMenu";
 import { reopenEvents } from "@/api/events";
 import { useConfirm, useToast } from "@/components/providers";
 import { Alert, Button, Icon } from "@/components/ui";
@@ -46,6 +47,12 @@ export type ComposeInit = {
    * alias is answered from it.
    */
   fromHints?: FromHints;
+  /**
+   * The link this message was opened from (mailto:, ?compose=1&to=…): with
+   * several accounts signed in, the account to send from can be chosen,
+   * which opens the same link in that account (app/AccountMenu.tsx).
+   */
+  link?: string;
 };
 
 export type ComposeOutcome = "sent" | "saved" | "discarded" | "closed";
@@ -929,6 +936,7 @@ export function Compose({ init, onClose, handle }: { init: ComposeInit; onClose:
       {/* Hidden, not unmounted, while minimized: the editor keeps its content. */}
       <div style={{ display: minimized ? "none" : "contents" }}>
           <div className="mc-compose-fields">
+            {init.link && <SendFromAccount href={init.link} />}
             {(fromOptions.length > 1 || (!from && lost)) && (
               <div className={"mc-cline" + (fields.from || (!from && lost) ? " is-invalid" : "")}>
                 <label htmlFor="mc-from">{t("compose.from")}</label>
@@ -1055,7 +1063,7 @@ export function Compose({ init, onClose, handle }: { init: ComposeInit; onClose:
  */
 async function fetchPart(messageId: number, partId: string, name: string, size: number): Promise<Blob | null> {
   try {
-    const res = await fetch(partUrl(messageId, partId), { credentials: "same-origin" });
+    const res = await fetchAs(partUrl(messageId, partId));
     if (res.ok) return await res.blob();
     if (res.status !== 423) return null;
     return await partFromStored(messageId, name, size);

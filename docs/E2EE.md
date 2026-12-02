@@ -58,6 +58,18 @@ admin APIs do not show that link: the queue, the spam review and the delivery
 log name no user for alias mail, a transaction that lists an alias logs only
 a status per recipient, and the per-user counters leave alias mail out.
 
+**Several accounts in one browser link them for the server.** Up to five
+accounts can be signed in in one browser at once (ARCHITECTURE 5i, "Several
+accounts in one browser" below). Their session cookies sit in one cookie
+jar, so the server can tell that these accounts are used on the same device:
+`GET /api/auth/accounts` carries every slot's cookie in one request, and every
+other request of any slot carries all of them too (the browser sends them
+all; the server only acts as the named slot, but it receives them). Beyond
+that, the same client address and timing link them as they would for any two
+accounts used from one place. The app says so when an account is added; who
+wants accounts unlinkable keeps them in separate browser profiles (or uses
+Tor Browser's "New identity" between them).
+
 The sealed meta (`encMeta`) and the sealed blob of a message are not
 authenticated against each other: a server that is compromised could pair one
 message's meta with another message's body (both still from that account).
@@ -479,6 +491,33 @@ see when the owner is busy, and it never asks for the key.
 * IMAP login with the account password still unlocks through the password
   slot in stage A. Stage B refuses it for keyed accounts, because the server
   could otherwise derive the browser's KEK.
+
+### Several accounts in one browser
+
+Each account signed in in a browser has its own slot, its own web session and
+its own session cookie (ARCHITECTURE 5i). For the keys:
+
+* **The server side is per session, as before.** `sessions.wrapped_ak`, the
+  RAM keyring cache and `sessions.client_box` belong to one slot's session.
+  A request acts only as the slot it names, so its keyring is that session's
+  and no other; the CSRF token compared is that session's too.
+* **The page side is one account per page.** A page acts as one slot for its
+  whole life; switching accounts loads the page again. The keyring, the
+  decrypted mail and metadata, the search index and the workers exist in one
+  account's page only, and a page refuses key material for another user id
+  than its session's (`fetchMaterial`). An answer the server gave as another
+  slot than the page names is refused before it is used (`account_mismatch`).
+* **Reload keys per account.** K is kept per user id
+  (`sessionStorage uplance.k.<userId>`). An account that was unlocked in a tab
+  is unlocked again when the tab switches back to it (its K and its session's
+  box are still there), under the same rule as a reload: only while the
+  device option "stay unlocked on reload" is on, never after the tab was
+  closed. Signing one account out removes its K and its server box only;
+  "Sign out of all accounts" removes every K and ends every slot's session.
+* **What the server sees** additionally: that the accounts are signed in on
+  the same device (one cookie jar, see the threat model), and for the account
+  menu each slot's address, display name and inbox unread count, read without
+  extending any session. Nothing else is shared between the slots.
 
 ## Stage B: zero-access web client (design)
 

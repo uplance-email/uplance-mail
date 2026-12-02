@@ -336,8 +336,16 @@ export async function setReloadUnlock(on: boolean): Promise<void> {
   if (kr && unlocked.length > 0) await saveBox(kr.userId, unlocked).catch(e => console.warn("reload box not saved", e));
 }
 
-function clearReloadKeys(): void {
+/**
+ * Removes this tab's reload keys: of userId only (the other accounts signed
+ * in in this browser keep theirs, api/account.ts), or of every account.
+ */
+function clearReloadKeys(userId?: number): void {
   try {
+    if (userId !== undefined) {
+      sessionStorage.removeItem(storageKey(userId));
+      return;
+    }
     for (let i = sessionStorage.length - 1; i >= 0; i--) {
       const key = sessionStorage.key(i);
       if (key?.startsWith("uplance.k.")) sessionStorage.removeItem(key);
@@ -645,14 +653,17 @@ export async function restoreKeys(userId: number): Promise<boolean> {
 }
 
 /** Sign-out: the keyring, this tab's K and (with server) the server's box go. */
-export async function forgetKeys(server = true): Promise<void> {
+export async function forgetKeys(server = true, allAccounts = false): Promise<void> {
+  // Whose K goes: this page's account (the browser's other accounts keep
+  // theirs), every account's when asked or when it is not known.
+  const own = getKeyring()?.userId ?? tabUser?.id;
   wipe(held);
   held = null;
   for (const u of unlocked) u.ak.fill(0);
   unlocked = [];
   getKeyring()?.pinKey?.fill(0);
   setKeyring(null);
-  clearReloadKeys();
+  clearReloadKeys(allAccounts ? undefined : own);
   if (server) await api.delete("/api/keys/client-unlock").catch(() => undefined);
 }
 

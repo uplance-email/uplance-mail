@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
-import { api, ApiError, errorMessage } from "@/api";
+import { api, ApiError, errorMessage, withAccount } from "@/api";
 import { useToast } from "@/components/providers";
 import {
   Alert, Button, ButtonLink, Checkbox, Dialog, Field, Icon, Input, Panel, PanelHead, Select, Spinner, Status, Tabs, Textarea,
@@ -201,7 +201,7 @@ function MessageCard({ m }: { m: Message }) {
       {(m.html || m.attachments.length > 0) && (
         <footer>
           {m.attachments.map(a => (
-            <a key={a.id} className="chip" href={`/api/admin/support/attachments/${a.id}`} download={a.filename}>
+            <a key={a.id} className="chip" href={withAccount(`/api/admin/support/attachments/${a.id}`)} download={a.filename}>
               <Icon name="paperclip" />{a.filename} <small>{formatBytes(a.size)}</small>
             </a>
           ))}

@@ -24,7 +24,7 @@ import { useT } from "./i18n";
 import { parseSearch, scheduledChanged, useDebounced, useMailboxes, useMessageList, type ListSource } from "./hooks";
 import { LaterDialog, useWhen } from "./LaterDialog";
 import { MessageList, NoMail, type BulkAction } from "./MessageList";
-import { parsePrefill } from "./prefill";
+import { composeHref, parsePrefill } from "./prefill";
 import { ScheduledList } from "./ScheduledList";
 import { Reader, type ReaderAction, type ReplyMode } from "./Reader";
 import { FolderDialog } from "./FolderDialog";
@@ -294,7 +294,8 @@ export function MailPage() {
     if (!wantsCompose && !wantsFolder) return;
     if (wantsCompose) {
       const p = parsePrefill(sp);
-      if (p.to.length || p.cc.length || p.subject) setCompose(c => c ?? newCompose(p.to, { cc: p.cc, subject: p.subject }));
+      const link = composeHref({ to: p.to.map(a => a.email).join(","), cc: p.cc.map(a => a.email).join(","), subject: p.subject });
+      if (p.to.length || p.cc.length || p.subject) setCompose(c => c ?? newCompose(p.to, { cc: p.cc, subject: p.subject, link }));
       else startCompose();
     }
     if (wantsFolder) setFolderDialog({});

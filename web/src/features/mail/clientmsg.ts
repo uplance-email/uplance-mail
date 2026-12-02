@@ -6,7 +6,7 @@
 import { armor, enums } from "openpgp";
 import PostalMime, { type Address as PmAddress, type Email } from "postal-mime";
 import { buildMimeBytes, newMessageId, type MimeAttachment } from "@/crypto/mime";
-import { isApiError } from "@/api";
+import { fetchAs, isApiError } from "@/api";
 import { decryptBytes, encryptMeta, encryptToSelf, isLocked, toBase64, unlockedKeys } from "@/crypto/pgp";
 import { openInlinePgp, OpenRefusedError, openSecureMime, type OpenOptions, type OpenRefusal, type Security } from "@/crypto/pgpmime";
 import { keyTrust, signerKeys } from "./keylookup";
@@ -324,7 +324,7 @@ export async function loadRemoteImages(urls: string[], signal?: AbortSignal): Pr
 async function fetchImage(link: string, signal?: AbortSignal): Promise<Blob | null> {
   for (let attempt = 0; ; attempt++) {
     await paced(signal);
-    const res = await fetch(link, { credentials: "same-origin", referrerPolicy: "no-referrer", signal });
+    const res = await fetchAs(link, { referrerPolicy: "no-referrer", signal });
     if ((res.status === 429 || res.status === 503) && attempt < IMAGE_RETRIES) {
       await res.body?.cancel();
       pacer.tokens = 0;

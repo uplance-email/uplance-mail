@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
-import { api, errorMessage, isApiError, useUser } from "@/api";
+import { api, errorMessage, isApiError, useUser, withAccount } from "@/api";
 import { useToast } from "@/components/providers";
 import { Alert, Button, ButtonRow, Dialog, Facts, Field, Icon, Meter, PasswordInput, Section, Status, Switch } from "@/components/ui";
 import { getKeyring, onKeyringChange } from "@/crypto/keys";
@@ -128,7 +128,7 @@ function KeySection({ status }: { status: KeyStatus }) {
       ]} />
       {pending > 0 && <p className="muted keys-uids-note">{pending === 1 ? t("enc.uids.pendingOne") : t("enc.uids.pending", { n: t.number(pending) })}</p>}
       <div className="keys-public">
-        <a className="btn" href="/api/keys/public" download>
+        <a className="btn" href={withAccount("/api/keys/public")} download>
           <Icon name="download" />
           <span>{t("enc.public.download")}</span>
         </a>

@@ -174,6 +174,35 @@ html, body { overflow-x: clip; }
 .sb-user span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sb-user .btn { color: var(--faint); }
 .sb-user .btn:hover { color: var(--strong); }
+/* Several accounts (app/AccountMenu.tsx): the person opens the account menu. */
+.sb-acct {
+  display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; margin: -4px 0 -4px -6px; padding: 4px 6px;
+  border: 0; border-radius: var(--r-sm, 6px); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.sb-acct:hover { background: var(--tint-hi); }
+.sb-acct:focus-visible { outline: 2px solid var(--line-focus); outline-offset: -2px; }
+.sb-acct .i { width: 14px; height: 14px; flex: none; color: var(--faint); }
+.sb-acct .sb-badge { flex: none; }
+.acct-list { list-style: none; margin: 0 0 0.75rem; padding: 0; display: grid; gap: 2px; }
+.acct-list li { display: flex; align-items: center; gap: 4px; }
+.acct-row {
+  display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 8px; border: 0; border-radius: var(--r-sm, 6px);
+  background: none; color: var(--strong); font: inherit; text-align: left;
+}
+button.acct-row { cursor: pointer; }
+button.acct-row:hover, .acct-row[aria-current] { background: var(--tint-hi); }
+button.acct-row:focus-visible { outline: 2px solid var(--line-focus); outline-offset: -2px; }
+.acct-row .avatar { width: 28px; height: 28px; flex: none; }
+.acct-who { display: grid; flex: 1; min-width: 0; }
+.acct-who strong, .acct-who small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acct-who strong { font-weight: 500; }
+.acct-who small, .acct-here { color: var(--muted); font-size: var(--fs-12); }
+.acct-here { flex: none; }
+.acct-tab { flex: none; color: var(--faint); }
+.acct-note { margin: 0 0 0.5rem; font-size: var(--fs-13); }
+.acct-back { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; }
+.acct-back .label-link { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; text-decoration: underline; }
+.alert-stack strong { display: block; }
 
 .menu-btn { display: none !important; }
 .menu-btn small { font-size: var(--fs-12); color: var(--muted); font-variant-numeric: tabular-nums; }

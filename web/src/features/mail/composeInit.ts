@@ -31,9 +31,9 @@ function quoted(d: MessageDetail): string {
   }
 }
 
-export function newCompose(to: Address[] = [], more: { cc?: Address[]; subject?: string } = {}): ComposeInit {
+export function newCompose(to: Address[] = [], more: { cc?: Address[]; subject?: string; link?: string } = {}): ComposeInit {
   const body = { to, html: `<p><br></p>${SIG}`, ...(more.cc?.length ? { cc: more.cc } : {}), ...(more.subject ? { subject: more.subject } : {}) };
-  return { key: nextKey++, title: t("compose.new"), body, attachments: [], focus: to.length ? "body" : "to" };
+  return { key: nextKey++, title: t("compose.new"), body, attachments: [], focus: to.length ? "body" : "to", ...(more.link ? { link: more.link } : {}) };
 }
 
 /**

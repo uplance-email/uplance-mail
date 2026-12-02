@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,6 +21,8 @@ func (s *Server) registerCore() {
 	s.Public("POST /api/auth/prelogin", s.handlePrelogin)
 	s.Public("POST /api/auth/login", s.handleLogin)
 	s.Public("POST /api/auth/logout", s.handleLogout)
+	s.Public("POST /api/auth/logout-all", s.handleLogoutAll)
+	s.Public("GET /api/auth/accounts", s.handleAccounts)
 	s.User("GET /api/me", s.handleMe)
 	s.Public("GET /api/session", s.handleSession)
 	s.User("GET /api/events", s.handleEvents)
@@ -114,6 +117,25 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, token stri
 			eff = &plain
 		}
 	}
+	slot := slotOf(r)
+	// An account is signed in in one slot of a browser at most: signing in
+	// again to one that another slot holds ends the new session, and the
+	// app switches to that slot instead.
+	if other := s.otherSlotOf(r, slot, u.ID); other >= 0 {
+		if err := s.endSession(r.Context(), token); err != nil {
+			s.log.Warn("ending a duplicate session failed", "user", u.ID, "err", err)
+		}
+		s.WriteError(w, r, &Error{Status: http.StatusConflict, Code: "account_signed_in",
+			Message: "This account is already signed in in this browser.", Fields: map[string]string{"slot": strconv.Itoa(other)}})
+		return
+	}
+	// A session this slot held before (another sign-in in the same slot)
+	// ends: its cookie is about to be replaced, nothing could use it again.
+	if old := s.slotToken(r, slot); old != "" && old != token {
+		if err := s.endSession(r.Context(), old); err != nil {
+			s.log.Warn("ending the slot's previous session failed", "err", err)
+		}
+	}
 	user := NewUserDTO(eff)
 	user.IsAdmin, user.StaffRole = u.IsAdmin, u.StaffRole
 	s.passwordInitial(r, &user)
@@ -125,31 +147,18 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, token stri
 		}
 		dto.Keys = m
 	}
-	s.setSessionCookie(w, token, s.cfg.SessionTTL)
+	s.setSlotCookie(w, slot, token)
 	JSON(w, http.StatusOK, dto)
 }
 
-func (s *Server) setSessionCookie(w http.ResponseWriter, token string, ttl time.Duration) {
-	c := &http.Cookie{
-		Name:     s.SessionCookieName(),
-		Value:    token,
-		Path:     "/", // required by the __Host- prefix, and no Domain
-		HttpOnly: true,
-		Secure:   s.cfg.CookieSecure,
-		SameSite: http.SameSiteLaxMode,
-		MaxAge:   int(ttl.Seconds()),
-	}
-	if token == "" {
-		c.MaxAge = -1
-	}
-	http.SetCookie(w, c)
+// ClearSessionCookie signs the browser out of the request's account (the
+// account was deleted, …); the other accounts of the browser stay.
+func (s *Server) ClearSessionCookie(w http.ResponseWriter, r *http.Request) {
+	s.setSlotCookie(w, slotOf(r), "")
 }
 
-// ClearSessionCookie signs the browser out (the account was deleted, …).
-func (s *Server) ClearSessionCookie(w http.ResponseWriter) { s.setSessionCookie(w, "", 0) }
-
-// SessionCookieName is the session cookie's name: SessionCookieSecure with
-// Secure cookies, else SessionCookie.
+// SessionCookieName is the session cookie's name (of account slot 0,
+// accounts.go): SessionCookieSecure with Secure cookies, else SessionCookie.
 func (s *Server) SessionCookieName() string {
 	if s.cfg != nil && s.cfg.CookieSecure {
 		return SessionCookieSecure
@@ -157,31 +166,31 @@ func (s *Server) SessionCookieName() string {
 	return SessionCookie
 }
 
-// SessionToken is the session token the request carries. With Secure
-// cookies only the __Host- cookie counts: a cookie of the plain name may
-// have been planted by a sibling host (Domain=<parent>) and is ignored,
-// however many arrive.
+// SessionToken is the session token of the account slot the request acts
+// as (accounts.go). With Secure cookies only the __Host- cookie counts: a
+// cookie of the plain name may have been planted by a sibling host
+// (Domain=<parent>) and is ignored, however many arrive.
 func (s *Server) SessionToken(r *http.Request) string {
-	name := s.SessionCookieName()
-	for _, c := range r.Cookies() {
-		if c.Name == name && c.Value != "" {
-			return c.Value
-		}
-	}
-	return ""
+	return s.slotToken(r, slotOf(r))
 }
 
-// dropLegacyCookie deletes a session cookie of the plain name that a
+// dropLegacyCookie deletes session cookies of the plain names that a
 // browser still sends after the switch to __Host- (host-only, the way the
-// app set it; a planted Domain cookie cannot be deleted from here, and is
+// app set them; a planted Domain cookie cannot be deleted from here, and is
 // ignored anyway).
 func (s *Server) dropLegacyCookie(w http.ResponseWriter, r *http.Request) {
 	if s.cfg == nil || !s.cfg.CookieSecure {
 		return
 	}
-	if c, err := r.Cookie(SessionCookie); err == nil && c.Value != "" {
-		http.SetCookie(w, &http.Cookie{Name: SessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: true,
-			SameSite: http.SameSiteLaxMode})
+	for i := range MaxAccountSlots {
+		name := SessionCookie
+		if i > 0 {
+			name += "_" + strconv.Itoa(i)
+		}
+		if c, err := r.Cookie(name); err == nil && c.Value != "" {
+			http.SetCookie(w, &http.Cookie{Name: name, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: true,
+				SameSite: http.SameSiteLaxMode})
+		}
 	}
 }
 
@@ -245,19 +254,18 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) error {
 	return s.SignIn(w, r, cr, "", token, sess, u, err)
 }
 
-// handleLogout ends the session. It deliberately needs no CSRF token (the
-// worst a forged request can do is sign the user out, and cross-site posts
-// are already refused), so a plain <form method="post"> works too.
+// handleLogout ends the session of the request's account slot (the other
+// accounts of the browser stay signed in; POST /api/auth/logout-all ends
+// them all). It deliberately needs no CSRF token (the worst a forged
+// request can do is sign the user out, and cross-site posts are already
+// refused), so a plain <form method="post"> works too.
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) error {
 	if tok := s.SessionToken(r); tok != "" {
-		if s.keys != nil {
-			s.keys.Forget(auth.SessionID(tok))
-		}
-		if err := s.auth.Logout(r.Context(), tok); err != nil {
+		if err := s.endSession(r.Context(), tok); err != nil {
 			return err
 		}
 	}
-	s.setSessionCookie(w, "", 0)
+	s.ClearSessionCookie(w, r)
 	if strings.Contains(r.Header.Get("Accept"), "text/html") {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return nil

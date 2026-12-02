@@ -1,7 +1,8 @@
 // Calls to internal/webmail. Everything goes through @/api except the
 // upload, which needs XMLHttpRequest for progress events.
 
-import { api, ApiError, query, type Page } from "@/api";
+import { accountHeaders, api, ApiError, fetchAs, query, withAccount, type Page } from "@/api";
+import { ACCOUNT_HEADER } from "@/api/account";
 import { onSealedSuggestionsReady, sealedSuggestions } from "@/features/contacts/backend";
 import type {
   Address, ComposeBody, Identity, Mailbox, Message, MessageDetail, MoveResult, ScheduledItem, SendResult, SnoozeResult, Thread, Upload,
@@ -138,7 +139,7 @@ export type SealedAppend = {
 export async function fetchStored(id: number, signal?: AbortSignal): Promise<{ data: Uint8Array; sealed: boolean }> {
   let res: Response;
   try {
-    res = await fetch(`/api/mail/messages/${id}/raw`, { credentials: "same-origin", cache: "no-store", signal });
+    res = await fetchAs(`/api/mail/messages/${id}/raw`, { cache: "no-store", signal });
   } catch (e) {
     if (e instanceof DOMException && e.name === "AbortError") throw e;
     throw new ApiError(0, "network", "Cannot reach the server. Check your connection and try again.");
@@ -157,8 +158,9 @@ export async function fetchStored(id: number, signal?: AbortSignal): Promise<{ d
   return { data: new Uint8Array(await res.arrayBuffer()), sealed: res.headers.get("X-Sealed") === "1" };
 }
 
-export const rawUrl = (id: number) => `/api/messages/${id}/raw`;
-export const partUrl = (id: number, part: string) => `/api/messages/${id}/attachments/${encodeURIComponent(part)}`;
+// Links the browser follows itself: they name this page's account (api/account.ts).
+export const rawUrl = (id: number) => withAccount(`/api/messages/${id}/raw`);
+export const partUrl = (id: number, part: string) => withAccount(`/api/messages/${id}/attachments/${encodeURIComponent(part)}`);
 
 // ── Upload with progress ────────────────────────────────────────────────────
 
@@ -177,9 +179,13 @@ function xhrUpload(file: File, token: string, onProgress: (fraction: number) => 
     xhr.open("POST", "/api/attachments");
     xhr.setRequestHeader("X-CSRF-Token", token);
     xhr.setRequestHeader("Accept", "application/json");
+    for (const [k, v] of Object.entries(accountHeaders())) xhr.setRequestHeader(k, v);
     xhr.responseType = "json";
     xhr.upload.onprogress = e => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
     xhr.onload = () => {
+      // Answered as another account (a header dropped on the way): never this page's upload.
+      const echoed = xhr.getResponseHeader(ACCOUNT_HEADER);
+      if (echoed !== null && echoed !== accountHeaders()[ACCOUNT_HEADER]) return reject(new ApiError(0, "account_mismatch", UPLOAD_FAILED));
       if (xhr.status >= 200 && xhr.status < 300) return resolve(xhr.response as Upload);
       const body = xhr.response as { error?: { code?: string; message?: string } } | null;
       reject(new ApiError(xhr.status, body?.error?.code ?? `http_${xhr.status}`, body?.error?.message ?? UPLOAD_FAILED));

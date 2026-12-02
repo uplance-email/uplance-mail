@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { api, errorMessage } from "@/api";
+import { api, errorMessage, withAccount } from "@/api";
 import { AppPage } from "@/app/AppPage";
 import { useConfirm, useToast } from "@/components/providers";
 import {
@@ -156,7 +156,7 @@ function SettingsTab({ domain, limits }: { domain: Domain; limits: Limits }) {
       </Section>
       <Section title={t("apps.title")} icon="phone" text={t("settings.appsText")}>
         <ButtonRow>
-          <a className="btn btn-ghost" href="/api/domains/mobileconfig" download>{t("settings.appleProfile")}</a>
+          <a className="btn btn-ghost" href={withAccount("/api/domains/mobileconfig")} download>{t("settings.appleProfile")}</a>
         </ButtonRow>
       </Section>
       {domain.role !== "admin" && domain.kind === "user" && (
