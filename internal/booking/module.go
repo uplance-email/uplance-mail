@@ -52,8 +52,11 @@
 // Mail to visitors (mail.go) comes from noreply@<system domain> with fixed
 // subjects and nothing a visitor typed. It is submit.SourceBooking mail on
 // behalf of the owner: the outbound queue applies the owner's account
-// status, suspension, flag hold, sending limits, spam scan and bounce
-// count, and masks the visitor's address once delivered. A page's title,
+// status, suspension, flag hold and spam scan, and masks the visitor's
+// address once done. Mail to confirmed visitors also counts against the
+// owner's sending limits and bounce flag; the request mail (to an
+// unverified address, submit.SourceBookingRequest) does not: its bounces
+// pause the owner's booking requests instead (pause.go). A page's title,
 // description and location pass the spam checks when saved
 // (submit.TextScanner). The form needs the sign-up's human check
 // (accounts.HumanCheck, Turnstile action "booking") and is limited per
