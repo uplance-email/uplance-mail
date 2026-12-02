@@ -478,6 +478,7 @@ export async function finishSignIn(info: SessionInfo, onStep?: OnStep): Promise<
     if (recoveryKey) return { ...info, recoveryKey };
   } catch (e) {
     console.warn("mailbox not unlocked at sign-in", e);
+    return { ...info, keyError: e }; // the next screen says why (features/keys/keyFailure.ts)
   } finally {
     wipe(keys);
   }

@@ -3,7 +3,9 @@
 // user confirmed the address shown.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { SessionInfo } from "@/api/session";
 import { t as tAuth } from "@/features/auth/i18n";
+import { keySetupProblem } from "@/features/keys/keyFailure";
 import { setConfirmer, type ConfirmRequest } from "./keys";
 import { setTabUser, signIn, strictAddress } from "./unlock";
 
@@ -67,9 +69,11 @@ describe("the address a new key certifies (pre-audit L2)", () => {
     const paths = server("ceo@uplance.email");
     const confirm = vi.fn(() => false);
     answer(confirm);
-    await signIn("alice@uplance.email", "correct horse battery staple");
+    const r = await signIn("alice@uplance.email", "correct horse battery staple");
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(paths).not.toContain("/api/keys/setup");
+    // The sign-in goes on, and the next screen can say why there is no key (C4).
+    expect(keySetupProblem((r as SessionInfo).keyError)).toBe(tAuth("keys.addressRefused"));
   }, 60_000);
 
   // Review F7: the server's string is checked strictly, and only that

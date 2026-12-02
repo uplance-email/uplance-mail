@@ -15,6 +15,7 @@ import { closeEvents, reopenEvents } from "./events";
 import { forgetKeys, restoreKeys, setTabUser, type KeyMaterial } from "@/crypto/unlock";
 // Adds the paired address's user ID to the account key at every unlock.
 import "@/crypto/uidsync";
+import { keySetupProblem } from "@/features/keys/keyFailure";
 import { HOME_PATH, nextPath } from "./nextPath";
 import { tidyServiceWorker } from "./serviceWorker";
 
@@ -233,7 +234,15 @@ export type User = {
  * it signs the user in). recoveryKey comes once, from the sign-in that made
  * the account's key (docs/E2EE.md): the app shows it before anything else.
  */
-export type SessionInfo = { user: User; csrfToken: string; recoveryKey?: string; keys?: KeyMaterial };
+export type SessionInfo = {
+  user: User; csrfToken: string; recoveryKey?: string; keys?: KeyMaterial;
+  /**
+   * Not from the server: why the browser did not make or open the account
+   * key at this sign-in (crypto/unlock.ts finishSignIn; the sign-in itself
+   * went on). The next screen says it (features/keys/keyFailure.ts).
+   */
+  keyError?: unknown;
+};
 
 /** Why a recovery key is shown: a new account key, or a password reset that made a new key generation. */
 export type RecoveryReason = "new" | "reset";
@@ -262,6 +271,12 @@ export type Session = SessionState & {
   /** Done with the recovery key (saved and confirmed). */
   clearRecoveryKey: () => void;
   /**
+   * Why the account key was not made or opened at this sign-in, when the
+   * user can act on it (e.g. the address confirmation was cancelled); null
+   * otherwise. Shown by the screen after the sign-in (ResetNotice.tsx).
+   */
+  keyProblem: string | null;
+  /**
    * The session ended while a compose window held the switch to the sign-in
    * page (api/client.ts onSignOut): the keys and everything decrypted are
    * gone already, and the mailbox views are not shown, only that window's
@@ -281,6 +296,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [recoveryKey, setRecoveryKey] = useState<PendingRecoveryKey | null>(null);
   const [stateRef] = useState(() => ({ status: "loading" as SessionState["status"], restricted: false }));
   const [signOutHeld, setSignOutHeld] = useState(false);
+  const [keyProblem, setKeyProblem] = useState<string | null>(null);
   const showRecoveryKey = useCallback((key: string, reason: RecoveryReason = "new") => setRecoveryKey({ key, reason }), []);
   const clearRecoveryKey = useCallback(() => setRecoveryKey(null), []);
 
@@ -289,6 +305,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setTabUser(info.user);
     setSignOutHeld(false);
     if (info.recoveryKey) setRecoveryKey({ key: info.recoveryKey, reason: reason ?? "new" });
+    setKeyProblem(keySetupProblem(info.keyError));
     stateRef.status = "authenticated";
     stateRef.restricted = !!info.user.passwordChangeRequired;
     setState({ status: "authenticated", user: info.user });
@@ -300,6 +317,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const drop = useCallback(() => {
     void forgetKeys(false); // local only: the session is gone (or logout already told the server)
+    setKeyProblem(null);
     setTabUser(null);
     setSignOutHeld(false);
     setCsrfToken(null);
@@ -391,8 +409,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
   const endSignOutHold = useCallback(() => setSignOutHeld(false), []);
 
-  const value = useMemo<Session>(() => ({ ...state, logout, logoutAll, refresh, adopt, recoveryKey, showRecoveryKey, clearRecoveryKey, signOutHeld, holdSignedOut, endSignOutHold }),
-    [state, logout, logoutAll, refresh, adopt, recoveryKey, showRecoveryKey, clearRecoveryKey, signOutHeld, holdSignedOut, endSignOutHold]);
+  const value = useMemo<Session>(() => ({ ...state, logout, logoutAll, refresh, adopt, recoveryKey, showRecoveryKey, clearRecoveryKey, keyProblem, signOutHeld, holdSignedOut, endSignOutHold }),
+    [state, logout, logoutAll, refresh, adopt, recoveryKey, showRecoveryKey, clearRecoveryKey, keyProblem, signOutHeld, holdSignedOut, endSignOutHold]);
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

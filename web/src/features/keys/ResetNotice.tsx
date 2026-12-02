@@ -73,6 +73,10 @@ function ResetNoticePage({ notice, revoked, totp, onAnswered, onDone, onSeen }: 
   notice: Notice | null; revoked: boolean; totp: boolean; onAnswered: (revoked: boolean, totp: boolean) => void; onDone: () => void; onSeen: () => void;
 }) {
   const t = useT();
+  // Why this sign-in made no account key (the address confirmation was
+  // cancelled, ...): said here, the first screen after it (keyFailure.ts).
+  const { keyProblem } = useSession();
+  const problem = keyProblem && <Alert tone="warn" icon="key">{keyProblem}</Alert>;
   const toast = useToast();
   const [busy, setBusy] = useState<"revoke" | "ok" | null>(null);
 
@@ -97,6 +101,7 @@ function ResetNoticePage({ notice, revoked, totp, onAnswered, onDone, onSeen }: 
         <title>{`${t("rn.totpTitle")} · ${BRAND}`}</title>
         <AuthCard title={t("rn.totpTitle")}>
           <div className="stack rn">
+            {problem}
             <Alert tone="warn" icon="lock">{t("rn.totpRemoved")}</Alert>
             <div className="rn-actions">
               <ButtonLink to="/settings/security" variant="primary" block onClick={onSeen}>{t("rn.totpSetUp")}</ButtonLink>
@@ -115,6 +120,7 @@ function ResetNoticePage({ notice, revoked, totp, onAnswered, onDone, onSeen }: 
         <title>{`${title} · ${BRAND}`}</title>
         <AuthCard title={title}>
           <div className="stack rn">
+            {problem}
             <Alert tone="info">{t("rn.revoked")}</Alert>
             {totp && <Alert tone="warn" icon="lock">{t("rn.totpRemoved")}</Alert>}
             <div className="rn-actions">
@@ -145,6 +151,7 @@ function ResetNoticePage({ notice, revoked, totp, onAnswered, onDone, onSeen }: 
       <title>{`${title} · ${BRAND}`}</title>
       <AuthCard title={title} text={t(notice.initial ? "rn.textInitial" : "rn.text", { date: date(notice.at) })}>
         <div className="stack rn">
+          {problem}
           <Alert tone="warn" icon="lock">{t("rn.why")}</Alert>
           {groups.length === 0 ? <p className="rn-none">{t("rn.nothing")}</p> : groups.map(g => (
             <section key={g.title} className="rn-group">
