@@ -9,7 +9,8 @@ import (
 // GET /robots.txt and GET /sitemap.xml for search engines. The sitemap lists
 // the public pages; robots.txt allows them, keeps crawlers out of the app,
 // the API, the administration, the sign-in pages and personal links
-// (invites /r/, secure messages /s/, unsubscribe /u/) and names the sitemap.
+// (invites /r/, secure messages /s/, unsubscribe /u/, booking pages /book/)
+// and names the sitemap.
 // Absolute URLs use the configured public URL, never the request's Host
 // header. Over Tor robots.txt disallows everything and there is no sitemap:
 // the onion address is not meant to be indexed.
@@ -54,7 +55,7 @@ var robotsDisallow = []string{
 	"/api/", "/dav", "/admin", "/mail", "/settings", "/calendar", "/contacts", "/domains",
 	"/notices", "/mitteilungen", "/help/requests/",
 	"/login", "/signup", "/forgot", "/reset", "/setup", "/verify",
-	"/r/", "/s/", "/u/",
+	"/r/", "/s/", "/u/", "/book/",
 }
 
 // siteOrigin is the canonical origin for robots.txt and the sitemap: the
