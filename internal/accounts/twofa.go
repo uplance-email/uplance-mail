@@ -111,7 +111,12 @@ func (h *handler) webHosts() []string {
 	if u, err := url.Parse(cfg.PublicURL); err == nil && u.Hostname() != "" {
 		hosts = append(hosts, u.Hostname())
 	}
-	hosts = append(hosts, split(cfg.Getenv("UPLANCEMAIL_ACME_DOMAINS"))...)
+	for _, n := range split(cfg.Getenv("UPLANCEMAIL_ACME_DOMAINS")) {
+		// The captcha origin never runs the web app (captcha.go).
+		if !strings.EqualFold(n, h.captchaSite.hostname) {
+			hosts = append(hosts, n)
+		}
+	}
 	hosts = append(hosts, cfg.WebRedirectHosts()...)
 	if cfg.IsDev() {
 		hosts = append(hosts, "localhost")
