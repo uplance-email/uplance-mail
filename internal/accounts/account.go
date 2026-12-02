@@ -174,7 +174,7 @@ func (h *handler) deleteAccount(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	h.audit(ctx, store.AuditEntry{Action: "account.delete", Target: u.Email, Detail: map[string]any{"userId": u.ID}})
-	h.a.API.ClearSessionCookie(w)
+	h.a.API.ClearSessionCookie(w, r)
 	httpapi.NoContent(w)
 	return nil
 }

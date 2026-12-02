@@ -923,6 +923,18 @@ func (s *Service) openSession(ctx context.Context, u *store.User, c Client) (tok
 // (at most one write per session every few minutes), but never past
 // SessionMaxAge after the session was created.
 func (s *Service) Session(ctx context.Context, token string) (*store.User, *store.Session, error) {
+	return s.session(ctx, token, true)
+}
+
+// Peek is Session without sliding the expiry: for looking at a session the
+// request does not act as (the other accounts signed in in the same
+// browser, httpapi accounts.go), so that looking never keeps an idle
+// session alive.
+func (s *Service) Peek(ctx context.Context, token string) (*store.User, *store.Session, error) {
+	return s.session(ctx, token, false)
+}
+
+func (s *Service) session(ctx context.Context, token string, touch bool) (*store.User, *store.Session, error) {
 	if token == "" {
 		return nil, nil, ErrNoSession
 	}
@@ -946,7 +958,7 @@ func (s *Service) Session(ctx context.Context, token string) (*store.User, *stor
 	} else if err != nil {
 		return nil, nil, err
 	}
-	if now.Sub(sess.LastSeenAt) > 5*time.Minute {
+	if touch && now.Sub(sess.LastSeenAt) > 5*time.Minute {
 		sess.LastSeenAt, sess.ExpiresAt = now, s.sessionExpiry(sess.CreatedAt, now)
 		if err := s.st.TouchSession(ctx, sess.ID, sess.ExpiresAt); err != nil {
 			s.log.Warn("session touch failed", "err", err)
