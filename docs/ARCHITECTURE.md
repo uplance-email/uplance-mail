@@ -82,7 +82,7 @@ degrade to a neutral result or queue without sending. All network access sits be
 | `delivery.AddressHook`, `Service.SetAddressHook` (claims recipients before normal lookup, e.g. SRS bounces) | `internal/delivery/delivery.go` | rules |
 | `delivery.Rules` (`Plan(ctx, RuleInput) (*Plan, error)`), `Plan{Discard, Mailbox, SpecialUse, Flags, Keywords, After(ctx, tx, msg)}`, `Service.SetRules` | `internal/delivery/delivery.go` | rules → `a.Delivery.SetRules` |
 | `delivery.Service.Resolve`, `Deliver(ctx, Envelope, *store.Prepared)`, `UserRoute`, `HasRoom` | `internal/delivery/delivery.go` | smtpin, outbound (local recipients, DSN) |
-| `submit.Submitter` (`Submit`, `SubmitTx`), `Submission{Kind: KindUser/KindForward/KindSystem, ...}`, `ErrUnavailable`, `ErrSenderRefused`, `ErrNoRecipients`, `*LimitError`, `*RecipientError`, `Switch` | `internal/submit/submit.go` | outbound implements (`a.Outbound.Set`); webmail, rules, delivery call `a.Outbound` |
+| `submit.Submitter` (`Submit`, `SubmitTx`), `Submission{Kind: KindUser/KindForward/KindSystem, ...}`, `SourceBooking` + `OnBehalf` (system mail on behalf of a user: the user's checks, scan, bounces; recipient masked once done), optional `TextScanner` (`Switch.ScanText`), `ErrUnavailable`, `ErrSenderRefused`, `ErrNoRecipients`, `*LimitError`, `*RecipientError`, `Switch` | `internal/submit/submit.go` | outbound implements (`a.Outbound.Set`); webmail, rules, delivery call `a.Outbound` |
 | `httpapi.Server.Public/User/Admin/Handle`, `HandleHost` (a whole host for another handler), `HandlerFunc`, `UserFrom`, `SessionFrom`, `Decode`, `JSON`, `NoContent`, `Error` + `BadRequest`/`Invalid`/`Conflict`/`ErrNotFound`…, `PathInt64`, `PageParams`, `NewPage`, `Page[T]`, `ClientIP`, `StartSession` | `internal/httpapi/httpapi.go`, `core_handlers.go` | every HTTP feature → `a.API` |
 | `httpapi.EventStream` (`NewEventStream`, `Send`, `Ping`), `GET /api/events` | `internal/httpapi/sse.go` | core; features publish on the bus instead |
 | `events.Bus.Subscribe/SubscribeAll/Publish`, `Subscription.C/Overflowed/Close`, `Event`, `Type` | `internal/events/events.go` | imap (IDLE), SSE; any feature may publish `"<module>.<what>"` |
@@ -579,7 +579,7 @@ IMAP mapping (LIST, SELECT, FETCH, STORE, COPY/MOVE, EXPUNGE, SEARCH, CONDSTORE/
   double booking).
 - **Zero-access.** Calendars are sealed (docs/E2EE.md "Booking pages"), so the server cannot check them. Per page
   the owner may switch on free/busy: their browser (`features/booking/freebusy.ts`) uploads only start and end of
-  the busy times of the chosen calendars for the bookable window (`PUT /api/booking/pages/{id}/busy`, at most 5,000
+  the busy times of the chosen calendars for the bookable window, clipped to the page's weekly hours plus buffers (`PUT /api/booking/pages/{id}/busy`, at most 5,000
   merged intervals, replaced each time; all-day events are left out), when the calendar or the booking settings
   open, after calendar changes and after unlocking. Off (default) or before the first upload, a page avoids only
   bookings. What a visitor types (name, address, note) is sealed to the owner's active key
@@ -587,24 +587,40 @@ IMAP mapping (LIST, SELECT, FETCH, STORE, COPY/MOVE, EXPUNGE, SEARCH, CONDSTORE/
   browser opens it. The plaintext address is also kept in `booking_bookings.email` (with the visitor's language and
   zone) until the slot is over or cancelled, for the confirmation, reminder and cancellation mails
   (`worker.go`). Pages need an account key (`no_key`); a booking for an owner without one is refused.
-- **Mail.** The owner gets a notice with an `.ics` (`METHOD:PUBLISH`, the cancellation `METHOD:CANCEL` with the
-  same UID) sealed into their inbox (`SealFor` + `tx.AppendMessage`, like delivered mail), in the same transaction
-  as the booking. The visitor gets a confirmation (with `.ics` and the cancel link `<PUBLIC_URL>/book/cancel#<token>`;
-  the token is only in the fragment, stored as SHA-256), a reminder 24 h before (bookings made more than 26 h
-  ahead) and cancellation mails: from `noreply@<system domain>`, null envelope sender, fixed text (page title,
-  time, location; nothing the visitor typed), `KindSystem` on behalf of the owner, so it counts against the
-  owner's sending limits; over them the booking is refused (`503 booking_unavailable`). The web app adds new
-  bookings to the owner's calendar in one click (`GET /api/booking/bookings?pending=1`, then
-  `POST .../added`).
-- **Anti-abuse.** The sign-up's Turnstile check (`accounts.HumanCheck`; production without a secret keeps
-  booking closed), a honeypot field, memory limits per client network (`booking.client_per_hour`, 10, every
-  attempt counts), per recipient address (`booking.rcpt_per_day`, 3, hashed, lower case, without `+tag`) and in
-  all (`booking.per_hour`, 200), and per page from the stored rows (`booking.page_per_day`, 20 bookings made in 24
-  hours). Pages of accounts that are not active answer 404. No IP address is stored.
+- **Double opt-in.** `POST .../book` holds the slot for 30 minutes (`status = 'held'`, `hold_until`) and mails the
+  visitor one message with fixed text: the time, the confirm link `<PUBLIC_URL>/book/confirm#<token>` and an
+  opt-out link, nothing the owner or the visitor wrote. The owner's notice is made and sealed at that moment
+  (`booking_bookings.notice`, an OpenPGP message to their key) but filed only on confirmation
+  (`store.PrepareClientSealed` + `tx.AppendMessage`). Confirming makes it a booking: the page's title and location
+  are frozen on the row, the visitor gets the confirmation (with `.ics` and the cancel link
+  `<PUBLIC_URL>/book/cancel#<token>`; tokens live only in URL fragments, stored as SHA-256), and it counts for the
+  caps. Unconfirmed holds expire (worker) and count only for the abuse limits.
+- **Mail.** Notices to the owner carry an `.ics` (`METHOD:PUBLISH`; cancellations `METHOD:CANCEL`, same UID);
+  what the visitor typed is marked as unchecked. Visitor mail (request, confirmation, a reminder 24 h before for
+  bookings made more than 26 h ahead, cancellation) comes from `noreply@<system domain>` with a null envelope sender
+  and fixed subjects, and is `submit.SourceBooking` mail on behalf of the owner: outbound refuses it while the
+  account is not active, suspended or flagged, charges the owner's sending limits, scans it like the owner's own
+  mail and counts its bounces; once delivered the recipient is masked to its domain in `outbound_rcpts`, the
+  delivery log, bus events and the process log. A refused request or confirmation is `503 booking_unavailable`;
+  a refused reminder or cancellation mail is dropped (the cancellation stands). Title, description and location
+  pass the spam checks when a page is saved (`Switch.ScanText`, 422 `content_refused`). The web app adds new
+  bookings to the owner's calendar in one click (`GET /api/booking/bookings?pending=1`, then `POST .../added`).
+- **Anti-abuse.** The sign-up's Turnstile check bound to the action `booking` (`accounts.HumanCheck`; production
+  without a secret or captcha origin keeps booking closed), a honeypot field, memory limits per client network
+  (`booking.client_per_hour`, 10), per owner (`booking.owner_per_hour`, 20) and in all (`booking.per_hour`, 200);
+  per recipient address in `booking_rcpt_events` (`booking.rcpt_per_day`, 3; an HMAC of the address normalised like
+  `referral.CanonicalAddress`, key in the setting `booking.mac_key`, rows pruned after 48 h); opt-outs in
+  `booking_optout` (the HMAC; requests to such an address get the normal answer and nothing is stored or sent);
+  confirmed bookings per page (`booking.page_per_day`, 20) and per owner (`booking.owner_per_day`, 50, rate events
+  that survive deleted pages); page creations and deletions per account (`booking.page_changes_per_day`, 10). A
+  deleted or renamed slug stays blocked for other accounts for 30 days (`booking_slug_holds`); the reserved list
+  covers route words, service words and brand names. The public page shows a report link to `abuse@<system
+  domain>`. Pages of accounts that are not active answer 404. No IP address is stored.
 - **Plan limit.** `booking_tier_limits` (-1 = unlimited; `/admin/tiers`), tiers without a row the setting
   `booking.max_pages` (default 1); migration 0001 gives business 10 and business_pro unlimited
   (docs/BILLING.md). After a downgrade the newest pages beyond the limit stay but take no bookings (`overLimit`).
-- **Retention.** The visitor's address, language and zone go when the slot ends (at once on cancellation); a
+- **Retention.** Unconfirmed requests go after 30 minutes with everything they held. The visitor's address,
+  language and zone go when the slot ends (at once on cancellation); a
   booking row (times, status, sealed details) 90 days after the slot; uploaded busy times a day after they
   ended. The owner's notices stay in their mailbox. Audit entries (`booking.page.*`, `booking.cancel`) name
   ids and slugs only.
