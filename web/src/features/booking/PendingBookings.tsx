@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, isApiError } from "@/api";
 import { useToast } from "@/components/providers";
 import { Alert, Button } from "@/components/ui";
-import { addToCalendar, dismissPending, pendingDismissed } from "./bookings";
+import { addPendingToCalendar, dismissPending, pendingDismissed } from "./bookings";
 import { useT } from "./i18n";
 import type { BookingDTO } from "./types";
 import "./booking.css";
@@ -32,7 +32,7 @@ export function PendingBookings({ refreshKey = 0, onAdded }: { refreshKey?: numb
   async function addAll() {
     setBusy(true);
     try {
-      const n = await addToCalendar(items);
+      const n = await addPendingToCalendar();
       toast(t("b.addedToast", { count: n }));
       setItems([]);
       onAdded?.();

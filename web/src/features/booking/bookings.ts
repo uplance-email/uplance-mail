@@ -48,6 +48,17 @@ export async function addToCalendar(items: BookingDTO[]): Promise<number> {
   return n;
 }
 
+/**
+ * Adds the bookings the server still lists as not in the calendar. Reads the
+ * list again first: a prompt shown earlier may be stale (a booking added from
+ * its row or in another tab since), and adding that one again would make a
+ * second event.
+ */
+export async function addPendingToCalendar(): Promise<number> {
+  const r = await api.get<{ items: BookingDTO[] }>("/api/booking/bookings?pending=1");
+  return addToCalendar(Array.isArray(r?.items) ? r.items : []);
+}
+
 const DISMISS_KEY = "booking.pendingDismissed";
 let dismissedHere = false;
 

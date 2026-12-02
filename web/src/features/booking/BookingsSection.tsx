@@ -64,7 +64,7 @@ export function BookingsSection({ pages, refreshKey, onChanged }: { pages: PageD
     try {
       const n = await addToCalendar([b]);
       toast(t("b.addedToast", { count: n }));
-      load();
+      onChanged(); // also refreshes the pending prompt, which would add it again
     } catch (e) {
       toast.error(isApiError(e, "no_calendar") ? t("b.noCalendar") : e);
     } finally {
