@@ -349,7 +349,7 @@ func TestMultiAccountStaffNeedsExplicitSlot(t *testing.T) {
 // domain) treat an administrator as an ordinary user when several accounts
 // are signed in and the request names no slot.
 func TestMultiAccountStaffPowersNeedExplicitSlot(t *testing.T) {
-	m := newMultiEnv(t) // alice (administrator) in slot 0, bob in slot 1
+	m := newMultiEnv(t)                                   // alice (administrator) in slot 0, bob in slot 1
 	const route = "/api/diagnostics/domains/uplance.test" // no owner: only an administrator sees it
 	if st := inSlot(m.browser, 0, "").Get(route, nil); st != http.StatusOK {
 		t.Fatalf("admin slot named: HTTP %d, want 200", st)

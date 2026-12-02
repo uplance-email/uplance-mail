@@ -12,8 +12,8 @@ import (
 
 	_ "uplancemail/internal/admin" // the admin route that deletes accounts
 	"uplancemail/internal/apptest"
-	"uplancemail/internal/httpapi"
 	"uplancemail/internal/discord"
+	"uplancemail/internal/httpapi"
 	"uplancemail/internal/store"
 )
 
