@@ -423,3 +423,10 @@ textarea.mc-editor { width: 100%; border: 0; background: none; resize: none; fon
   .mc-item .mc-when-long { display: none; }
   .mc-item .mc-when-short { display: inline; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+
+/* Invite banner above the inbox (InviteBanner.tsx) */
+.mc-invite { position: relative; display: flex; flex-direction: column; gap: 0.5rem; margin: 0.6rem 1rem; padding: 0.7rem 2.6rem 0.7rem 0.85rem; border: 1px solid var(--line); border-radius: var(--r-sm); font-size: var(--fs-13); color: var(--fg); }
+.mc-invite p { margin: 0; }
+.mc-invite-act { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
+.mc-invite-act small { font-size: var(--fs-12h); color: var(--muted); }
+.mc-invite-x { position: absolute; top: 0.3rem; right: 0.3rem; }

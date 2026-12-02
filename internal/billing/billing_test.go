@@ -1315,7 +1315,7 @@ func TestSetupCatalog(t *testing.T) {
 	for _, c := range f.callsTo("POST /v1/prices") {
 		amounts[c.Form.Get("lookup_key")] = c.Form.Get("unit_amount") + "/" + c.Form.Get("recurring[interval]")
 	}
-	if fmt.Sprint(amounts) != "map[uplance_business_monthly:1900/month uplance_business_pro_monthly:4900/month uplance_business_pro_yearly:49000/year uplance_business_yearly:19000/year]" {
+	if fmt.Sprint(amounts) != "map[uplance_business_monthly:2500/month uplance_business_pro_monthly:6900/month uplance_business_pro_yearly:69000/year uplance_business_yearly:25000/year]" {
 		t.Errorf("amounts %v", amounts)
 	}
 	// Idempotent.

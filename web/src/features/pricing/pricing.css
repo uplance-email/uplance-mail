@@ -64,7 +64,7 @@
 .pr-all-more a { color: var(--muted); text-decoration: underline; text-decoration-color: var(--disabled); text-underline-offset: 3px; }
 .pr-all-more a:hover { color: var(--fg-2); text-decoration-color: currentColor; }
 
-/* A price's term under it ("Erstes Jahr 190 €, danach monatlich 19 €, monatlich kündbar"). */
+/* A price's term under it ("Erstes Jahr 250 €, danach monatlich 25 €, monatlich kündbar"). */
 .pr-price-term { margin: 0.35rem 0 0; font-size: var(--fs-12h); line-height: 1.5; color: var(--fg-2); }
 
 /* Prices and contract terms (Art. 246a EGBGB): right under the cards. */

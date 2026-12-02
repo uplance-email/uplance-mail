@@ -14,7 +14,7 @@ package terms
 // Version is the version of the terms of use. Change it with every change
 // of the terms' content: new sign-ups store the version they accepted
 // (core migration 0014, store.Tx.RecordTermsAcceptance).
-const Version = "2026-11-28.2"
+const Version = "2026-12-02.1"
 
 // Sections of the terms that decisions cite. The value is the anchor on the
 // terms page: /nutzungsbedingungen#<id> (German) and /terms#<id> (English).

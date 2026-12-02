@@ -1,5 +1,5 @@
 // Mirrors the staff DTOs of internal/billing (paid plans through Stripe).
-// Amounts in minor units (1900 = 19,00 €).
+// Amounts in minor units (2500 = 25,00 €).
 
 import type { Price } from "@/features/pricing/types";
 

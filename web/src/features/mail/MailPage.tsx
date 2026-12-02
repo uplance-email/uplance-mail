@@ -28,6 +28,7 @@ import { composeHref, parsePrefill } from "./prefill";
 import { ScheduledList } from "./ScheduledList";
 import { Reader, type ReaderAction, type ReplyMode } from "./Reader";
 import { FolderDialog } from "./FolderDialog";
+import { InviteBanner } from "./InviteBanner";
 import { bodySearchCandidates, markIndexDirty, useHasKeyring, withMeta } from "./sealed";
 import type { ListItem, Mailbox, Message, MessageDetail, MoveResult, OutboxEvent, SendResult } from "./types";
 import { UndoSendToast, type PendingSend } from "./UndoSend";
@@ -528,7 +529,7 @@ export function MailPage() {
               mailboxes={mailboxes}
               toolbar={toolbar}
               empty={<NoMail role={role} search={isSearch} />}
-              banner={searchBanner}
+              banner={searchBanner ?? (role === "inbox" ? <InviteBanner /> : undefined)}
             />
           )}
         </section>

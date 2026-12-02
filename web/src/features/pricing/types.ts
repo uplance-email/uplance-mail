@@ -1,5 +1,5 @@
 // Mirrors the DTOs of internal/billing (paid plans through Stripe). Amounts
-// are in minor units (1900 = 19,00 €); count limits: -1 = unlimited; quota
+// are in minor units (2500 = 25,00 €); count limits: -1 = unlimited; quota
 // 0 = unlimited.
 
 export type Interval = "month" | "year";

@@ -7,7 +7,7 @@
 .pl-price b { font-size: 1.5rem; font-weight: 600; letter-spacing: -0.02em; color: var(--strong); font-variant-numeric: tabular-nums; }
 .pl-price small { flex-basis: 100%; font-size: var(--fs-12h); color: var(--faint); }
 .pl-notes { margin: 0; font-size: var(--fs-12h); line-height: 1.6; }
-/* The term of the chosen price ("Erstes Jahr 190 €, danach monatlich 19 €, monatlich kündbar"). */
+/* The term of the chosen price ("Erstes Jahr 250 €, danach monatlich 25 €, monatlich kündbar"). */
 .pl-term { margin: 0; font-size: var(--fs-13h); line-height: 1.55; color: var(--fg); overflow-wrap: anywhere; }
 /* Under "Your plan": cancel without signing in, the withdrawal instructions, the terms. */
 .pl-legal { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1.1rem; margin: 0; font-size: var(--fs-13h); color: var(--faint); }

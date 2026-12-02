@@ -20,11 +20,11 @@ export type Facts = {
   businessPro: Paid | null;
 };
 
-/** docs/BILLING.md "Plans" (minor units: 1900 = 19 €). */
+/** docs/BILLING.md "Plans" (minor units: 2500 = 25 €). */
 const FALLBACK: Facts = {
   free: { quotaBytes: 5 * GiB, maxDomains: 3, maxAliases: 20, maxMailboxes: 10 },
-  business: { quotaBytes: 100 * GiB, maxDomains: 25, maxAliases: 500, maxMailboxes: 25, month: 1900, year: 19000, currency: "eur" },
-  businessPro: { quotaBytes: 250 * GiB, maxDomains: 25, maxAliases: 500, maxMailboxes: -1, month: 4900, year: 49000, currency: "eur" },
+  business: { quotaBytes: 100 * GiB, maxDomains: 25, maxAliases: 500, maxMailboxes: 25, month: 2500, year: 25000, currency: "eur" },
+  businessPro: { quotaBytes: 250 * GiB, maxDomains: 25, maxAliases: 500, maxMailboxes: -1, month: 6900, year: 69000, currency: "eur" },
 };
 
 export function useFacts(): Facts {

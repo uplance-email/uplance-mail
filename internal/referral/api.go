@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -50,6 +51,9 @@ type DTO struct {
 	ReferredBytes int64  `json:"referredBytes"`
 	CapBytes      int64  `json:"capBytes"`
 	QualifyDays   int    `json:"qualifyDays"`
+	// PublicHost is the public web host (UPLANCEMAIL_PUBLIC_URL) the app
+	// names when it asks to tell friends; "" = none configured.
+	PublicHost string `json:"publicHost"`
 }
 
 func (s *service) dto(ctx context.Context, userID int64) (*DTO, error) {
@@ -64,6 +68,9 @@ func (s *service) dto(ctx context.Context, userID int64) (*DTO, error) {
 	}
 	d := &DTO{Available: set.Enabled && !isBlocked && !dm, ReferrerBytes: set.ReferrerBytes, ReferredBytes: set.ReferredBytes,
 		CapBytes: set.ReferrerCap, QualifyDays: set.QualifyDays}
+	if u, err := url.Parse(s.a.Cfg.PublicURL); err == nil {
+		d.PublicHost = u.Hostname()
+	}
 	switch {
 	case dm:
 		d.Reason = "domain_mailbox"
