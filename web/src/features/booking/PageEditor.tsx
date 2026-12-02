@@ -89,8 +89,15 @@ export function PageEditor({ page, origin, onClose, onSaved, onLimit }: {
   const bad = (field: string) => (fields[field] ? true : undefined);
 
   const setDay = (day: number, f: (ws: Win[]) => Win[]) => setWeek(w => ({ ...w, [day]: f(w[day] ?? []) }));
+  // An empty day starts with the first time of the nearest earlier day that has one (else 09:00–17:00);
+  // a further time on a day follows its last one.
   const addWindow = (day: number) => setDay(day, ws => {
-    const lastEnd = ws.length ? hmToMinutes(ws[ws.length - 1].end, true) : 480;
+    if (ws.length === 0) {
+      const before = DAYS.slice(0, DAYS.indexOf(day)).reverse().find(d => (week[d] ?? []).length > 0);
+      const first = before !== undefined ? week[before][0] : null;
+      return [first ? { ...first } : { start: "09:00", end: "17:00" }];
+    }
+    const lastEnd = hmToMinutes(ws[ws.length - 1].end, true);
     const start = Number.isFinite(lastEnd) && lastEnd <= 1380 ? lastEnd : 540;
     return [...ws, { start: minutesToHm(start), end: minutesToHm(Math.min(start + 60, 1440) % 1440) }];
   });

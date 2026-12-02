@@ -29,7 +29,7 @@ export function ConfirmPage() {
     api.post<ConfirmInfo>("/api/public/booking/confirm/info", { token })
       .then(r => { if (!gone) { setInfo(r); setState("ready"); } }, e => {
         if (gone) return;
-        if (isApiError(e) && e.status === 404) setState("notFound");
+        if (isApiError(e) && (e.status === 404 || e.status === 410)) setState("notFound");
         else { setError(errorMessage(e)); setState("ready"); }
       });
     return () => { gone = true; };

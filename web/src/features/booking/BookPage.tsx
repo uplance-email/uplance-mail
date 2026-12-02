@@ -281,6 +281,7 @@ function BookForm({ page, slug, start, onBack, onHeld, onSlotGone }: {
       } else if (isApiError(err, "closed")) setError(t("pub.err.closed"));
       else if (isApiError(err, "captcha_required")) setError(t("pub.err.captcha"));
       else if (isApiError(err, "captcha_failed")) setError(t("pub.err.captchaFailed"));
+      else if (isApiError(err, "opted_out")) setError(t("pub.err.optedOut"));
       else if (isApiError(err, "page_busy")) setError(t("pub.err.pageBusy"));
       else if (isApiError(err) && err.status === 429) setError(t("pub.err.rateLimited"));
       else if (isApiError(err, "booking_unavailable") || isApiError(err, "captcha_unavailable") || isApiError(err, "captcha_missing")) setError(t("pub.err.unavailable"));

@@ -58,8 +58,8 @@ export type PageDTO = PageInput & {
   updatedAt: string;
 };
 
-/** GET /api/booking/pages. limit.max -1 = unlimited. */
-export type PageList = { items: PageDTO[]; limit: { max: number; used: number } };
+/** GET /api/booking/pages. limit.max -1 = unlimited. bouncePaused: requests paused after repeated bounces. */
+export type PageList = { items: PageDTO[]; limit: { max: number; used: number }; bouncePaused?: boolean };
 
 export type BookingDTO = {
   id: number;

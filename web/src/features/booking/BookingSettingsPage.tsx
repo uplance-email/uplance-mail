@@ -32,8 +32,9 @@ export function BookingSettingsPage() {
   useEffect(() => {
     if (!data || synced.current) return;
     synced.current = true;
-    if (data.items.some(p => p.freeBusy)) void syncFreeBusy(false, data.items);
-  }, [data]);
+    // Then read the list again, so "not sent yet" turns into the time of this upload.
+    if (data.items.some(p => p.freeBusy)) void syncFreeBusy(false, data.items).then(() => reload());
+  }, [data, reload]);
 
   useEffect(() => {
     if (editing) editorRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -76,7 +77,8 @@ export function BookingSettingsPage() {
   return (
     <SettingsPage title={t("title")} text={t("text")}
       actions={<Button variant="primary" icon="plus" onClick={startNew} disabled={!data}>{t("pages.new")}</Button>}>
-      <PendingBookings refreshKey={bookingsKey} onAdded={() => setBookingsKey(k => k + 1)} />
+      <PendingBookings refreshKey={bookingsKey} onChanged={() => setBookingsKey(k => k + 1)} />
+      {data?.bouncePaused && <Alert tone="warn" icon="alert">{t("pages.bouncePaused")}</Alert>}
 
       {editing && (
         <div ref={editorRef} className="bk-editor-anchor">
@@ -87,7 +89,7 @@ export function BookingSettingsPage() {
               toast(created ? t("pages.created") : t("pages.saved"));
               setEditing(null);
               refreshAll();
-              if (p.freeBusy) void syncFreeBusy(true);
+              if (p.freeBusy) void syncFreeBusy(true).then(() => reload());
             }} />
         </div>
       )}
