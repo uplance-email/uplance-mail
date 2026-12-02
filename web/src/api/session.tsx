@@ -9,7 +9,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { Navigate, useLocation } from "react-router";
 import { lazyGroup } from "@/app/lazy";
 import { Spinner } from "@/components/ui";
-import { accountSlot, switchAccount } from "./account";
+import { accountSlot, freeSlot, switchAccount, takeAccountTag } from "./account";
 import { api, isApiError, onPasswordChangeRequired, onUnauthorized, setCsrfToken, signedOut } from "./client";
 import { closeEvents, reopenEvents } from "./events";
 import { forgetKeys, restoreKeys, setTabUser, type KeyMaterial } from "@/crypto/unlock";
@@ -30,6 +30,8 @@ export type SignedInAccount = {
   /** The account has a team role. */
   staff: boolean;
   passwordChangeRequired?: boolean;
+  /** The account's opaque tag in Web Push payloads (internal/notify accountTag). */
+  pushTag?: string;
 };
 
 export type AccountList = { accounts: SignedInAccount[]; max: number };
@@ -51,6 +53,56 @@ async function othersSignedIn(): Promise<boolean> {
     return (await listAccounts()).accounts.some(a => a.slot !== accountSlot());
   } catch {
     return false;
+  }
+}
+
+/**
+ * A page opened from a push notification (?for=<tag>, public/sw.js): goes
+ * to the slot that holds the account the push was for, or to the sign-in
+ * page in a free slot when this browser is not signed in to it, and then on
+ * to the page. True when the page is being loaded again.
+ */
+async function followAccountTag(tag: string): Promise<boolean> {
+  let list: AccountList;
+  try {
+    list = await listAccounts();
+  } catch {
+    return false;
+  }
+  const path = location.pathname + location.search + location.hash;
+  const hit = list.accounts.find(a => a.pushTag === tag);
+  if (hit) {
+    if (hit.slot === accountSlot()) return false;
+    switchAccount(hit.slot, path);
+    return true;
+  }
+  const free = freeSlot(list.accounts.map(a => a.slot));
+  if (free === null) return false;
+  switchAccount(free, "/login?next=" + encodeURIComponent(path));
+  return true;
+}
+
+// The account a push subscription belongs to, for the service worker
+// (public/sw.js pushsubscriptionchange: it registers a rotated subscription
+// again for that account's slot only). A Cache Storage entry, since a
+// service worker has no localStorage; it holds the account's opaque push
+// tag and nothing else.
+const PUSH_OWNER_CACHE = "uplance-push";
+const PUSH_OWNER_PATH = "/push-owner";
+
+async function rememberPushOwner(on: boolean): Promise<void> {
+  if (typeof caches === "undefined") return;
+  try {
+    if (!on) {
+      await caches.delete(PUSH_OWNER_CACHE);
+      return;
+    }
+    const me = (await listAccounts()).accounts.find(a => a.slot === accountSlot());
+    if (!me?.pushTag) return;
+    const c = await caches.open(PUSH_OWNER_CACHE);
+    await c.put(PUSH_OWNER_PATH, new Response(me.pushTag, { headers: { "Content-Type": "text/plain" } }));
+  } catch {
+    // no Cache Storage: a rotated subscription is registered again from the settings page
   }
 }
 
@@ -97,6 +149,7 @@ async function signOutPush(all = false): Promise<void> {
 const PUSH_BOUND_KEY = "uplance.push.bound";
 
 export function setPushBound(on: boolean): void {
+  void rememberPushOwner(on);
   try {
     if (on) localStorage.setItem(PUSH_BOUND_KEY, "1");
     else localStorage.removeItem(PUSH_BOUND_KEY);
@@ -368,7 +421,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // A request refused because the password must be changed first: re-read
     // who is signed in, and the app shows the password change only.
     onPasswordChangeRequired(() => { void refresh().catch(() => undefined); });
-    void refresh().catch(() => drop());
+    // Opened from a push for another account: that account's slot first.
+    const tag = takeAccountTag();
+    void (tag ? followAccountTag(tag) : Promise.resolve(false))
+      .then(away => { if (!away) return refresh(); })
+      .catch(() => drop());
     return () => { onUnauthorized(null); onPasswordChangeRequired(null); };
   }, [drop, refresh]);
 

@@ -44,17 +44,31 @@ beforeEach(() => {
 afterEach(() => setSlotForTests(0));
 
 describe("the page's slot", () => {
-  it("comes from ?account=, else the tab, else the browser's last, else 0", () => {
+  it("comes from an app-made ?account=, else the tab, else the browser's last, else 0", () => {
     expect(startSlot("http://localhost/mail")).toBe(0);
     localStorage.setItem("uplance.account.last", "3");
     sessionStorage.clear();
     expect(startSlot("http://localhost/mail")).toBe(3);
     sessionStorage.setItem("uplance.account", "2");
     expect(startSlot("http://localhost/mail")).toBe(2);
-    expect(startSlot(`http://localhost/mail?${ACCOUNT_PARAM}=4`)).toBe(4);
-    // remembered for the tab (a reload stays) and as the browser's last
+    const href = "http://localhost" + accountHref(4, "/mail");
+    expect(startSlot(href)).toBe(4);
+    // remembered for the tab (a reload stays), never as the browser's default
     expect(sessionStorage.getItem("uplance.account")).toBe("4");
-    expect(localStorage.getItem("uplance.account.last")).toBe("4");
+    expect(localStorage.getItem("uplance.account.last")).toBe("2");
+    // the nonce is used up
+    sessionStorage.setItem("uplance.account", "1");
+    expect(startSlot(href)).toBe(1);
+  });
+
+  it("ignores ?account= from elsewhere (review L5): no nonce, a made-up one, another slot's", () => {
+    sessionStorage.setItem("uplance.account", "1");
+    localStorage.setItem("uplance.account.last", "1");
+    expect(startSlot(`http://localhost/mail?${ACCOUNT_PARAM}=4`)).toBe(1);
+    expect(startSlot(`http://localhost/mail?${ACCOUNT_PARAM}=4.0123456789abcdef0123456789abcdef`)).toBe(1);
+    const real = new URL("http://localhost" + accountHref(3, "/mail")).searchParams.get(ACCOUNT_PARAM) ?? "";
+    expect(startSlot(`http://localhost/mail?${ACCOUNT_PARAM}=4.${real.split(".")[1]}`)).toBe(1);
+    expect(localStorage.getItem("uplance.account.last")).toBe("1");
   });
 
   it("ignores values that are no slot", () => {
@@ -75,7 +89,7 @@ describe("the page's slot", () => {
     expect(withAccount("/api/x?_acct=2")).toBe("/api/x?_acct=2");
     setSlotForTests(0);
     expect(withAccount("/api/events")).toBe("/api/events?_acct=0"); // always named, also slot 0
-    expect(accountHref(3, "/mail/inbox?compose=1")).toBe(`/mail/inbox?compose=1&${ACCOUNT_PARAM}=3`);
+    expect(accountHref(3, "/mail/inbox?compose=1")).toMatch(new RegExp(`^/mail/inbox\\?compose=1&${ACCOUNT_PARAM}=3\\.[0-9a-f]{32}$`));
     expect(freeSlot([0, 1, 3])).toBe(2);
     expect(freeSlot([0, 1, 2, 3, 4])).toBeNull();
   });

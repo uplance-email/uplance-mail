@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  accountHref, accountSlot, freeSlot, HOME_PATH, isApiError, listAccounts, MAX_ACCOUNTS, desktopApp, previousSlot, switchAccount,
+  accountSlot, freeSlot, openAccountTab, HOME_PATH, isApiError, listAccounts, MAX_ACCOUNTS, desktopApp, previousSlot, switchAccount,
   useSession, useUser, type SignedInAccount,
 } from "@/api";
 import { Alert, Avatar, Button, Dialog, Icon } from "@/components/ui";
@@ -147,10 +147,10 @@ function AccountMenu({ open, onClose, accounts, max, onSignOut }: {
               <span className="acct-who"><strong>{label(a)}</strong>{a.displayName.trim() && <small>{a.email}</small>}</span>
               {a.unread > 0 && <span className="sb-badge" title={t("accounts.unreadIn", { count: a.unread })}>{a.unread > 99 ? "99+" : a.unread}</span>}
             </button>
-            {!desktopApp && <a className="btn btn-sm btn-square btn-plain acct-tab" href={accountHref(a.slot, HOME_PATH)} target="_blank" rel="noopener"
-              aria-label={t("accounts.newTab", { email: a.email })} title={t("accounts.newTab", { email: a.email })}>
-              <Icon name="external" />
-            </a>}
+            {!desktopApp && (
+              <Button size="sm" square variant="plain" className="acct-tab" icon="external" aria-label={t("accounts.newTab", { email: a.email })}
+                tooltip={t("accounts.newTab", { email: a.email })} onClick={() => openAccountTab(a.slot, HOME_PATH)} />
+            )}
           </li>
         ))}
       </ul>

@@ -12,10 +12,15 @@
 // (the reload key K by user id, crypto/unlock.ts) or holds nothing of an
 // account (theme, language).
 //
-// Which slot a page starts in: ?account=<n> in its URL (the account menu's
-// "open in a new tab"), else this tab's slot (sessionStorage: a reload stays
-// in its account, and two tabs can show two accounts), else the slot used
-// last in this browser (a new tab, a mailto: link), else 0.
+// Which slot a page starts in: ?account=<n>.<nonce> in its URL (the account
+// menu's "open in a new tab"; honoured once, and only with a nonce this app
+// put into localStorage just before, so a link from elsewhere cannot pick
+// the account), else this tab's slot (sessionStorage: a reload stays in its
+// account, and two tabs can show two accounts), else the slot used last in
+// this browser (a new tab, a mailto: link), else 0. A URL never changes the
+// slot used last. ?for=<tag> (a push notification's click, public/sw.js)
+// names an account by its opaque push tag; the session provider goes to the
+// slot that holds it (followAccountTag), the tag being unguessable.
 //
 // No imports: the tests load it on its own.
 
@@ -30,7 +35,13 @@ export const ACCOUNT_QUERY = "_acct";
 /** The page parameter that opens a page in a slot (removed from the address bar at once). */
 export const ACCOUNT_PARAM = "account";
 
+/** The page parameter of a push click: the account's opaque push tag. */
+export const ACCOUNT_TAG_PARAM = "for";
+
 const TAB_KEY = "uplance.account";
+const OPEN_KEY = "uplance.account.open";
+/** How long a nonce for "open in a new tab" is good for. */
+const OPEN_TTL_MS = 60_000;
 const LAST_KEY = "uplance.account.last";
 const PREV_KEY = "uplance.account.prev";
 
@@ -75,20 +86,71 @@ function write(store: () => Storage, key: string, value: number | null): void {
 const session = () => sessionStorage;
 const local = () => localStorage;
 
+type OpenNonces = Record<string, { slot: number; exp: number }>;
+
+function readNonces(): OpenNonces {
+  try {
+    const v = JSON.parse(localStorage.getItem(OPEN_KEY) ?? "{}") as unknown;
+    return v && typeof v === "object" ? (v as OpenNonces) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeNonces(n: OpenNonces): void {
+  try {
+    const now = Date.now();
+    const live = Object.fromEntries(Object.entries(n).filter(([, v]) => v && v.exp > now));
+    if (Object.keys(live).length) localStorage.setItem(OPEN_KEY, JSON.stringify(live));
+    else localStorage.removeItem(OPEN_KEY);
+  } catch {
+    // storage off: the new tab starts in the slot used last
+  }
+}
+
+/** The slot of ?account=<n>.<nonce> when this app made that nonce (used up here), else null. */
+function urlSlot(value: string | null): number | null {
+  const m = /^([0-4])\.([A-Za-z0-9_-]{16,64})$/.exec(value ?? "");
+  if (!m) return null;
+  const nonces = readNonces();
+  const hit = nonces[m[2]];
+  delete nonces[m[2]];
+  writeNonces(nonces);
+  return hit && hit.exp > Date.now() && hit.slot === Number(m[1]) ? hit.slot : null;
+}
+
 /** The slot a page loaded at href starts in (and remembers it for the tab). Exported for the tests. */
 export function startSlot(href: string | null): number {
   let fromUrl: number | null = null;
   if (href) {
     try {
-      fromUrl = parseSlot(new URL(href).searchParams.get(ACCOUNT_PARAM));
+      fromUrl = urlSlot(new URL(href).searchParams.get(ACCOUNT_PARAM));
     } catch {
       // no URL: no parameter
     }
   }
   const s = fromUrl ?? read(session, TAB_KEY) ?? read(local, LAST_KEY) ?? 0;
   write(session, TAB_KEY, s);
-  write(local, LAST_KEY, s);
+  if (fromUrl === null) write(local, LAST_KEY, s); // a URL never changes the browser's default
   return s;
+}
+
+/** The push tag a page was opened with (?for=), taken once. */
+let accountTag: string | null = null;
+try {
+  if (typeof location !== "undefined") {
+    const t = new URL(location.href).searchParams.get(ACCOUNT_TAG_PARAM);
+    if (t && /^[A-Za-z0-9_-]{8,64}$/.test(t)) accountTag = t;
+  }
+} catch {
+  // not in a browser
+}
+
+/** The push tag this page was opened with, once (session.tsx followAccountTag). */
+export function takeAccountTag(): string | null {
+  const t = accountTag;
+  accountTag = null;
+  return t;
 }
 
 function pageHref(): string | null {
@@ -106,8 +168,9 @@ let slot = startSlot(pageHref());
 try {
   if (typeof location !== "undefined" && typeof history !== "undefined") {
     const u = new URL(location.href);
-    if (u.searchParams.has(ACCOUNT_PARAM)) {
+    if (u.searchParams.has(ACCOUNT_PARAM) || u.searchParams.has(ACCOUNT_TAG_PARAM)) {
       u.searchParams.delete(ACCOUNT_PARAM);
+      u.searchParams.delete(ACCOUNT_TAG_PARAM);
       history.replaceState(history.state, "", u.pathname + u.search + u.hash);
     }
   }
@@ -178,8 +241,21 @@ export function switchAccount(to: number, path: string, remember = false): void 
   location.assign(path);
 }
 
-/** A URL that opens path in slot n in a new tab. */
+/**
+ * A URL that opens path in slot n in a new tab: with a one-time nonce this
+ * app keeps for a minute (startSlot honours nothing else). Make it right
+ * when the tab is opened (openAccountTab), not when rendering.
+ */
 export function accountHref(n: number, path: string): string {
+  const b = new Uint8Array(16);
+  crypto.getRandomValues(b);
+  const nonce = Array.from(b, x => x.toString(16).padStart(2, "0")).join("");
+  writeNonces({ ...readNonces(), [nonce]: { slot: n, exp: Date.now() + OPEN_TTL_MS } });
   const [p, frag = ""] = path.split("#", 2);
-  return `${p}${p.includes("?") ? "&" : "?"}${ACCOUNT_PARAM}=${n}${frag ? "#" + frag : ""}`;
+  return `${p}${p.includes("?") ? "&" : "?"}${ACCOUNT_PARAM}=${n}.${nonce}${frag ? "#" + frag : ""}`;
+}
+
+/** Opens path in slot n in a new tab. */
+export function openAccountTab(n: number, path: string): void {
+  window.open(accountHref(n, path), "_blank", "noopener");
 }
