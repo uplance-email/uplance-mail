@@ -26,7 +26,9 @@ func TestStaffResetPairNeedsAdmin(t *testing.T) {
 	bob := env.User("bob@example.test", pw)
 	support := env.Login("sup@example.test", pw)
 	root := env.Login("root@example.test", pw)
-	path := func(u *store.User, what string) string { return "/api/admin/users/" + strconv.FormatInt(u.ID, 10) + what }
+	path := func(u *store.User, what string) string {
+		return "/api/admin/users/" + strconv.FormatInt(u.ID, 10) + what
+	}
 	newPw := map[string]string{"password": "a fresh long password 42"}
 
 	// Password first, then 2FA.
