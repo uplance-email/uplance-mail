@@ -12,6 +12,7 @@ import (
 	"text/tabwriter"
 
 	"uplancemail/internal/auth"
+	"uplancemail/internal/billing"
 	"uplancemail/internal/dav"
 	"uplancemail/internal/domains/mailsec"
 )
@@ -191,6 +192,10 @@ var settingRules = func() map[string]settingRule {
 			}
 			return nil
 		}},
+		billing.SettingSalesBookingURL: {help: "https URL of the booking page for custom plan calls (empty = none)",
+			check: func(_ *cli, _ context.Context, v string) error { return billing.CheckSalesBookingURL(v) }},
+		billing.SettingSalesEmail: {help: "address for custom plan requests (empty = sales@ or support@ the web app's domain)",
+			check: func(_ *cli, _ context.Context, v string) error { return billing.CheckSalesEmail(v) }},
 		auth.SettingRequireAdminMFA: {help: "1 = every team role needs two-factor sign-in", check: func(c *cli, ctx context.Context, v string) error {
 			if err := oneOf("0", "1")(c, ctx, v); err != nil || v == "0" {
 				return err

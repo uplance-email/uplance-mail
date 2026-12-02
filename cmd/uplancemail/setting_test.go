@@ -45,6 +45,15 @@ func TestSettingCLI(t *testing.T) {
 		t.Errorf("list: %s", out)
 	}
 
+	// Custom plans: an https booking page, a plain address.
+	cmd(1, "setting", "set", "sales.booking_url", "http://cal.example.test/sales")
+	cmd(1, "setting", "set", "sales.email", "not an address")
+	cmd(0, "setting", "set", "sales.booking_url", "https://cal.example.test/sales")
+	cmd(0, "setting", "set", "sales.email", "sales@example.test")
+	if out := cmd(0, "setting", "get", "sales.booking_url"); strings.TrimSpace(out) != "https://cal.example.test/sales" {
+		t.Errorf("sales get: %q", out)
+	}
+
 	// MTA-STS: a field of the domains.security JSON; the new TXT id is shown.
 	cmd(1, "setting", "set", "domains.mta_sts_mode", "strict")
 	if out := cmd(0, "setting", "set", "domains.mta_sts_mode", "enforce"); !strings.Contains(out, "mode: enforce") || !strings.Contains(out, "v=STSv1; id=") {

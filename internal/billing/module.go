@@ -14,7 +14,7 @@
 //
 // Routes (mail app):
 //
-//	GET  /api/billing/plans              public: plans with limits and prices ({enabled:false} + the free plan when off)
+//	GET  /api/billing/plans              public: plans with limits and prices ({enabled:false} + the free plan when off), sales contact
 //	GET  /api/billing                    user: plan, subscription (amount, scheduled change), pending checkout, payOrigin
 //	POST /api/billing/pay-link           user: {purpose, plan, interval} or {purpose: "support", amount} → {url} on the payment origin (single use, 15 min)
 //	POST /api/billing/preview|change     user: plan changes (manage.go)

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"uplancemail/internal/aliases"
+	"uplancemail/internal/billing"
 	"uplancemail/internal/booking"
 	"uplancemail/internal/domains"
 	"uplancemail/internal/httpapi"
@@ -379,6 +380,17 @@ type SettingsDTO struct {
 	// RoleAddresses: where postmaster@ and abuse@ of the platform domains
 	// go (store.SettingRoleAddresses).
 	RoleAddresses RoleAddressesDTO `json:"roleAddresses"`
+	// Sales is the contact for custom plans (billing.SettingSalesBookingURL,
+	// billing.SettingSalesEmail); Email "" = the default, SalesEmailDefault.
+	Sales             SalesSettingsDTO `json:"sales"`
+	SalesEmailDefault string           `json:"salesEmailDefault"`
+}
+
+// SalesSettingsDTO is what the admin stores for custom plans ("
+// = no booking page / the default address).
+type SalesSettingsDTO struct {
+	BookingURL string `json:"bookingUrl"`
+	Email      string `json:"email"`
 }
 
 // RoleAddressesDTO is store.SettingRoleAddresses as the admin page edits
@@ -462,6 +474,13 @@ func (h *handlers) getSettings(w http.ResponseWriter, r *http.Request) error {
 	if s.RoleAddresses, err = h.roleAddresses(ctx); err != nil {
 		return err
 	}
+	if s.Sales.BookingURL, _, err = h.st.GetSetting(ctx, billing.SettingSalesBookingURL); err != nil {
+		return err
+	}
+	if s.Sales.Email, _, err = h.st.GetSetting(ctx, billing.SettingSalesEmail); err != nil {
+		return err
+	}
+	s.SalesEmailDefault = billing.SalesEmailDefault(ctx, h.st, h.a.Cfg.PublicURLHost())
 	httpapi.JSON(w, http.StatusOK, s)
 	return nil
 }
@@ -471,9 +490,29 @@ func (h *handlers) putSettings(w http.ResponseWriter, r *http.Request) error {
 		SignupEnabled *bool             `json:"signupEnabled"`
 		WebEmailLogin *bool             `json:"webEmailLogin"`
 		RoleAddresses *RoleAddressesDTO `json:"roleAddresses"`
+		Sales         *SalesSettingsDTO `json:"sales"`
 	}
 	if err := httpapi.Decode(w, r, &in); err != nil {
 		return err
+	}
+	if in.Sales != nil {
+		link, email := strings.TrimSpace(in.Sales.BookingURL), strings.ToLower(strings.TrimSpace(in.Sales.Email))
+		f := map[string]string{}
+		if err := billing.CheckSalesBookingURL(link); err != nil {
+			f["salesBookingUrl"] = "An https:// URL of at most 500 characters, or empty."
+		}
+		if err := billing.CheckSalesEmail(email); err != nil {
+			f["salesEmail"] = "An email address, or empty for the default."
+		}
+		if len(f) > 0 {
+			return httpapi.Invalid(f)
+		}
+		for k, v := range map[string]string{billing.SettingSalesBookingURL: link, billing.SettingSalesEmail: email} {
+			if err := h.st.SetSetting(r.Context(), k, v); err != nil {
+				return err
+			}
+		}
+		h.audit(r, "admin.settings.sales", "", map[string]any{"bookingUrl": link, "email": email})
 	}
 	if in.RoleAddresses != nil {
 		v, err := roleAddressesValue(*in.RoleAddresses)

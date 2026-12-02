@@ -250,6 +250,8 @@ type PlansDTO struct {
 	// PayOrigin is where buying continues ("" while billing is off); the
 	// web app only navigates to links of this origin.
 	PayOrigin string `json:"payOrigin"`
+	// Sales is the contact for a custom plan (sales.go), also while billing is off.
+	Sales SalesDTO `json:"sales"`
 }
 
 func (s *service) plans(w http.ResponseWriter, r *http.Request) error {
@@ -264,6 +266,9 @@ func (s *service) plans(w http.ResponseWriter, r *http.Request) error {
 	}
 	out := PlansDTO{Enabled: s.enabled(), Currency: "eur", Plans: []PlanDTO{{ID: "free", TierName: def.Name,
 		Limits: defLimits, Prices: []PriceDTO{}}}}
+	if out.Sales, err = Sales(ctx, s.st, s.a.Cfg.PublicURLHost()); err != nil {
+		return err
+	}
 	if !s.enabled() {
 		httpapi.JSON(w, http.StatusOK, out)
 		return nil
