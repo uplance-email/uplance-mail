@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { ActingAccount } from "@/app/AccountMenu";
 import { AppPage } from "@/app/AppPage";
 import { PageTitle, Panels } from "@/components/ui";
 import { AdminTabs } from "./AdminTabs";
@@ -16,6 +17,7 @@ export function AdminFrame({ title, text, actions, children }: { title: string; 
   return (
     <AppPage title={`${title} · Admin`}>
       {!locked && <AdminTabs />}
+      <ActingAccount />
       <PageTitle title={title} text={text} actions={locked ? undefined : actions} />
       <Panels className="dm-panels">
         {locked ? <StaffTwoFactorAlert /> : children}

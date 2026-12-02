@@ -16,6 +16,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type Mouse
 import { flushSync } from "react-dom";
 import { useLocation, useNavigate } from "react-router";
 import { useSession } from "@/api";
+import { signOutHere } from "./AccountMenu";
 import { SeasonDecor } from "@/components/effects";
 import { EmptyState, Icon, PageTitle } from "@/components/ui";
 import type { IconAlias, IconName } from "@/components/ui";
@@ -46,8 +47,9 @@ const Drawer = createContext<{ open: boolean; setOpen: (o: boolean) => void }>({
 export function useSignOut() {
   const { logout } = useSession();
   const navigate = useNavigate();
+  // To another account still signed in in this browser, else to the sign-in page.
   return useCallback(() => {
-    void logout().finally(() => navigate("/login"));
+    void signOutHere(logout, path => navigate(path));
   }, [logout, navigate]);
 }
 

@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { api, errorMessage, isApiError, type SessionInfo } from "@/api";
+import { followSignedInAccount } from "@/app/AccountMenu";
 import { useToast } from "@/components/providers";
 import { AuthCard } from "@/components/shell";
 import { Alert, Button, Field, Input } from "@/components/ui";
@@ -46,6 +47,7 @@ export function MfaStep({ challenge, notice, onDone, onRestart }: {
   const t = useT();
 
   function fail(err: unknown) {
+    if (followSignedInAccount(err)) return;
     if (isApiError(err, "mfa_expired")) setExpired(true);
     else if (isApiError(err, "rate_limited")) setError(t("auth.tooManyAttempts"));
     else if (isApiError(err, "invalid_code")) setError(method === "passkey" ? t("error.passkey_failed") : t("mfa.codeRejected"));
