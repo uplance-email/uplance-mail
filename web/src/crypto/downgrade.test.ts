@@ -4,7 +4,11 @@
 // too; the desktop app must never send it.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { setConfirmer, type ConfirmRequest } from "./keys";
 import { setTabUser, signIn, credential } from "./unlock";
+
+/** The in-app dialog, answered by fn (unlock.ts asks through requestConfirm). */
+const answer = (fn: (r: ConfirmRequest) => boolean) => setConfirmer(async r => fn(r));
 
 const PASSWORD = "correct horse battery staple";
 const kdf = { alg: "argon2id", t: 3, m: 65536, p: 1 };
@@ -37,12 +41,22 @@ describe("v1 downgrade by a lying server (pre-audit H1)", () => {
   beforeEach(() => {
     localStorage.clear();
     setTabUser(null);
+    setConfirmer(null);
   });
+
+  it("without the app's dialog (and whatever window.confirm says) nothing is sent", async () => {
+    const bodies = lyingServer();
+    const native = vi.fn(() => true);
+    vi.stubGlobal("confirm", native);
+    await expect(signIn("erin@uplance.email", PASSWORD)).rejects.toThrow();
+    expect(native).not.toHaveBeenCalled();
+    expect(passwordSent(bodies)).toBe(false);
+  }, 60_000);
 
   it("an empty profile asks with a warning, and Cancel sends nothing", async () => {
     const bodies = lyingServer();
     const confirm = vi.fn(() => false);
-    vi.stubGlobal("confirm", confirm);
+    answer(confirm);
     await expect(signIn("alice@uplance.email", PASSWORD)).rejects.toThrow();
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(passwordSent(bodies)).toBe(false);
@@ -50,7 +64,7 @@ describe("v1 downgrade by a lying server (pre-audit H1)", () => {
 
   it("an account really on v1 still switches once the user confirmed", async () => {
     const bodies = lyingServer();
-    vi.stubGlobal("confirm", vi.fn(() => true));
+    answer(vi.fn(() => true));
     await signIn("bob@uplance.email", PASSWORD);
     expect(passwordSent(bodies)).toBe(true);
   }, 60_000);
@@ -58,7 +72,7 @@ describe("v1 downgrade by a lying server (pre-audit H1)", () => {
   it("a browser that saw v2 for this login refuses without asking", async () => {
     const bodies = lyingServer();
     const confirm = vi.fn(() => true);
-    vi.stubGlobal("confirm", confirm);
+    answer(confirm);
     // The first sign-in of this login is taken on v2 (an honest server).
     vi.stubGlobal("fetch", vi.fn(async (path: string) => path === "/api/auth/prelogin"
       ? json(200, { version: 2, salt: btoa("0123456789abcdef"), kdf })
@@ -75,7 +89,7 @@ describe("v1 downgrade by a lying server (pre-audit H1)", () => {
     try {
       const bodies = lyingServer();
       const confirm = vi.fn(() => true);
-      vi.stubGlobal("confirm", confirm);
+      answer(confirm);
       await expect(signIn("dave@uplance.email", PASSWORD)).rejects.toThrow(/desktop/i);
       setTabUser({ id: 7, authVersion: 1 });
       await expect(credential(PASSWORD)).rejects.toThrow(/desktop/i);
@@ -89,7 +103,7 @@ describe("v1 downgrade by a lying server (pre-audit H1)", () => {
   it("v1 material in a signed-in web tab asks before the password goes", async () => {
     const bodies = lyingServer();
     const confirm = vi.fn(() => false);
-    vi.stubGlobal("confirm", confirm);
+    answer(confirm);
     setTabUser({ id: 7, authVersion: 1 });
     await expect(credential(PASSWORD)).rejects.toThrow();
     expect(confirm).toHaveBeenCalledTimes(1);

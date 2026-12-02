@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { api, isApiError, notifyMailboxUnlocked, onLocked, useSession } from "@/api";
-import { useToast } from "@/components/providers";
+import { isApiError, notifyMailboxUnlocked, onLocked, useSession } from "@/api";
+import { useConfirm, useToast } from "@/components/providers";
 import { Alert, Button, Dialog, Field, Input, PasswordInput } from "@/components/ui";
-import { setUnlockRequester } from "@/crypto/keys";
+import { setConfirmer, setUnlockRequester } from "@/crypto/keys";
 import { unlockWithPassword, unlockWithRecoveryKey, type Step } from "@/crypto/unlock";
 import { StepLine } from "@/features/auth/StepLine";
 import { wasmAvailable } from "@/lib/env";
@@ -19,11 +19,11 @@ export function unlockMailbox(): Promise<boolean> {
 /**
  * The one unlock dialog (docs/E2EE.md): opened when a request finds the
  * mailbox locked (HTTP 423, see onLocked in @/api) or by unlockMailbox().
- * Sign-in v2 accounts unlock in the browser (unlockWithPassword: the key is
- * derived here from the password, which never leaves it; or
- * unlockWithRecoveryKey, which opens older generations in the browser and
- * adds them to the tab's keyring); older accounts send
- * the password, or the recovery key, to POST /api/keys/unlock. Then the
+ * The dialog never sends a secret itself: unlockWithPassword (the key is
+ * derived here from the password; an account still on v1 sends it only
+ * after the user confirmed, never from the desktop app) or
+ * unlockWithRecoveryKey (opens the recovery slots in the browser and adds
+ * them to the tab's keyring). Then the
  * request that was refused is sent again and the views reload. Also the
  * requester for the browser keyring (setUnlockRequester). Rendered once
  * inside the session provider (App.tsx).
@@ -44,8 +44,6 @@ export function UnlockProvider() {
   const waiting = useRef<Array<(ok: boolean) => void>>([]);
   const signedIn = session.status === "authenticated";
   const userId = signedIn ? session.user.id : 0;
-  // v2: the key comes from the password, or the recovery key, in the browser.
-  const v2 = signedIn && session.user.authVersion === 2;
   const { showRecoveryKey } = session;
 
   const ask = useCallback(() => new Promise<boolean>(resolve => {
@@ -67,6 +65,18 @@ export function UnlockProvider() {
     for (const resolve of list) resolve(ok);
   }, []);
 
+  // The in-app dialog for the questions the crypto code asks (unlock.ts:
+  // the v1 password path, the address of a new key). Signed in or not: the
+  // sign-in itself can ask.
+  const confirm = useConfirm();
+  useEffect(() => {
+    setConfirmer(r => confirm({
+      title: r.title, ok: r.ok, danger: r.danger,
+      body: <span style={{ whiteSpace: "pre-line" }}>{r.body}</span>,
+    }));
+    return () => setConfirmer(null);
+  }, [confirm]);
+
   useEffect(() => {
     if (!signedIn) return;
     opener = ask;
@@ -87,12 +97,13 @@ export function UnlockProvider() {
     setError(null);
     try {
       const onStep = (s: Step) => { if (attempt.current === mine) setStep(s); };
-      const r: { recoveryKey?: string } = v2 && useRecovery
+      // Never a secret from here: unlock.ts decides from the key material
+      // (not from the session's word) and asks before any v1 path sends the
+      // password (allowPasswordPath; the desktop app refuses). The recovery
+      // key opens its slots in the browser for every account.
+      const r: { recoveryKey?: string } = useRecovery
         ? await unlockWithRecoveryKey(secret, onStep).then(() => ({}))
-        : v2
-          ? await unlockWithPassword(secret, onStep)
-          : await api.post<{ unlocked: boolean; recoveryKey?: string }>("/api/keys/unlock",
-          useRecovery ? { recoveryKey: secret } : { password: secret });
+        : await unlockWithPassword(secret, onStep);
       if (r.recoveryKey) showRecoveryKey(r.recoveryKey);
       if (userId) void loadKeyStatus(userId).catch(() => undefined);
       toast(t("unlock.done"));

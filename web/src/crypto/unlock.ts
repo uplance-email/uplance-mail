@@ -12,7 +12,7 @@ import {
   type AccountKeys, type KDF, type Unlocked,
 } from "./kdf";
 import { t as tAuth } from "@/features/auth/i18n";
-import { getKeyring, setKeyring } from "./keys";
+import { getKeyring, requestConfirm, setKeyring } from "./keys";
 import { makeGeneration, runSetup } from "./setup";
 import { openOlderSlots, openRecoverySlots, openSlots } from "./slots";
 
@@ -177,7 +177,7 @@ async function refuseIfSeenV2(ids: string[]): Promise<void> {
  *   v2. A tab signed in to an account really still on v1 is a session from
  *   before sign-in v2; signing out and in again switches it (signIn).
  */
-async function fetchMaterial(): Promise<KeyMaterial> {
+async function fetchMaterial(sendsNoSecret = false): Promise<KeyMaterial> {
   const mat = await api.get<KeyMaterial>("/api/keys/slots");
   const kr = getKeyring();
   const own = tabUser?.id ?? kr?.userId;
@@ -188,6 +188,9 @@ async function fetchMaterial(): Promise<KeyMaterial> {
     await rememberV2(["user:" + mat.userId]);
     return mat;
   }
+  // Nothing is sent with this material (the recovery key opens slots here):
+  // v1 material is harmless then.
+  if (sendsNoSecret) return mat;
   if (kr || tabUser?.authVersion === 2 || browserSawV2()) throw fieldError("password", tAuth("keys.noPassword"));
   await refuseIfSeenV2(["user:" + mat.userId]);
   return mat;
@@ -213,14 +216,9 @@ function desktopBuild(): boolean {
  * every fresh browser for the password. Without a way to ask, it is
  * refused. Throws when refused; nothing has been sent then.
  */
-function allowPasswordPath(): void {
+async function allowPasswordPath(): Promise<void> {
   if (desktopBuild()) throw fieldError("password", tAuth("keys.v1Desktop"));
-  let ok = false;
-  try {
-    ok = typeof window !== "undefined" && typeof window.confirm === "function" && window.confirm(tAuth("keys.confirmV1"));
-  } catch {
-    ok = false;
-  }
+  const ok = await requestConfirm({ title: tAuth("keys.confirmV1Title"), body: tAuth("keys.confirmV1"), ok: tAuth("keys.confirmV1Ok"), danger: true });
   if (!ok) throw fieldError("password", tAuth("keys.v1Cancelled"));
 }
 
@@ -238,18 +236,30 @@ function allowPasswordPath(): void {
 // finishSignIn has used it.
 let typedAddress: string | null = null;
 
-/** Goes on only for an address the user typed or confirmed now; throws (nothing made) otherwise. */
-function confirmCertifiedAddress(email: string, typed: string | null): void {
-  const e = (email ?? "").trim().toLowerCase();
-  if (!e.includes("@")) throw fieldError("password", tAuth("keys.addressRefused"));
-  if (typed && typed === e) return;
-  let ok = false;
-  try {
-    ok = typeof window !== "undefined" && typeof window.confirm === "function" && window.confirm(tAuth("keys.confirmAddress", { address: e }));
-  } catch {
-    ok = false;
-  }
+/**
+ * The address a new key may certify, checked strictly: printable ASCII only
+ * (no spaces, control characters or look-alikes that case folding would
+ * merge), a plain addr-spec, lowercase. null when it is not one.
+ */
+export function strictAddress(raw: string): string | null {
+  if (typeof raw !== "string" || raw.length > 254 || !/^[!-~]+$/.test(raw)) return null;
+  const e = raw.toLowerCase(); // ASCII only here: no folding of other scripts
+  return /^[a-z0-9](?:[a-z0-9._+-]{0,63})@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(e) && !e.includes("..") ? e : null;
+}
+
+/**
+ * The address a new key certifies: the server's value, checked strictly
+ * (strictAddress), and either the address the user typed or one the user
+ * confirms now in the app's dialog. Returns exactly that checked value, which
+ * the caller passes to key generation; throws (nothing made) otherwise.
+ */
+async function confirmCertifiedAddress(email: string, typed: string | null): Promise<string> {
+  const e = strictAddress(email ?? "");
+  if (!e) throw fieldError("password", tAuth("keys.addressRefused"));
+  if (typed && typed === e) return e;
+  const ok = await requestConfirm({ title: tAuth("keys.confirmAddressTitle"), body: tAuth("keys.confirmAddress", { address: e }), ok: tAuth("keys.confirmAddressOk"), danger: false });
   if (!ok) throw fieldError("password", tAuth("keys.addressRefused"));
+  return e;
 }
 
 /**
@@ -356,9 +366,9 @@ async function saveBox(userId: number, aks: Unlocked[]): Promise<void> {
 async function unlockWith(mat: KeyMaterial, keys: AccountKeys, email: string, onStep?: OnStep, password?: string, typed: string | null = null): Promise<string | undefined> {
   let recoveryKey: string | undefined;
   if (mat.needsSetup) {
-    confirmCertifiedAddress(email, typed);
+    const certified = await confirmCertifiedAddress(email, typed);
     onStep?.("setup");
-    recoveryKey = (await runSetup(mat, keys.kek, keys.authKey, email)) || undefined;
+    recoveryKey = (await runSetup(mat, keys.kek, keys.authKey, certified)) || undefined;
     mat = await fetchMaterial();
   }
   onStep?.("unlock");
@@ -385,7 +395,7 @@ async function unlockWith(mat: KeyMaterial, keys: AccountKeys, email: string, on
  */
 export async function signIn<T extends object>(login: string, password: string, onStep?: OnStep): Promise<SessionInfo | T> {
   const pre = await api.post<Prelogin>("/api/auth/prelogin", { login });
-  typedAddress = login.includes("@") ? canonicalLogin(login) : null;
+  typedAddress = login.includes("@") ? strictAddress(login.trim()) : null;
   onStep?.("derive");
   let keys = await deriveAccount(password, unb64(pre.salt), pre.kdf);
   const attempt = async (keys: AccountKeys): Promise<SessionInfo | T> => {
@@ -399,7 +409,7 @@ export async function signIn<T extends object>(login: string, password: string, 
       if (!isApiError(e, "password_required")) throw e;
       // Only for a login this browser never saw on v2 (the one-time switch).
       await refuseIfSeenV2(loginIds(login));
-      allowPasswordPath();
+      await allowPasswordPath();
       return api.post<SessionInfo | T>("/api/auth/login", { ...body, password });
     }
   };
@@ -474,7 +484,7 @@ export async function signUp(body: Record<string, unknown>, password: string, em
   held = keys;
   // The new account's key carries the address the user picked: the server's
   // answer must name the same one, or the user is asked (finishSignIn).
-  typedAddress = email.trim().toLowerCase() || null;
+  typedAddress = strictAddress(email.trim());
   return finishSignIn({ ...info, user: { ...info.user, email: info.user.email || email } }, onStep);
 }
 
@@ -558,7 +568,7 @@ export async function unlockWithPassword(password: string, onStep?: OnStep): Pro
   try {
     if (mat.version !== 2) {
       // fetchMaterial refused this for an account seen on v2.
-      allowPasswordPath();
+      await allowPasswordPath();
       const r = await api.post<{ unlocked: boolean; keys?: KeyMaterial; recoveryKey?: string }>("/api/keys/unlock",
         { password, authKey: b64(keys.authKey) });
       if (!r.keys) return { recoveryKey: r.recoveryKey };
@@ -579,7 +589,7 @@ export async function unlockWithRecoveryKey(recoveryKey: string, onStep?: OnStep
   const wrong = () => fieldError("recoveryKey", tAuth("keys.wrongRecovery"));
   const norm = normalizeRecoveryKey(recoveryKey);
   if (!norm) throw wrong();
-  const mat = await fetchMaterial();
+  const mat = await fetchMaterial(true);
   onStep?.("unlock");
   const aks = await openRecoverySlots(mat, norm);
   if (aks.length === 0) throw wrong();
@@ -640,7 +650,7 @@ export async function forgetKeys(server = true): Promise<void> {
 async function prove(password: string): Promise<{ mat: KeyMaterial; keys: AccountKeys | null }> {
   const mat = await fetchMaterial(); // refuses version 1 for an account seen on v2
   if (mat.version !== 2) {
-    allowPasswordPath(); // the caller sends the password itself
+    await allowPasswordPath(); // the caller sends the password itself
     return { mat, keys: null };
   }
   return { mat, keys: await deriveForSlots(mat, password) };
@@ -713,8 +723,7 @@ export async function changePassword(current: string, next: string, onStep?: OnS
       slots.push({ generation: u.generation, wrapped: b64(await wrapAK(nk.kek, u.ak, slotAAD(mat.userId, u.generation, "password"))) });
     }
     if (mat.activeByOther) {
-      const email = await myEmail();
-      confirmCertifiedAddress(email, null); // nothing changed yet when refused
+      const email = await confirmCertifiedAddress(await myEmail(), null); // nothing changed yet when refused
       onStep?.("setup");
       made = await makeGeneration(mat.userId, mat.nextGeneration, nk.kek, salt, email);
     }

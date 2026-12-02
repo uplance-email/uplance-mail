@@ -561,9 +561,22 @@ text, never a query, and no address.
     time, also in an empty profile (new device, private window, cleared site
     data), saying that the server asks for the password itself, that this is
     only right for an account still on the old sign-in, and that Cancel
-    sends nothing. Where no dialog can be shown, it is refused. Refusing
+    sends nothing. The dialog is the app's own (`crypto/keys.ts`
+    `requestConfirm`, installed by `UnlockDialog.tsx`), never
+    `window.confirm`, which some webviews answer with false without showing
+    anything; with no dialog installed the path is refused. Refusing
     outright in the web app would lock the accounts still on v1 out for
     good; asking keeps a lying server from getting a password silently.
+  - **Only `unlock.ts` sends a secret.** The unlock dialog never posts the
+    password or the recovery key itself and never trusts the session's
+    `authVersion`: it calls `unlockWithPassword` (v1 or v2 is decided from
+    the key material, through the checks above) or `unlockWithRecoveryKey`,
+    which opens the recovery slots in the browser for every account, v1
+    included (they are HKDF slots), so the recovery key is never sent.
+    `src/crypto/nosecrets.test.ts` fails when another module puts a
+    password or recovery key into an API body (the pages that set a
+    password for *another* account are listed there by name), and ESLint
+    refuses `confirm`/`alert`/`prompt`.
   - **The desktop app never sends the password** (`VITE_DESKTOP` build). It
     pins its own copy of the client, so a status code must not undo that:
     every v1 path is a hard error that says the server asked for the old

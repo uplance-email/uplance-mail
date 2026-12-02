@@ -4,7 +4,10 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { t as tAuth } from "@/features/auth/i18n";
+import { setConfirmer, type ConfirmRequest } from "./keys";
 import { setTabUser, signIn } from "./unlock";
+
+const answer = (fn: (r: ConfirmRequest) => boolean) => setConfirmer(async r => fn(r));
 
 const kdf = { alg: "argon2id", t: 3, m: 65536, p: 1 };
 const salt = btoa("0123456789abcdef");
@@ -42,17 +45,17 @@ describe("the address a new key certifies (pre-audit L2)", () => {
   it("signing in with the account number: the user confirms the address, Cancel makes no key", async () => {
     const paths = server("alias@uplance.email");
     const confirm = vi.fn(() => false);
-    vi.stubGlobal("confirm", confirm);
+    answer(confirm);
     await signIn("1234 5678 9012", "correct horse battery staple");
     expect(confirm).toHaveBeenCalledTimes(1);
-    expect(String((confirm.mock.calls[0] as unknown[])[0])).toContain("alias@uplance.email");
+    expect((confirm.mock.calls[0] as unknown as [ConfirmRequest])[0].body).toContain("alias@uplance.email");
     expect(paths).not.toContain("/api/keys/setup");
   }, 60_000);
 
   it("signing in with the address the server names: no question", async () => {
     server("alice@uplance.email");
     const confirm = vi.fn(() => false);
-    vi.stubGlobal("confirm", confirm);
+    answer(confirm);
     await signIn("Alice@Uplance.email", "correct horse battery staple");
     expect(confirm).not.toHaveBeenCalled();
     // The key is made (OpenPGP.js cannot generate under jsdom, so it stops
@@ -63,7 +66,7 @@ describe("the address a new key certifies (pre-audit L2)", () => {
   it("signing in with one address while the server names another: asked", async () => {
     const paths = server("ceo@uplance.email");
     const confirm = vi.fn(() => false);
-    vi.stubGlobal("confirm", confirm);
+    answer(confirm);
     await signIn("alice@uplance.email", "correct horse battery staple");
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(paths).not.toContain("/api/keys/setup");

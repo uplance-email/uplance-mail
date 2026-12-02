@@ -1,5 +1,5 @@
-import { useEffect, useRef, type ClipboardEvent, type DragEvent, type RefObject } from "react";
-import { Button } from "@/components/ui";
+import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type RefObject } from "react";
+import { Button, Dialog, Field, Input } from "@/components/ui";
 import { trustedQuoteHtml } from "@/crypto/sanitize";
 import { dom } from "@/lib/tt";
 import { useT } from "./i18n";
@@ -18,10 +18,28 @@ function exec(editor: RefObject<HTMLDivElement | null>, cmd: string, value?: str
 export function FormatButtons({ editor, onChange }: { editor: RefObject<HTMLDivElement | null>; onChange: () => void }) {
   const t = useT();
   const run = (cmd: string, value?: string) => { exec(editor, cmd, value); onChange(); };
+  // The link's address in the app's own dialog (never window.prompt); the
+  // editor's selection is kept meanwhile and put back before the link is made.
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [url, setUrl] = useState("https://");
+  const saved = useRef<Range | null>(null);
   const link = () => {
-    const url = window.prompt(t("format.linkPrompt"), "https://");
-    if (!url || !/^(https?:\/\/|mailto:)/i.test(url)) return;
-    run("createLink", url);
+    const sel = getSelection();
+    saved.current = sel && sel.rangeCount > 0 ? sel.getRangeAt(0).cloneRange() : null;
+    setUrl("https://");
+    setLinkOpen(true);
+  };
+  const addLink = (e: FormEvent) => {
+    e.preventDefault();
+    setLinkOpen(false);
+    const u = url.trim();
+    if (!/^(https?:\/\/|mailto:)/i.test(u)) return;
+    editor.current?.focus();
+    if (saved.current) {
+      getSelection()?.removeAllRanges();
+      getSelection()?.addRange(saved.current);
+    }
+    run("createLink", u);
   };
   const keep = (e: { preventDefault: () => void }) => e.preventDefault(); // keep the selection in the editor
   return (
@@ -32,6 +50,17 @@ export function FormatButtons({ editor, onChange }: { editor: RefObject<HTMLDivE
       <Button size="sm" variant="plain" square icon="list-bullets" aria-label={t("format.bullets")} tooltip={t("format.bullets")} onMouseDown={keep} onClick={() => run("insertUnorderedList")} />
       <Button size="sm" variant="plain" square icon="list-ordered" aria-label={t("format.numbers")} tooltip={t("format.numbers")} onMouseDown={keep} onClick={() => run("insertOrderedList")} />
       <Button size="sm" variant="plain" square icon="remove-formatting" aria-label={t("format.clear")} tooltip={t("format.clear")} onMouseDown={keep} onClick={() => run("removeFormat")} />
+      <Dialog open={linkOpen} onClose={() => setLinkOpen(false)} title={t("format.link")}>
+        <form className="stack" onSubmit={addLink}>
+          <Field label={t("format.linkPrompt")}>
+            <Input type="url" autoFocus value={url} onChange={e => setUrl(e.target.value)} />
+          </Field>
+          <div className="btn-row">
+            <Button onClick={() => setLinkOpen(false)}>{t("action.cancel")}</Button>
+            <Button type="submit" variant="primary" disabled={!/^(https?:\/\/.+|mailto:.+)/i.test(url.trim())}>{t("format.link")}</Button>
+          </div>
+        </form>
+      </Dialog>
     </>
   );
 }

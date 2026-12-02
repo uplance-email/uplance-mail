@@ -51,7 +51,22 @@ export default defineConfig(
     rules: {
       "react-hooks/rules-of-hooks": "error",
       "react-hooks/exhaustive-deps": "warn",
+      // Never the browser's own dialogs: some webviews (the macOS desktop
+      // app) answer confirm() with false without showing anything, and a
+      // question that guards a secret must not depend on that. Use the app's
+      // confirm (useConfirm, or crypto/keys.ts requestConfirm outside React).
+      "no-alert": "error",
+      "no-restricted-globals": ["error",
+        { name: "confirm", message: "Use the app's confirm dialog (useConfirm / requestConfirm)." },
+        { name: "alert", message: "Use a toast or the app's dialog." },
+        { name: "prompt", message: "Use a dialog with an input." },
+      ],
     },
+  },
+  {
+    // Tests stub the browser's dialogs to prove they are never used.
+    files: ["src/**/*.test.{ts,tsx}"],
+    rules: { "no-alert": "off", "no-restricted-globals": "off" },
   },
   {
     // Workers run without a window.

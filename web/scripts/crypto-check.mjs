@@ -845,6 +845,7 @@ await check("M1: a good signature by a key only the server offered is never gree
     return json({ error: { code: "bad", message: "x" } }, 400);
   };
   const unlock = await import("../src/crypto/unlock.ts");
+  const { setConfirmer } = await import("../src/crypto/keys.ts");
   const material = (userId, version) => ({ userId, version, salt: v.salt, kdf: v.kdf, slots: [], recovery: [], privateKeys: [], needsSetup: false, nextGeneration: 1 });
   const passwordSent = () => sent.some(r => r.body.includes("hunter2hunter2"));
   const refused = async (what, fn) => {
@@ -885,9 +886,9 @@ await check("M1: a good signature by a key only the server offered is never gree
     unlock.setTabUser({ id: 7, authVersion: 1 });
     slots = material(7, 1);
     await refused("a session from before v2, no way to ask", () => unlock.credential("hunter2hunter2"));
-    globalThis.window = { confirm: () => true };
+    setConfirmer(async () => true);
     assert.deepEqual(await unlock.credential("hunter2hunter2"), { password: "hunter2hunter2" }, "a session from before v2, confirmed");
-    delete globalThis.window;
+    setConfirmer(null);
     fresh();
     unlock.setTabUser({ id: 7, authVersion: 2 });
     await refused("the session says v2", () => unlock.credential("hunter2hunter2"));
@@ -906,20 +907,20 @@ await check("M1: a good signature by a key only the server offered is never gree
     loginNeedsPassword = true;
     localStorage.setItem("uplance.v2.any", "1");
     await refused("no way to ask", () => unlock.signIn("someone@example.org", "hunter2hunter2"));
-    globalThis.window = { confirm: () => false };
+    setConfirmer(async () => false);
     await refused("the user said no", () => unlock.signIn("someone@example.org", "hunter2hunter2"));
-    globalThis.window = { confirm: () => true };
+    setConfirmer(async () => true);
     sent.length = 0;
     await unlock.signIn("someone@example.org", "hunter2hunter2");
     assert.ok(passwordSent(), "confirmed: the one-time switch goes on");
-    delete globalThis.window;
+    setConfirmer(null);
     fresh();
     await refused("empty profile, no way to ask", () => unlock.signIn("someone@example.org", "hunter2hunter2"));
     let asked = 0;
-    globalThis.window = { confirm: () => { asked++; return false; } };
+    setConfirmer(async () => { asked++; return false; });
     await refused("empty profile, the user said no", () => unlock.signIn("someone@example.org", "hunter2hunter2"));
     assert.equal(asked, 1, "an empty profile asks too");
-    delete globalThis.window;
+    setConfirmer(null);
     loginNeedsPassword = false;
   });
 }
