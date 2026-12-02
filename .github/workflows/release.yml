@@ -1,6 +1,6 @@
 # Signed release binaries for the RAM-only server (deploy/ramos, docs/RAMOS.md).
 #
-# Push a tag "v*" (e.g. `git tag -a v1.0.0 -m v1.0.0 && git push origin v1.0.0`):
+# Run it by hand (Actions, "Release", Run workflow) for an existing tag "v*":
 # this builds the web app, then static linux/amd64 + linux/arm64 binaries with the
 # version from the tag, writes SHA256SUMS, signs it with `ssh-keygen -Y sign`
 # (namespace "uplance-release") and publishes a GitHub release with
@@ -20,8 +20,7 @@
 name: Release
 
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
