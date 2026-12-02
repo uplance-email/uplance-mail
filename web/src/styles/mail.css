@@ -182,6 +182,7 @@ html, body { overflow-x: clip; }
 .sb-acct:hover { background: var(--tint-hi); }
 .sb-acct:focus-visible { outline: 2px solid var(--line-focus); outline-offset: -2px; }
 .sb-acct .i { width: 14px; height: 14px; flex: none; color: var(--faint); }
+.sb-acct .sb-badge { flex: none; }
 .acct-list { list-style: none; margin: 0 0 0.75rem; padding: 0; display: grid; gap: 2px; }
 .acct-list li { display: flex; align-items: center; gap: 4px; }
 .acct-row {
