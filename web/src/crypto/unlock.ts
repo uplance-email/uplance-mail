@@ -224,6 +224,34 @@ function allowPasswordPath(): void {
   if (!ok) throw fieldError("password", tAuth("keys.v1Cancelled"));
 }
 
+// ── the address a new key certifies ───────────────────────────────────────
+//
+// A new key generation carries the account's address as its user ID, and
+// the address comes from the server (the sign-in answer, /api/me), as does
+// the decision that a new generation is due (needsSetup, activeByOther). A
+// lying server could have the browser certify another address (an alias,
+// say). So the address is checked against what the user typed (sign-up,
+// sign-in with the address) or else shown to the user to confirm before
+// any key is made (pre-audit L2).
+
+// The address the user typed in this sign-in or sign-up (canonical), until
+// finishSignIn has used it.
+let typedAddress: string | null = null;
+
+/** Goes on only for an address the user typed or confirmed now; throws (nothing made) otherwise. */
+function confirmCertifiedAddress(email: string, typed: string | null): void {
+  const e = (email ?? "").trim().toLowerCase();
+  if (!e.includes("@")) throw fieldError("password", tAuth("keys.addressRefused"));
+  if (typed && typed === e) return;
+  let ok = false;
+  try {
+    ok = typeof window !== "undefined" && typeof window.confirm === "function" && window.confirm(tAuth("keys.confirmAddress", { address: e }));
+  } catch {
+    ok = false;
+  }
+  if (!ok) throw fieldError("password", tAuth("keys.addressRefused"));
+}
+
 /**
  * Opens the private keys of the unlocked generations and publishes the
  * keyring. keep: add to what this tab already holds (an older password
@@ -273,9 +301,10 @@ async function saveBox(userId: number, aks: Unlocked[]): Promise<void> {
  * dialog), older generations under an earlier salt are tried too, and what
  * opens is added to the tab's keyring.
  */
-async function unlockWith(mat: KeyMaterial, keys: AccountKeys, email: string, onStep?: OnStep, password?: string): Promise<string | undefined> {
+async function unlockWith(mat: KeyMaterial, keys: AccountKeys, email: string, onStep?: OnStep, password?: string, typed: string | null = null): Promise<string | undefined> {
   let recoveryKey: string | undefined;
   if (mat.needsSetup) {
+    confirmCertifiedAddress(email, typed);
     onStep?.("setup");
     recoveryKey = (await runSetup(mat, keys.kek, keys.authKey, email)) || undefined;
     mat = await fetchMaterial();
@@ -304,6 +333,7 @@ async function unlockWith(mat: KeyMaterial, keys: AccountKeys, email: string, on
  */
 export async function signIn<T extends object>(login: string, password: string, onStep?: OnStep): Promise<SessionInfo | T> {
   const pre = await api.post<Prelogin>("/api/auth/prelogin", { login });
+  typedAddress = login.includes("@") ? canonicalLogin(login) : null;
   onStep?.("derive");
   let keys = await deriveAccount(password, unb64(pre.salt), pre.kdf);
   const attempt = async (keys: AccountKeys): Promise<SessionInfo | T> => {
@@ -336,6 +366,7 @@ export async function signIn<T extends object>(login: string, password: string, 
     }
   } catch (e) {
     wipe(keys);
+    typedAddress = null;
     throw e;
   }
   wipe(held);
@@ -351,6 +382,8 @@ export async function signIn<T extends object>(login: string, password: string, 
 export async function finishSignIn(info: SessionInfo, onStep?: OnStep): Promise<SessionInfo> {
   const keys = held;
   held = null;
+  const typed = typedAddress;
+  typedAddress = null;
   setCsrfToken(info.csrfToken); // the calls below need it before adopt()
   if (info.user) setTabUser(info.user);
   if (info.keys?.version === 2 || info.user?.authVersion === 2) await rememberV2(userIds(info.user ?? {}));
@@ -362,7 +395,7 @@ export async function finishSignIn(info: SessionInfo, onStep?: OnStep): Promise<
     return info;
   }
   try {
-    const recoveryKey = await unlockWith(info.keys, keys, info.user.email, onStep);
+    const recoveryKey = await unlockWith(info.keys, keys, info.user.email, onStep, undefined, typed);
     if (recoveryKey) return { ...info, recoveryKey };
   } catch (e) {
     console.warn("mailbox not unlocked at sign-in", e);
@@ -387,7 +420,9 @@ export async function signUp(body: Record<string, unknown>, password: string, em
   }
   wipe(held);
   held = keys;
-  // The new account's key carries the address the user picked.
+  // The new account's key carries the address the user picked: the server's
+  // answer must name the same one, or the user is asked (finishSignIn).
+  typedAddress = email.trim().toLowerCase() || null;
   return finishSignIn({ ...info, user: { ...info.user, email: info.user.email || email } }, onStep);
 }
 
@@ -431,6 +466,7 @@ export async function resetPassword<T extends object>(token: string, password: s
   }
   wipe(held);
   held = keys;
+  typedAddress = null; // the address comes from the server: the user confirms it (confirmCertifiedAddress)
   return isSession(r) ? finishSignIn(r, onStep) : r;
 }
 
@@ -456,6 +492,7 @@ export async function setupAccount<T extends object>(token: string, password: st
   }
   wipe(held);
   held = keys;
+  typedAddress = null; // the address comes from the server: the user confirms it (confirmCertifiedAddress)
   return isSession(r) ? finishSignIn(r, onStep) : r;
 }
 
@@ -625,8 +662,10 @@ export async function changePassword(current: string, next: string, onStep?: OnS
       slots.push({ generation: u.generation, wrapped: b64(await wrapAK(nk.kek, u.ak, slotAAD(mat.userId, u.generation, "password"))) });
     }
     if (mat.activeByOther) {
+      const email = await myEmail();
+      confirmCertifiedAddress(email, null); // nothing changed yet when refused
       onStep?.("setup");
-      made = await makeGeneration(mat.userId, mat.nextGeneration, nk.kek, salt, await myEmail());
+      made = await makeGeneration(mat.userId, mat.nextGeneration, nk.kek, salt, email);
     }
     await api.post("/api/auth/password", {
       oldAuthKey: b64(keys.authKey), newAuthKey: b64(nk.authKey), newSalt: b64(salt), slots,

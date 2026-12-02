@@ -33,6 +33,8 @@ const en = {
   "keys.confirmV1": "Warning: the server asks for your password itself.\n\nNormally your password never leaves this device. Sending it is only right for an account that has not signed in since the new sign-in started (for example, one moved from the old server); the server then switches it, once.\n\nIf you have signed in to this account before, or you are not sure, press Cancel: nothing is sent, and please tell support. Only press OK if you are sure this account is still on the old sign-in.",
   "keys.v1Cancelled": "Your password was not sent. If this account should already use the new sign-in, contact support.",
   "keys.v1Desktop": "The server asked for your password itself (the old sign-in). The desktop app never sends your password, so nothing was sent. If this account has not signed in since the new sign-in started, sign in once in the web app; otherwise contact support.",
+  "keys.confirmAddress": "A new key is now being made for your account and certified with this address:\n\n{address}\n\nIs this your address? Only then press OK. Otherwise press Cancel: no key is made, and please tell support.",
+  "keys.addressRefused": "No new key was made because the address was not confirmed. Your mailbox stays locked until you unlock it; if the address shown is wrong, contact support.",
 
   // Sign in
   "login.text": "Use your account number and password.",
@@ -227,6 +229,8 @@ const de: Translation<typeof en> = {
   "keys.confirmV1": "Achtung: Der Server verlangt dein Passwort selbst.\n\nNormalerweise verlässt dein Passwort dieses Gerät nie. Es zu senden ist nur bei einem Konto richtig, das sich seit der neuen Anmeldung noch nie angemeldet hat (zum Beispiel eines vom alten Server); der Server stellt es dann einmalig um.\n\nWenn du dich mit diesem Konto schon angemeldet hast oder unsicher bist, drück Abbrechen: Es wird nichts gesendet, und sag bitte dem Support Bescheid. Drück nur auf OK, wenn du sicher bist, dass dieses Konto noch die alte Anmeldung hat.",
   "keys.v1Cancelled": "Dein Passwort wurde nicht gesendet. Wenn dieses Konto schon die neue Anmeldung nutzen sollte, wende dich an den Support.",
   "keys.v1Desktop": "Der Server hat dein Passwort selbst verlangt (die alte Anmeldung). Die Desktop-App sendet dein Passwort nie, also wurde nichts gesendet. Hat sich dieses Konto seit der neuen Anmeldung noch nicht angemeldet, melde dich einmal in der Web-App an; sonst wende dich an den Support.",
+  "keys.confirmAddress": "Für dein Konto wird jetzt ein neuer Schlüssel erzeugt und mit dieser Adresse beglaubigt:\n\n{address}\n\nIst das deine Adresse? Drück nur dann auf OK. Sonst drück Abbrechen: Es wird kein Schlüssel erzeugt, und sag bitte dem Support Bescheid.",
+  "keys.addressRefused": "Es wurde kein neuer Schlüssel erzeugt, weil die Adresse nicht bestätigt wurde. Dein Postfach bleibt gesperrt, bis du es entsperrst; stimmt die angezeigte Adresse nicht, wende dich an den Support.",
 
   "login.text": "Melde dich mit Kontonummer und Passwort an.",
   "login.textEmail": "Melde dich mit Kontonummer (oder E-Mail) und Passwort an.",

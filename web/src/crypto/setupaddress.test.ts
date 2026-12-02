@@ -1,0 +1,71 @@
+// Pre-audit L2: the address a new key certifies comes from the server. The
+// browser makes the key only for the address the user typed, or after the
+// user confirmed the address shown.
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { t as tAuth } from "@/features/auth/i18n";
+import { setTabUser, signIn } from "./unlock";
+
+const kdf = { alg: "argon2id", t: 3, m: 65536, p: 1 };
+const salt = btoa("0123456789abcdef");
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+/** A server whose sign-in answer says a key is due for serverEmail. */
+function server(serverEmail: string): string[] {
+  const paths: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (path: string) => {
+    paths.push(path);
+    if (path === "/api/auth/prelogin") return json(200, { version: 2, salt, kdf });
+    if (path === "/api/auth/login") {
+      return json(200, {
+        csrfToken: "t", user: { id: 7, email: serverEmail, authVersion: 2 },
+        keys: { userId: 7, version: 2, salt, kdf, slots: [], recovery: [], privateKeys: [], needsSetup: true, nextGeneration: 1 },
+      });
+    }
+    return json(500, { error: { code: "test", message: "not in this test" } });
+  }));
+  return paths;
+}
+
+const warned: string[] = [];
+
+describe("the address a new key certifies (pre-audit L2)", () => {
+  beforeEach(() => {
+    warned.length = 0;
+    localStorage.clear();
+    setTabUser(null);
+    vi.spyOn(console, "warn").mockImplementation((...a: unknown[]) => { warned.push(a.map(String).join(" ")); });
+  });
+
+  it("signing in with the account number: the user confirms the address, Cancel makes no key", async () => {
+    const paths = server("alias@uplance.email");
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirm);
+    await signIn("1234 5678 9012", "correct horse battery staple");
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(String((confirm.mock.calls[0] as unknown[])[0])).toContain("alias@uplance.email");
+    expect(paths).not.toContain("/api/keys/setup");
+  }, 60_000);
+
+  it("signing in with the address the server names: no question", async () => {
+    server("alice@uplance.email");
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirm);
+    await signIn("Alice@Uplance.email", "correct horse battery staple");
+    expect(confirm).not.toHaveBeenCalled();
+    // The key is made (OpenPGP.js cannot generate under jsdom, so it stops
+    // there), never refused for the address.
+    expect(warned.join("\n")).not.toContain(tAuth("keys.addressRefused"));
+  }, 60_000);
+
+  it("signing in with one address while the server names another: asked", async () => {
+    const paths = server("ceo@uplance.email");
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirm);
+    await signIn("alice@uplance.email", "correct horse battery staple");
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(paths).not.toContain("/api/keys/setup");
+  }, 60_000);
+});

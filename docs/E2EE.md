@@ -609,6 +609,19 @@ text, never a query, and no address.
   active key (after a Retire, or an old account) uses the same setup endpoint.
   A sign-up without `authKey` (a password, the former v1 sign-up) makes no
   account: 400 `needs_v2`.
+- **The address a new key certifies** (`unlock.ts` `confirmCertifiedAddress`).
+  The UID of a key made in the browser, and the decision that a new
+  generation is due (`needsSetup`, `activeByOther`), come from the server.
+  The browser makes the key without asking only when that address is the
+  one the user typed (the address picked at sign-up, or the sign-in login
+  when it is an address, canonical). Otherwise (sign-in with the account
+  number, setup link, reset link, password change after a reset by someone
+  else) it shows the address to be certified and goes on only after the
+  user confirms it; Cancel makes no key and the mailbox stays locked.
+  Residual risk: a user who confirms without reading still certifies what
+  the server named, and a lying server can still force a new generation
+  (the dialog makes that visible, it does not prevent it). The paired UID
+  path (`uids.ts`) derives the partner address itself.
 - **Account creation** by someone else (admin panel `POST /api/admin/users`,
   a domain owner's `POST /api/domains/{id}/mailboxes`, CLI `user add`) never
   makes a v1 account either. The account is made *waiting for its setup*
