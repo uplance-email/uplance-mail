@@ -33,6 +33,7 @@ const en = {
   "err.check": "Please check the marked fields.",
   "link.info": "Withdrawal instructions",
   "link.terms": "Terms",
+  "link.back": "Back",
   "link.home": "Homepage",
   "link.plan": "Plan & billing",
 
@@ -112,6 +113,7 @@ const de: Translation<typeof en> = {
   "err.check": "Bitte prüfe die markierten Felder.",
   "link.info": "Widerrufsbelehrung",
   "link.terms": "AGB",
+  "link.back": "Zurück",
   "link.home": "Startseite",
   "link.plan": "Plan & Abrechnung",
 

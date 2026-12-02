@@ -69,7 +69,7 @@ type BackState = { legalBack?: number } | null;
  * address, the desktop app's first page) there is nothing in the app to go
  * back to, so it goes to the mailbox when signed in, else to the start page.
  */
-function useLegalBack() {
+export function useLegalBack() {
   const loc = useLocation();
   const navigate = useNavigate();
   const { status } = useSession();

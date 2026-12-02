@@ -5,7 +5,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { api, isApiError, useSession } from "@/api";
 import { AuthLayout } from "@/components/shell";
-import { Alert, Button, ButtonRow, Facts } from "@/components/ui";
+import { Alert, Button, ButtonRow, Facts, Icon } from "@/components/ui";
+import { useLegalBack } from "@/features/legal/LegalLayout";
 import { LegalLinks } from "@/features/legal/LegalLinks";
 import { money, planName } from "@/features/pricing/billing";
 import type { BillingState } from "@/features/pricing/types";
@@ -16,10 +17,18 @@ import "./contract.css";
 
 /** The card of a form page; under it the legal links (AuthLayout adds the contract links). */
 export function ContractPage({ title, lead, children, print }: { title: string; lead?: ReactNode; children: ReactNode; print?: boolean }) {
+  const t = useT();
+  // The way back the legal pages use: to where the visitor came from, else
+  // the mailbox when signed in, else the start page.
+  const back = useLegalBack();
   return (
     <AuthLayout>
       <title>{`${title} · ${BRAND}`}</title>
       <article className={print ? "panel auth-card ct-card ct-print" : "panel auth-card ct-card"}>
+        <Link className="page-back legal-back ct-noprint" to={back.href} onClick={back.onClick}>
+          <Icon name="arrow-left" />
+          <span>{t("link.back")}</span>
+        </Link>
         <header className="ct-head">
           <h1>{title}</h1>
           {lead && <div className="ct-lead">{lead}</div>}
