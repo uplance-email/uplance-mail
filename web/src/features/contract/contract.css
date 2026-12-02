@@ -88,6 +88,8 @@
     -webkit-backdrop-filter: none; backdrop-filter: none;
   }
   .ct-print .ct-noprint, .ct-print .alert .i { display: none !important; }
+  /* The forms too: a printed form has no way back. */
+  .ct-card .legal-back { display: none !important; }
   .ct-print .ct-receipt { display: block; }
   .ct-print .ct-receipt > * + * { margin-top: 5mm; }
   .ct-print .alert { border: 1px solid #c8c8c8; background: none; color: #000; }
