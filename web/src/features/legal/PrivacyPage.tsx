@@ -4,8 +4,8 @@ import { HOSTER, LegalLayout, Loading, MailLink, OperatorAddress, Pending, SERVI
 import type { LegalInfo } from "./types";
 
 const STAND = {
-  de: "Stand: 2. Dezember 2026 · Neu in dieser Fassung: Buchungsseiten (Terminbuchung) und Cloudflare Turnstile auch beim Buchen; Einladungsprogramm („Freunde einladen“); genauere Angaben zum Passwort und zum Speicher im Browser; Bewerbungen über die Jobseite; seit 28. November neue Web-Adresse uplance.email, zusätzliche Adressen @uplance.email, Bezahlseite pay.uplance.email",
-  en: "Last updated: 2 December 2026 · New in this version: booking pages and Cloudflare Turnstile also when booking; referral program (\"Invite friends\"); more precise wording on the password and on browser storage; job applications through the jobs page; since 28 November new web address uplance.email, additional @uplance.email addresses, payment page pay.uplance.email",
+  de: "Stand: 2. Dezember 2026 · Neu in dieser Fassung: mehrere Konten in einem Browser; Buchungsseiten (Terminbuchung) und Cloudflare Turnstile auch beim Buchen; Einladungsprogramm („Freunde einladen“); genauere Angaben zum Passwort und zum Speicher im Browser; Bewerbungen über die Jobseite; seit 28. November neue Web-Adresse uplance.email, zusätzliche Adressen @uplance.email, Bezahlseite pay.uplance.email",
+  en: "Last updated: 2 December 2026 · New in this version: several accounts in one browser; booking pages and Cloudflare Turnstile also when booking; referral program (\"Invite friends\"); more precise wording on the password and on browser storage; job applications through the jobs page; since 28 November new web address uplance.email, additional @uplance.email addresses, payment page pay.uplance.email",
 };
 
 // Every statement here must match what the server does (internal/logs, internal/auth,
@@ -118,6 +118,17 @@ function German({ info }: { info: LegalInfo }) {
         Solange Sie in der Weboberfläche angemeldet sind, speichern wir je Sitzung eine Prüfsumme des Sitzungs-Cookies, Beginn und letzte
         Aktivität sowie die Kennung Ihres Browsers (User-Agent), damit Sie Ihre Sitzungen in den Einstellungen sehen und beenden können –
         ohne IP-Adresse. Eine Sitzung wird beim Abmelden oder nach 30 Tagen ohne Aktivität gelöscht (Art. 6 Abs. 1 lit. b DSGVO).
+      </p>
+      <h3>Mehrere Konten in einem Browser</h3>
+      <p>
+        Sie können in einem Browser oder in der Desktop-App bis zu fünf Konten gleichzeitig angemeldet halten. Jedes Konto hat eine eigene
+        Sitzung mit eigenem Sitzungs-Cookie; Schlüssel und entschlüsselte Inhalte eines Kontos werden nie in einem anderen Konto verwendet.
+        Da Ihr Browser die Sitzungs-Cookies aller dort angemeldeten Konten bei jeder Anfrage mitsendet, kann unser Server erkennen, dass
+        diese Konten auf demselben Gerät verwendet werden, und sie dadurch miteinander in Verbindung bringen. Für die Kontenübersicht ruft
+        die App Adresse, Anzeigenamen und die Zahl ungelesener Nachrichten im Posteingang der übrigen Konten ab; diese Abfrage verlängert
+        keine Sitzung. Wir speichern diese Verknüpfung nicht gesondert und legen dafür keine IP-Adressen ab. Rechtsgrundlage ist Art. 6
+        Abs. 1 lit. b DSGVO (Bereitstellung der von Ihnen genutzten Funktion für mehrere Konten). Wenn Sie nicht möchten, dass Ihre Konten
+        miteinander verknüpft werden können, verwenden Sie diese bitte in getrennten Browserprofilen.
       </p>
       <h3>E-Mail-Inhalte und Metadaten</h3>
       <p>
@@ -455,7 +466,9 @@ function German({ info }: { info: LegalInfo }) {
       </p>
       <ul>
         <li><b>Sitzungs-Cookie</b> (<code>__Host-um_session</code>, unser eigenes, HttpOnly): hält Sie nach der Anmeldung angemeldet; gesetzt
-          erst beim Anmelden, gelöscht beim Abmelden oder nach 30 Tagen ohne Aktivität.</li>
+          erst beim Anmelden, gelöscht beim Abmelden oder nach 30 Tagen ohne Aktivität. Für jedes weitere Konto im selben Browser ein
+          eigenes (<code>__Host-um_session_1</code> bis <code>_4</code>), dazu im Sitzungsspeicher <code>uplance.account</code>, <code>uplance.account.prev</code> und im lokalen
+          Speicher <code>uplance.account.last</code>: welches Konto dieser Tab zeigt, von welchem aus Sie ein Konto hinzufügen und welches zuletzt ein Tab gezeigt hat (nur Nummern von 0 bis 4).</li>
         <li><b>Sprache und Anzeige</b> (lokaler Speicher <code>uplance-lang</code>, <code>uplance-effects</code>, Kalenderansicht
           <code>calendar.view</code>, ausgeblendete Kalender <code>calendar.hidden</code>): Ihre gewählten Einstellungen; erst gespeichert,
           wenn Sie sie wählen, ohne Bezug zu Ihrer Person, bis Sie sie ändern oder den Browserspeicher leeren.</li>
@@ -574,6 +587,7 @@ function English({ info }: { info: LegalInfo }) {
       <ul>
         <li><b>Account data</b> (account number, addresses, optional display name, a check value derived from your password (never the password itself), optional recovery address, sign-up and last sign-in time, settings, app passwords, two-factor keys) – to provide the service (Art. 6(1)(b) GDPR).</li>
         <li><b>Web sessions</b> (a hash of the session cookie, start, last activity, browser identifier; no IP address) – deleted on sign-out or after 30 days without activity.</li>
+        <li><b>Several accounts in one browser</b> – you can keep up to five accounts signed in in one browser or in the desktop app at the same time. Each account has its own session with its own session cookie; keys and decrypted content of one account are never used in another. Because your browser sends the session cookies of all accounts signed in there with every request, our server can tell that these accounts are used on the same device and can thereby link them. For the account overview the app retrieves the address, display name and number of unread inbox messages of the other accounts; this does not extend any session. We do not store this link separately and keep no IP addresses for it. Legal basis: Art. 6(1)(b) GDPR (providing the multi-account function you use). If you do not want your accounts to be linkable, please use them in separate browser profiles.</li>
         <li><b>Mail content and metadata</b> (messages, attachments, sender, recipients, subject, times, delivery status) – to deliver and store your mail (Art. 6(1)(b)). We do not use your mail for ads or profiling.</li>
         <li><b>Contacts and calendars</b> – only to provide them to you, also via CardDAV/CalDAV (Art. 6(1)(b)).</li>
         <li><b>Logs, without IP addresses</b> (Art. 6(1)(f): protecting the service against abuse) – delivery logs are deleted after <b>7 days</b>; activity logs (sign-ins and failed attempts via web, IMAP, SMTP and CalDAV/CardDAV with time, method and browser or app identifier; security changes) after <b>90 days</b>; the audit log of security-relevant and administrative changes after <b>12 months</b>, also after an account is deleted.</li>
@@ -764,7 +778,7 @@ function English({ info }: { info: LegalInfo }) {
         banner: there is nothing to consent to.
       </p>
       <ul>
-        <li><b>Session cookie</b> (<code>__Host-um_session</code>, first-party, HttpOnly): keeps you signed in; set at sign-in, removed at sign-out or after 30 days without activity.</li>
+        <li><b>Session cookie</b> (<code>__Host-um_session</code>, first-party, HttpOnly): keeps you signed in; set at sign-in, removed at sign-out or after 30 days without activity. One more for each further account in the same browser (<code>__Host-um_session_1</code> to <code>_4</code>), plus session storage <code>uplance.account</code>, <code>uplance.account.prev</code> and local storage <code>uplance.account.last</code>: which account this tab shows, which one you added an account from, and which one a tab showed last (only numbers from 0 to 4).</li>
         <li><b>Language and display</b> (local storage <code>uplance-lang</code>, <code>uplance-effects</code>, calendar view <code>calendar.view</code>, hidden calendars <code>calendar.hidden</code>): your chosen settings, stored only once you choose them.</li>
         <li><b>Decryption in the browser</b> (local storage <code>uplance.v2.*</code>, session storage <code>uplance.k.*</code>): the sign-in scheme of your account and a random key that keeps your unlocked mailbox open across a reload; session storage ends with the tab or when you lock.</li>
         <li><b>This tab only</b> (session storage <code>uplance-chunk-reload</code>, <code>uplance.accountNumberLater</code>, <code>uplance.recoveryKeyLater</code>): when the page last reloaded itself after an update (prevents loops) and that you chose "Later" on a reminder; ends with the tab. Likewise <code>uplance.termsNoticeHidden</code>: that you closed the notice about changed terms for this tab.</li>
