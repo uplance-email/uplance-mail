@@ -8,6 +8,7 @@ import { t as tAuth } from "@/features/auth/i18n";
 import { NewPasswordField } from "@/features/auth/PasswordStrength";
 import { SetupLinkShown, SetupModeField, type SetupMode } from "@/features/auth/SetupLink";
 import { checkPassword, MIN_PASSWORD_LENGTH } from "@/lib/passwordPolicy";
+import { NeedMore } from "@/features/pricing/CustomPlan";
 import type { Domain, Limits, Mailbox } from "./types";
 import { t, useT } from "./i18n";
 import { formatBytes, ofLimit, planOf, useLoad } from "./util";
@@ -58,6 +59,7 @@ export function MailboxesTab({ domain, limits, onChange }: { domain: Domain; lim
       <div className="stack">
         <p className="muted">{t("mb.text", { limit: ofLimit(limits.mailboxes, limits.maxMailboxes), plan: planOf(domain) })}</p>
         {full && <Alert tone="info">{t("mb.full", { plan: planOf(domain) })}</Alert>}
+        {full && domain.role === "owner" && <NeedMore />}
         {error && <Alert tone="error">{error}</Alert>}
         {!data ? !error && <Spinner /> : data.items.length === 0 ? (
           <EmptyState icon="inbox" title={t("mb.empty")}>{t("mb.emptyText", { domain: domain.displayName })}</EmptyState>

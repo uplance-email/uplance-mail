@@ -15,6 +15,7 @@ import { formatAccountNumber } from "@/features/auth/accountNumber";
 import type { Mailbox } from "@/features/mail/types";
 import { mailboxIcon, mailboxLabel } from "@/features/mail/util";
 import { NewPasswordField } from "@/features/auth/PasswordStrength";
+import { NeedMore } from "@/features/pricing/CustomPlan";
 import { useKeyStatus } from "@/features/keys/status";
 import { unlockMailbox } from "@/features/keys/UnlockDialog";
 import { StepLine } from "@/features/auth/StepLine";
@@ -142,6 +143,8 @@ export function ProfilePage() {
           detail={acct.quotaBytes
             ? t("limit.of", { used: formatBytes(acct.usedBytes), max: formatBytes(acct.quotaBytes) })
             : t("profile.storage.noLimit", { used: formatBytes(acct.usedBytes) })} />
+        {/* Nearly full (the meter's amber, 80 %) or full: a larger plan or a custom one. */}
+        {acct.quotaBytes > 0 && acct.usedBytes >= acct.quotaBytes * 0.8 && <NeedMore />}
         {storage && storage.mailboxes.length > 0 && (
           <Rows>
             {storage.mailboxes.filter(m => m.messages > 0 || m.specialUse).map(m => (

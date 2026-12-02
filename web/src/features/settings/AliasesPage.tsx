@@ -8,6 +8,7 @@ import { useConfirm, useToast } from "@/components/providers";
 import {
   Alert, Button, Dialog, EmptyState, Field, Input, Meter, Row, Rows, Secret, Section, Select, Status, Switch,
 } from "@/components/ui";
+import { NeedMore } from "@/features/pricing/CustomPlan";
 import { Loading, SettingsPage, copyText, fieldError, useLoad } from "./common";
 import { useT } from "./i18nAliases";
 import type { Alias, AliasList } from "./types";
@@ -103,6 +104,7 @@ export function AliasesPage() {
             <Meter label={t("aliases.usage")} value={data.active} max={data.limit > 0 ? data.limit : Math.max(data.active, 1)} warnAt={data.limit > 0 ? 80 : 101} fullAt={data.limit > 0 ? 100 : 101}
               detail={data.limit < 0 ? t("aliases.usageUnlimited", { used: t.number(data.active) }) : t("aliases.usageOf", { used: t.number(data.active), max: t.number(data.limit) })} />
             {noDomain ? <Alert>{t("aliases.noDomain")}</Alert> : atLimit ? <Alert>{t("aliases.limitReached")}</Alert> : null}
+            {!noDomain && atLimit && <NeedMore />}
             <form className="al-form" onSubmit={create}>
               <Field label={t("aliases.label")} hint={fieldError(err, "label")}>
                 <Input value={label} maxLength={100} placeholder={t("aliases.labelPlaceholder")} onChange={e => setLabel(e.target.value)} disabled={noDomain} />

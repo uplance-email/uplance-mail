@@ -8,6 +8,7 @@ import { Link } from "react-router";
 import { api } from "@/api";
 import { useConfirm, useToast } from "@/components/providers";
 import { Alert, Button, EmptyState, Icon, Meter, Row, Rows, Section, Status } from "@/components/ui";
+import { NeedMore } from "@/features/pricing/CustomPlan";
 import { Loading, SettingsPage, copyText, useLoad } from "@/features/settings/common";
 import { BookingsSection } from "./BookingsSection";
 import { PageEditor } from "./PageEditor";
@@ -104,6 +105,7 @@ export function BookingSettingsPage() {
                 ? t("pages.usageUnlimited", { used: t.number(data.limit.used) })
                 : t("pages.usageOf", { used: t.number(data.limit.used), max: t.number(data.limit.max) })} />
             {limitHit && limitLine}
+            {limitHit && <NeedMore />}
             {anyOver && <Alert tone="warn">{t.rich("pages.overLimitText", { a: s => <Link to="/preise">{s}</Link> })}</Alert>}
             {data.items.length === 0 ? (
               <EmptyState icon="calendar" title={t("pages.empty")}

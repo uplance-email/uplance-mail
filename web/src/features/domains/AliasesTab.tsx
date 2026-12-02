@@ -5,6 +5,7 @@ import { useConfirm, useToast } from "@/components/providers";
 import {
   Alert, Button, Dialog, EmptyState, Field, Input, Panel, PanelHead, Row, Rows, Spinner, Status, Switch, Textarea,
 } from "@/components/ui";
+import { NeedMore } from "@/features/pricing/CustomPlan";
 import type { Alias, Domain, Limits } from "./types";
 import { useT } from "./i18n";
 import { ofLimit, planOf, useLoad } from "./util";
@@ -61,6 +62,7 @@ export function AliasesTab({ domain, limits, onChange }: { domain: Domain; limit
           aside={<Button size="sm" variant="primary" icon="plus" disabled={!domain.verified || full} onClick={() => setEdit({ kind: "new", catchAll: false })}>{t("al.new")}</Button>} />
         <div className="stack">
           <p className="muted">{t("al.text", { limit: ofLimit(limits.aliases, limits.maxAliases), plan: planOf(domain) })}</p>
+          {full && domain.role === "owner" && <NeedMore />}
           {error && <Alert tone="error">{error}</Alert>}
           {!data ? !error && <Spinner /> : aliases.length === 0 ? (
             <EmptyState icon="forward" title={t("al.empty")}>{t("al.emptyText")}</EmptyState>

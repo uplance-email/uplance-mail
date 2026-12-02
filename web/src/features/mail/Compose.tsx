@@ -6,6 +6,7 @@ import { reopenEvents } from "@/api/events";
 import { useConfirm, useToast } from "@/components/providers";
 import { Alert, Button, Icon } from "@/components/ui";
 import { getKeyring, requestUnlock } from "@/crypto/keys";
+import { NeedMore } from "@/features/pricing/CustomPlan";
 import { trustedQuoteHtml } from "@/crypto/sanitize";
 import { dom } from "@/lib/tt";
 import { mailApi, partUrl, UPLOAD_FAILED, uploadFile } from "./api";
@@ -129,6 +130,8 @@ export function Compose({ init, onClose, handle }: { init: ComposeInit; onClose:
   const releaseSignOut = useRef<((signedInAgain?: boolean) => void) | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The sending limit stopped this message: a line about larger or custom plans under the error.
+  const [sendLimit, setSendLimit] = useState(false);
   const [fields, setFields] = useState<Record<string, string>>({});
   const [minimized, setMinimized] = useState(false);
   const [dropping, setDropping] = useState(false);
@@ -559,6 +562,7 @@ export function Compose({ init, onClose, handle }: { init: ComposeInit; onClose:
   /** The checks before any send; null (with the problem shown) when it cannot go. */
   const precheck = () => {
     setError(null);
+    setSendLimit(false);
     setFields({});
     const all = [...to, ...cc, ...bcc];
     if (all.length === 0) { setFields({ to: t("error.no_recipients") }); return null; }
@@ -752,6 +756,7 @@ export function Compose({ init, onClose, handle }: { init: ComposeInit; onClose:
       if (sentEncrypted.current) setError(te("e2e.partialSent", { error: cancelled ? t("compose.sendAttachmentGone") : errorMessage(e) }));
       else if (cancelled) setError(t("compose.sendAttachmentGone"));
       else setError(errorMessage(e)); // send_limit: the message says when to try again (common.ts)
+      setSendLimit(isApiError(e, "send_limit"));
       setSending(false);
     }
   };
@@ -1029,6 +1034,7 @@ export function Compose({ init, onClose, handle }: { init: ComposeInit; onClose:
             {(error || fieldErrors.length > 0) && (
               <Alert tone="error">
                 {error}
+                {sendLimit && <NeedMore />}
                 {fieldErrors.map(([k, v]) => <span key={k} style={{ display: "block" }}>{FIELD_LABEL[k] ? t(FIELD_LABEL[k]) : k}: {v}</span>)}
               </Alert>
             )}
