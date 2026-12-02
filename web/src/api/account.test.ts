@@ -157,6 +157,16 @@ describe("reload keys stay with their account", () => {
     expect(sessionStorage.getItem("uplance.k.8")).toBeNull();
   });
 
+  it("the sign-in page of a free slot (adding an account) leaves every account's K", async () => {
+    server({});
+    sessionStorage.setItem("uplance.k.7", b64(randomBytes(32)));
+    sessionStorage.setItem("uplance.k.8", b64(randomBytes(32)));
+    setTabUser(null); // the page's slot has no session: it never knew an account
+    await forgetKeys(false);
+    expect(sessionStorage.getItem("uplance.k.7")).not.toBeNull();
+    expect(sessionStorage.getItem("uplance.k.8")).not.toBeNull();
+  });
+
   it("a page of one account never adopts another account's keys", async () => {
     // Account 8's K is in this tab (it was open here before a switch) and a
     // server hands out account 8's box and material to a page of account 7.

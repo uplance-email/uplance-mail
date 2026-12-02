@@ -656,7 +656,10 @@ export async function restoreKeys(userId: number): Promise<boolean> {
 /** Sign-out: the keyring, this tab's K and (with server) the server's box go. */
 export async function forgetKeys(server = true, allAccounts = false): Promise<void> {
   // Whose K goes: this page's account (the browser's other accounts keep
-  // theirs), every account's when asked or when it is not known.
+  // theirs), every account's when asked. A page that never knew its account
+  // (the sign-in page of a free slot while adding an account, a slot whose
+  // session had already ended) holds no K of its own and leaves the others':
+  // a K without its session's box on the server opens nothing.
   const own = getKeyring()?.userId ?? tabUser?.id;
   wipe(held);
   held = null;
@@ -664,7 +667,8 @@ export async function forgetKeys(server = true, allAccounts = false): Promise<vo
   unlocked = [];
   getKeyring()?.pinKey?.fill(0);
   setKeyring(null);
-  clearReloadKeys(allAccounts ? undefined : own);
+  if (allAccounts) clearReloadKeys();
+  else if (own !== undefined) clearReloadKeys(own);
   if (server) await api.delete("/api/keys/client-unlock").catch(() => undefined);
 }
 
