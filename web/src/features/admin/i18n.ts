@@ -39,6 +39,8 @@ const en = {
   "field.maxMailboxes": "Mailboxes on own domains",
   "field.aliases": "Aliases",
   "field.hideAliases": "Hide-my-email aliases (active)",
+  "field.bookingPages": "Booking pages",
+  "tiers.bookingDefaultHint": "Left empty, a new tier uses the instance default (setting booking.max_pages, 1 unless changed).",
   "user.hideAliases": "{active} active of {max} · {total} in all",
   "field.mailboxQuota": "Mailbox quota",
 
@@ -566,6 +568,8 @@ const de: Translation<typeof en> = {
   "field.maxMailboxes": "Postfächer auf eigenen Domains",
   "field.aliases": "Aliasse",
   "field.hideAliases": "Aliasse zum Verbergen (aktiv)",
+  "field.bookingPages": "Buchungsseiten",
+  "tiers.bookingDefaultHint": "Leer gelassen gilt für eine neue Stufe der Standard der Instanz (Einstellung booking.max_pages, sonst 1).",
   "user.hideAliases": "{active} aktiv von {max} · {total} insgesamt",
   "field.mailboxQuota": "Speicherplatz pro Postfach",
 

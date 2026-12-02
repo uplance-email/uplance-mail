@@ -65,6 +65,8 @@ const en = {
   "limit.aliasesUnlimited": "Unlimited alias addresses",
   "limit.mailboxes": { zero: "No team mailboxes", one: "{count} team mailbox on your own domains, sharing the storage", other: "{count} team mailboxes on your own domains, sharing the storage" },
   "limit.mailboxesUnlimited": "Unlimited team mailboxes on your own domains, sharing the storage",
+  "limit.bookingPages": { zero: "No booking pages", one: "{count} booking page", other: "{count} booking pages" },
+  "limit.bookingPagesUnlimited": "Unlimited booking pages",
   "limit.bulk": "Bulk sending through a sending pool of your own (after approval)",
 
   // In every plan
@@ -328,6 +330,8 @@ const de: Translation<typeof en> = {
   "limit.aliasesUnlimited": "Unbegrenzt Alias-Adressen",
   "limit.mailboxes": { zero: "Keine Team-Postfächer", one: "{count} Team-Postfach auf eigenen Domains, teilt sich den Speicher", other: "{count} Team-Postfächer auf eigenen Domains, teilen sich den Speicher" },
   "limit.mailboxesUnlimited": "Unbegrenzt viele Team-Postfächer auf eigenen Domains, teilen sich den Speicher",
+  "limit.bookingPages": { zero: "Keine Buchungsseiten", one: "{count} Buchungsseite", other: "{count} Buchungsseiten" },
+  "limit.bookingPagesUnlimited": "Unbegrenzte Buchungsseiten",
   "limit.bulk": "Massenversand über eigenen Versand-Pool (nach Freigabe)",
 
   "all.title": "In jedem Plan",
