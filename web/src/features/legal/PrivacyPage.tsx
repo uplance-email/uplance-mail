@@ -243,8 +243,9 @@ function German({ info }: { info: LegalInfo }) {
         <b>Speicherdauer.</b> Neben der verschlüsselten Fassung speichern wir Ihre E-Mail-Adresse, Zeitzone und Sprache lesbar, solange wir
         Ihnen zu diesem Termin E-Mails senden müssen: bis zum Ende des Termins, bei einer Absage bis zur Absage, bei einer nicht bestätigten
         Anfrage bis zu deren Ablauf nach 30 Minuten. In der Warteschlange unseres Mailservers bleibt die Adresse, bis die jeweilige E-Mail
-        zugestellt ist (bei Zustellproblemen höchstens 5 Tage); danach enthalten Warteschlange und Zustellprotokoll (7 Tage, siehe oben) nur
-        noch die Domain der Adresse. Die übrigen Angaben zur Buchung (Zeitpunkt, Seite, Status und die verschlüsselten Angaben) löschen wir
+        erledigt ist: zugestellt, endgültig abgewiesen (bei Zustellproblemen höchstens 5 Tage) oder – wenn die Spamprüfung sie zur Prüfung
+        zurückhält – freigegeben oder abgelehnt (höchstens 7 Tage). Danach enthalten Warteschlange und Zustellprotokoll (7 Tage, siehe oben)
+        nur noch die Domain der Adresse; auch aus Fehlermeldungen des empfangenden Servers entfernen wir die Adresse. Die übrigen Angaben zur Buchung (Zeitpunkt, Seite, Status und die verschlüsselten Angaben) löschen wir
         90 Tage nach dem Termin. Die Benachrichtigung des Gastgebers liegt verschlüsselt in dessen Postfach, bis er sie löscht. In unseren
         verschlüsselten Sicherungskopien (Abschnitt 9) können diese Daten bis zu sechs Monate länger enthalten sein.
       </p>
@@ -254,8 +255,9 @@ function German({ info }: { info: LegalInfo }) {
         Arbeitsspeicher gehalten werden, und eine Begrenzung je Empfängeradresse. Für Letztere speichern wir je Anfrage 48 Stunden lang einen
         mit einem geheimen Schlüssel gebildeten Hashwert (HMAC) der Adresse, nicht die Adresse selbst (Art. 6 Abs. 1 lit. f DSGVO). Mit
         dem Link „Keine weiteren Buchungs-Mails“ in jeder dieser E-Mails bestellen Sie weitere E-Mails von Buchungsseiten an Ihre Adresse
-        ab; dafür speichern wir dauerhaft nur diesen Hashwert. Die E-Mails werden wie die eigenen E-Mails des Gastgebers auf Spam geprüft
-        (Abschnitt 5) und zählen zu dessen Versandlimits. Ihre IP-Adresse speichern wir nicht. Auf jeder Buchungsseite können Sie die Seite
+        ab; dafür speichern wir dauerhaft nur diesen Hashwert. Mit demselben Link können Sie das später wieder rückgängig machen. Die
+        E-Mails werden wie die eigenen E-Mails des Gastgebers auf Spam geprüft (Abschnitt 5). Die Bestätigung, Erinnerung und Absage
+        zählen zu dessen Versandlimits; die erste E-Mail mit dem Bestätigungslink nicht, weil Ihre Adresse da noch nicht bestätigt ist. Ihre IP-Adresse speichern wir nicht. Auf jeder Buchungsseite können Sie die Seite
         per E-Mail an unsere Abuse-Adresse melden.
       </p>
       <p>
@@ -723,8 +725,10 @@ function English({ info }: { info: LegalInfo }) {
       <p>
         <b>Retention.</b> Besides the encrypted copy, we keep your e-mail address, time zone and language readable as long as we have to send
         you e-mails about this appointment: until the appointment is over, until a cancellation, or, for an unconfirmed request, until it
-        expires after 30 minutes. In our mail server's queue the address stays until the respective e-mail is delivered (at most 5 days if
-        delivery fails); after that the queue and the delivery log (7 days) only show the address's domain. The other booking data (time,
+        expires after 30 minutes. In our mail server's queue the address stays until the respective e-mail is done: delivered, finally
+        refused (at most 5 days if delivery fails) or, if the spam check holds it for review, released or rejected (at most 7 days). After
+        that the queue and the delivery log (7 days) only show the address's domain; we also remove the address from error messages of the
+        receiving server. The other booking data (time,
         page, status and the encrypted details) is deleted 90 days after the appointment. The host's notification stays encrypted in their
         mailbox until they delete it. Our encrypted backups may hold this data for up to six months longer.
       </p>
@@ -733,7 +737,9 @@ function English({ info }: { info: LegalInfo }) {
         a form field people do not see, limits per network and per host held in memory only, and a limit per recipient address. For the
         latter we keep, for 48 hours per request, a hash of the address made with a secret key (HMAC), not the address itself (Art. 6(1)(f)
         GDPR). The "No more booking mail" link in each of these e-mails stops further e-mail from booking pages to your address; for that we
-        keep only this hash, permanently. The e-mails are spam-checked like the host's own mail and count towards the host's sending limits.
+        keep only this hash, permanently; the same link undoes it later. The e-mails are spam-checked like the host's own mail. The
+        confirmation, reminder and cancellation count towards the host's sending limits; the first e-mail with the confirm link does not,
+        because your address is not confirmed yet.
         We do not store your IP address. On every booking page you can report the page by e-mail to our abuse address.
       </p>
       <p>

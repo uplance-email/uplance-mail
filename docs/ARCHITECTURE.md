@@ -598,13 +598,20 @@ IMAP mapping (LIST, SELECT, FETCH, STORE, COPY/MOVE, EXPUNGE, SEARCH, CONDSTORE/
 - **Mail.** Notices to the owner carry an `.ics` (`METHOD:PUBLISH`; cancellations `METHOD:CANCEL`, same UID);
   what the visitor typed is marked as unchecked. Visitor mail (request, confirmation, a reminder 24 h before for
   bookings made more than 26 h ahead, cancellation) comes from `noreply@<system domain>` with a null envelope sender
-  and fixed subjects, and is `submit.SourceBooking` mail on behalf of the owner: outbound refuses it while the
-  account is not active, suspended or flagged, charges the owner's sending limits, scans it like the owner's own
-  mail and counts its bounces; once delivered the recipient is masked to its domain in `outbound_rcpts`, the
-  delivery log, bus events and the process log. A refused request or confirmation is `503 booking_unavailable`;
-  a refused reminder or cancellation mail is dropped (the cancellation stands). Title, description and location
-  pass the spam checks when a page is saved (`Switch.ScanText`, 422 `content_refused`). The web app adds new
-  bookings to the owner's calendar in one click (`GET /api/booking/bookings?pending=1`, then `POST .../added`).
+  and fixed subjects, and is mail on behalf of the owner: outbound refuses it while the account is not active,
+  suspended or flagged and scans it like the owner's own mail. Mail to confirmed visitors (`submit.SourceBooking`)
+  charges the owner's sending limits and counts its bounces for the owner; the request mail
+  (`submit.SourceBookingRequest`, to an unverified address) does neither: its bounces go to
+  `outbound:booking:<user>`, and at `booking.bounce_pause` (5 in 24 h) the owner's pages take no requests until
+  the count drops (`booking_paused`, worker; the owner gets an inbox notice and admins the alert `booking.paused`);
+  the owner gets no failed/delayed events for it. Once a recipient is done (delivered, bounced, rejected,
+  expired) it is masked to its domain in `outbound_rcpts`, in the remote error text, the delivery log, bus events
+  and the process log. A refused request or confirmation is `503 booking_unavailable`; a refused reminder or
+  cancellation mail is dropped (the cancellation stands). Title, description and location pass the spam checks
+  when a page is saved (`Switch.ScanText`, 422 `content_refused`). The web app adds new bookings to the owner's
+  calendar in one click with the booking's UID (`GET /api/booking/bookings?pending=1`, then `POST .../added`) and
+  removes cancelled ones again (`?removable=1`, `POST .../removed`). An opted-out address gets 409 `opted_out`;
+  `POST /api/public/booking/optin` with the opt-out token undoes it. Renaming a page counts as a page change.
 - **Anti-abuse.** The sign-up's Turnstile check bound to the action `booking` (`accounts.HumanCheck`; production
   without a secret or captcha origin keeps booking closed), a honeypot field, memory limits per client network
   (`booking.client_per_hour`, 10), per owner (`booking.owner_per_hour`, 20) and in all (`booking.per_hour`, 200);

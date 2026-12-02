@@ -250,13 +250,27 @@ see when the owner is busy, and it never asks for the key.
   once on cancellation, 30 minutes for an unconfirmed request), because the
   server must send the confirmation request, the confirmation, the reminder
   and a cancellation. Each of these mails sits in the outbound queue in
-  plaintext until delivered (at most the queue's 5 days); after delivery the
-  queue row, the delivery log (7 days), bus events and the process log show
-  only the domain (submit.SourceBooking). Encrypted backups may hold it for
-  their rotation (up to six months).
+  plaintext until it is done: delivered, finally bounced (at most the
+  queue's 5 days), or, if the spam check holds it, released or rejected
+  (at most the held-mail limit, 7 days). From then on the queue row, the
+  remote server's error text, the delivery log (7 days), bus events and the
+  process log show only the domain (submit.SourceBooking,
+  SourceBookingRequest). Encrypted backups may hold it for their rotation
+  (up to six months).
+* **The first mail (the confirm request)** goes to an address nobody has
+  verified: it does not count against the owner's sending limits, its
+  bounces do not count toward the owner's bounce flag (they go to
+  `outbound:booking:<user>`; at `booking.bounce_pause`, default 5 in 24
+  hours, the owner's pages take no requests until the count drops, and the
+  owner and the administrators are told once), and the owner gets no
+  failed/delayed events for it. The gate stays: an owner who is not active,
+  suspended or flagged sends no booking mail.
 * **Recipient limits and opt-outs** store an HMAC of the normalised address
   (key: instance setting `booking.mac_key`), not the address: one row per
-  request for 48 hours, and opt-outs for good.
+  request for 48 hours, and opt-outs until the person undoes them with the
+  same link. A request for an opted-out address is answered with
+  "opted_out" (nothing held or sent): whoever types an address can learn
+  that it opted out, an accepted trade-off.
 * **Not stored:** the visitor's IP address or user agent (limits are in
   memory), and the confirm and cancel tokens (only their hashes; the links
   carry them in the URL fragment).
