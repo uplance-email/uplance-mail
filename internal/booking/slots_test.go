@@ -270,3 +270,13 @@ func TestICSAndTexts(t *testing.T) {
 		t.Errorf("en: %s", w)
 	}
 }
+
+// The operator's own sales booking page (docs/BILLING.md, "Custom plans")
+// uses one of these words: they must stay free.
+func TestSalesSlugsNotReserved(t *testing.T) {
+	for _, s := range []string{"beratung", "sales", "consultation", "termin"} {
+		if reservedSlugs[s] || !ValidSlug(s) {
+			t.Errorf("slug %q must not be reserved", s)
+		}
+	}
+}

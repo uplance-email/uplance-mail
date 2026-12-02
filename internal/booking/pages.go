@@ -42,7 +42,9 @@ var Durations = []int{15, 30, 45, 60, 90}
 var slugRe = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
 // reservedSlugs are path words of the web app and names that could pass
-// for the service itself.
+// for the service itself. Not here on purpose: beratung, sales,
+// consultation and termin, for the operator's own sales page (docs/BILLING.md,
+// "Custom plans"; the first account to take one has it).
 var reservedSlugs = func() map[string]bool {
 	m := map[string]bool{}
 	for _, w := range strings.Fields(`
