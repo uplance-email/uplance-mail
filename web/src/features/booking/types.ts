@@ -95,6 +95,8 @@ export type PublicPage = {
   open: boolean;
   /** "" = no human check. */
   captchaSiteKey: string;
+  /** The captcha origin's page to frame; absent = Turnstile inline (development). */
+  captchaUrl?: string;
 };
 
 export type SlotsResponse = { slots: string[]; durationMin: number };

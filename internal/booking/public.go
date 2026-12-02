@@ -40,6 +40,7 @@ type PublicPage struct {
 	HasLocation    bool   `json:"hasLocation"`
 	Open           bool   `json:"open"` // takes bookings now
 	CaptchaSiteKey string `json:"captchaSiteKey"`
+	CaptchaURL     string `json:"captchaUrl,omitempty"` // the captcha origin's page to frame
 }
 
 // publicPageBySlug is the page if its owner is active.
@@ -87,7 +88,7 @@ func (s *service) publicPage(w http.ResponseWriter, r *http.Request) error {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	httpapi.JSON(w, http.StatusOK, PublicPage{Slug: p.Slug, Title: p.Title, Description: p.Description, DurationMin: p.DurationMin,
-		TimeZone: p.TimeZone, HorizonDays: p.HorizonDays, HasLocation: p.Location != "", Open: open, CaptchaSiteKey: s.human.SiteKey})
+		TimeZone: p.TimeZone, HorizonDays: p.HorizonDays, HasLocation: p.Location != "", Open: open, CaptchaSiteKey: s.human.SiteKey, CaptchaURL: s.human.FrameURL})
 	return nil
 }
 

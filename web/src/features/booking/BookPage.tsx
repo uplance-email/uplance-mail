@@ -328,7 +328,7 @@ function BookForm({ page, slug, start, onBack, onBooked, onSlotGone }: {
 
         {siteKey && (
           <div className="stack bk-captcha">
-            {captchaStarted && <Turnstile siteKey={siteKey} onToken={setCaptcha} resetKey={captchaReset} onError={() => setCaptchaBroken(true)} />}
+            {captchaStarted && <Turnstile siteKey={siteKey} frameUrl={page.captchaUrl} lang={locale === "en" ? "en" : "de"} onToken={setCaptcha} resetKey={captchaReset} onError={() => setCaptchaBroken(true)} />}
             <small className="hint">{t("pub.captchaNotice")}</small>
           </div>
         )}

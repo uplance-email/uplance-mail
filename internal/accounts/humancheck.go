@@ -18,6 +18,9 @@ type HumanCheck struct {
 	// SiteKey is handed to the web app; "" = no check (development
 	// without a secret).
 	SiteKey string
+	// FrameURL is the captcha origin's page the form frames, as on the
+	// sign-up page; "" = Turnstile inline (development only).
+	FrameURL string
 	// Closed: production without a secret. A public form that sends mail
 	// must stay closed then, as sign-up does.
 	Closed bool
@@ -38,6 +41,17 @@ func NewHumanCheck(a *app.App, log *slog.Logger) *HumanCheck {
 		c.v, c.SiteKey = &turnstile{secret: cfg.turnstileSecret, client: &http.Client{Timeout: 10 * time.Second}, log: log}, cfg.turnstileSiteKey
 	case !a.Cfg.IsDev():
 		c.Closed = true
+	}
+	if c.v != nil {
+		// The sign-up's rule: production frames the captcha from its own
+		// origin and never runs Turnstile's script in the mail app's origin.
+		site, problem := captchaSiteOf(a, a.Cfg.Getenv(EnvCaptchaHost))
+		switch {
+		case problem == "" && site.origin != "":
+			c.FrameURL = site.origin + "/turnstile"
+		case !a.Cfg.IsDev():
+			c.v, c.SiteKey, c.Closed = nil, "", true
+		}
 	}
 	return c
 }
