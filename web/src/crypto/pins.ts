@@ -1,46 +1,58 @@
 // Contact key pins the server cannot forge (docs/E2EE.md, "Contact key
 // pins"). The server stores the pins (contact_keys), so on its own a pin is
 // server trust: it could make one up or swap the key behind it. When the
-// user pins or confirms a key, the browser signs a short statement with the
-// account key: "uplance-pin/v1", the address, the fingerprint. The server
-// stores that signature as given (pinSig). The browser counts a pin only
-// when that signature verifies against the user's own keys, which it
-// opened itself (their AAD binds them to the account), and when the stored
-// key really has that fingerprint and a user ID with that address.
+// user pins or confirms a key, the browser computes a MAC over a short
+// statement (the address, the primary fingerprint and the fingerprints of
+// every subkey) with the pin key, and the server stores that tag as given
+// (pinSig). The pin key comes from the account password's master key
+// (kdf.ts deriveAccount, HKDF label "uplance/pin/v2"): it never leaves the
+// browser, and nothing the server holds (an AK, a private key, an app
+// password, a password it set itself) gives it.
+//
+// A row is
+// - confirmed: its tag verifies over the key as stored now;
+// - broken: its tag was made with this pin key but no longer fits the key
+//   stored (subkeys stripped or swapped, another key): sending to the
+//   address is blocked until the user confirms a key again;
+// - unconfirmed: no tag, a tag of the old scheme (an OpenPGP signature), or
+//   one made with another pin key (an earlier password): first-contact trust.
 //
 // No "@/" imports and no DOM: web/scripts/crypto-check.mjs runs it in Node.
 
 import * as openpgp from "openpgp";
-import type { PrivateKey, PublicKey } from "openpgp";
+import type { PublicKey } from "openpgp";
 import { keyHasAddress } from "./pgpmime.ts"; // .ts: Node runs this file directly
+
+const enc = new TextEncoder();
+const TAG_PREFIX = "upin2:";
 
 /** A fingerprint as compared here: lowercase hex, nothing else. */
 export function normalizeFingerprint(fp: string): string {
   return fp.replace(/[^0-9a-f]/gi, "").toLowerCase();
 }
 
-/** The statement a pin signature covers. */
-export function pinStatement(email: string, fingerprint: string): string {
-  return `uplance-pin/v1\n${email.trim().toLowerCase()}\n${normalizeFingerprint(fingerprint)}\n`;
+/** The statement a pin tag covers: the address, the primary key and every subkey. */
+export function pinStatement(email: string, key: PublicKey): string {
+  const subs = key.getSubkeys().map(s => normalizeFingerprint(s.getFingerprint())).sort();
+  return `uplance-pin/v2\n${email.trim().toLowerCase()}\n${normalizeFingerprint(key.getFingerprint())}\n${subs.join(",")}\n`;
 }
 
-/** Signs the pin of fingerprint for email with the user's key; armored. */
-export async function signPin(email: string, fingerprint: string, key: PrivateKey): Promise<string> {
-  const message = await openpgp.createMessage({ text: pinStatement(email, fingerprint) });
-  return (await openpgp.sign({ message, signingKeys: key, detached: true, format: "armored" })) as string;
+async function hmacKey(pinKey: Uint8Array): Promise<CryptoKey> {
+  return globalThis.crypto.subtle.importKey("raw", pinKey.slice(), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
 }
 
-/** Whether armoredSignature is a good signature by one of own over the pin of fingerprint for email. */
-export async function pinSignedBy(email: string, fingerprint: string, armoredSignature: string, own: PublicKey[]): Promise<boolean> {
-  if (!armoredSignature || own.length === 0) return false;
-  try {
-    const signature = await openpgp.readSignature({ armoredSignature });
-    const message = await openpgp.createMessage({ text: pinStatement(email, fingerprint) });
-    const res = await openpgp.verify({ message, signature, verificationKeys: own, expectSigned: true });
-    return res.signatures.length > 0;
-  } catch {
-    return false;
-  }
+const hex = (b: ArrayBuffer) => Array.from(new Uint8Array(b), x => x.toString(16).padStart(2, "0")).join("");
+const b64 = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b)));
+
+/** Which pin key made a tag (not secret: an HMAC of a fixed label). */
+async function pinKeyID(k: CryptoKey): Promise<string> {
+  return hex(await globalThis.crypto.subtle.sign("HMAC", k, enc.encode("uplance/pin-key-id"))).slice(0, 16);
+}
+
+/** The tag of the pin of key for email: "upin2:<pin key id>:<base64 HMAC-SHA256>". */
+export async function pinTag(pinKey: Uint8Array, email: string, key: PublicKey): Promise<string> {
+  const k = await hmacKey(pinKey);
+  return TAG_PREFIX + (await pinKeyID(k)) + ":" + b64(await globalThis.crypto.subtle.sign("HMAC", k, enc.encode(pinStatement(email, key))));
 }
 
 /** A stored pin, as GET /api/keys/contacts answers it. */
@@ -49,23 +61,32 @@ export type PinRow = { email: string; fingerprint: string; publicKey: string; pi
 /** A pin the browser verified itself. */
 export type ConfirmedPin = { email: string; fingerprint: string; key: PublicKey; armored: string };
 
-/**
- * The row as a confirmed pin, or null: the user's signature must cover its
- * address and fingerprint, and the key must have that fingerprint and a
- * user ID with that address.
- */
-export async function confirmPin(row: PinRow, own: PublicKey[]): Promise<ConfirmedPin | null> {
+export type PinCheck =
+  | { state: "confirmed"; pin: ConfirmedPin }
+  | { state: "broken"; fingerprint: string }
+  | { state: "unconfirmed" };
+
+/** Checks a stored row against the pin key (see the top of this file). */
+export async function checkPin(row: PinRow, pinKey: Uint8Array | null | undefined): Promise<PinCheck> {
+  const tag = row.pinSig ?? "";
+  if (!pinKey || !tag.startsWith(TAG_PREFIX)) return { state: "unconfirmed" };
+  const [id, mac] = tag.slice(TAG_PREFIX.length).split(":");
+  const k = await hmacKey(pinKey);
+  if (!id || !mac || id !== (await pinKeyID(k))) return { state: "unconfirmed" }; // another password's pin key
   const email = row.email.trim().toLowerCase();
-  const fp = normalizeFingerprint(row.fingerprint);
-  if (!row.pinSig || !(await pinSignedBy(email, fp, row.pinSig, own))) return null;
+  const broken = { state: "broken" as const, fingerprint: normalizeFingerprint(row.fingerprint) };
   let key: PublicKey;
+  let raw: Uint8Array<ArrayBuffer>;
   try {
     key = await openpgp.readKey({ armoredKey: row.publicKey });
+    raw = Uint8Array.from(atob(mac), c => c.charCodeAt(0));
   } catch {
-    return null;
+    return broken;
   }
-  if (normalizeFingerprint(key.getFingerprint()) !== fp || !keyHasAddress(key, email)) return null;
-  return { email, fingerprint: fp, key, armored: row.publicKey };
+  const fp = normalizeFingerprint(key.getFingerprint());
+  const ok = await globalThis.crypto.subtle.verify("HMAC", k, raw, enc.encode(pinStatement(email, key)));
+  if (!ok || fp !== normalizeFingerprint(row.fingerprint) || !(await keyHasAddress(key, email))) return broken;
+  return { state: "confirmed", pin: { email, fingerprint: fp, key, armored: row.publicKey } };
 }
 
 /** Whether key can be encrypted to now (not expired or revoked, with an encryption key). */

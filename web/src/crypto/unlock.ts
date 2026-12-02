@@ -7,7 +7,7 @@
 import { ApiError, api, isApiError, setCsrfToken } from "@/api/client";
 import type { SessionInfo } from "@/api/session";
 import {
-  b64, deriveAccount as deriveAccountRaw, legacyPasswordForm, normalizeAppPassword, normalizeRecoveryKey, newRecoveryKey as makeRecoveryKey, openClientBox,
+  b64, deriveAccount as deriveAccountRaw, legacyPasswordForm, normalizeAppPassword, normalizeRecoveryKey, newRecoveryKey as makeRecoveryKey, openClientBox, openClientBoxPin,
   openPrivateKey, randomBytes, sealClientBox, secretKEK, sha256, slotAAD, unb64, unwrapAK, wrapAK, WeakKDFError,
   type AccountKeys, type KDF, type Unlocked,
 } from "./kdf";
@@ -68,6 +68,7 @@ function fieldError(field: string, message: string): ApiError {
 function wipe(k: AccountKeys | null) {
   k?.authKey.fill(0);
   k?.kek.fill(0);
+  k?.pinKey.fill(0);
 }
 
 /** deriveAccount, with parameters the server sent that are out of bounds as a field error. */
@@ -267,8 +268,12 @@ async function confirmCertifiedAddress(email: string, typed: string | null): Pro
  * keyring. keep: add to what this tab already holds (an older password
  * opening an older generation must not lock the current one).
  */
-async function adoptKeys(mat: KeyMaterial, aks: Unlocked[], persist: boolean, keep = false): Promise<void> {
-  if (keep && aks.length > 0 && getKeyring()?.userId === mat.userId) {
+async function adoptKeys(mat: KeyMaterial, aks: Unlocked[], persist: boolean, keep = false, pinKey?: Uint8Array | null): Promise<void> {
+  // The pin key (pins.ts): the one given (an unlock with the current
+  // password), else the one this tab holds for the same account.
+  const cur = getKeyring();
+  const pk = pinKey ? pinKey.slice() : cur?.userId === mat.userId ? cur.pinKey : undefined;
+  if (keep && aks.length > 0 && cur?.userId === mat.userId) {
     const fresh = new Set(aks.map(u => u.generation));
     aks = [...aks, ...unlocked.filter(u => !fresh.has(u.generation))];
   }
@@ -285,7 +290,7 @@ async function adoptKeys(mat: KeyMaterial, aks: Unlocked[], persist: boolean, ke
   }
   if (keys.length === 0) throw fieldError("password", tAuth("keys.wrongPassword"));
   unlocked = aks;
-  setKeyring({ userId: mat.userId, keys });
+  setKeyring({ userId: mat.userId, keys, ...(pk ? { pinKey: pk } : {}) });
   if (persist) await saveBox(mat.userId, aks).catch(e => console.warn("reload box not saved", e));
 }
 
@@ -353,7 +358,8 @@ async function saveBox(userId: number, aks: Unlocked[]): Promise<void> {
     k = randomBytes(32);
     sessionStorage.setItem(storageKey(userId), b64(k));
   }
-  const box = await sealClientBox(k, userId, aks);
+  const kr = getKeyring();
+  const box = await sealClientBox(k, userId, aks, kr?.userId === userId ? kr.pinKey : null);
   await api.put("/api/keys/client-unlock", { box: b64(box) });
 }
 
@@ -373,6 +379,9 @@ async function unlockWith(mat: KeyMaterial, keys: AccountKeys, email: string, on
   }
   onStep?.("unlock");
   const aks = await openSlots(mat, keys.kek);
+  // The pin key only from the account's current password on v2: an earlier
+  // password (older slots only) derives another one.
+  const pinKey = mat.version === 2 && aks.length > 0 ? keys.pinKey : null;
   if (password !== undefined) {
     const skip = new Set(aks.map(u => u.generation));
     aks.push(...await openOlderSlots(mat, password, skip));
@@ -380,7 +389,7 @@ async function unlockWith(mat: KeyMaterial, keys: AccountKeys, email: string, on
     const typed = legacyPasswordForm(password);
     if (typed !== null) aks.push(...await openOlderSlots(mat, typed, skip, true));
   }
-  await adoptKeys(mat, aks, true, password !== undefined);
+  await adoptKeys(mat, aks, true, password !== undefined, pinKey);
   return recoveryKey;
 }
 
@@ -622,9 +631,10 @@ export async function restoreKeys(userId: number): Promise<boolean> {
   try {
     const { box } = await api.get<{ box: string }>("/api/keys/client-unlock");
     const aks = await openClientBox(k, userId, unb64(box));
+    const pinKey = await openClientBoxPin(k, userId, unb64(box));
     const mat = await fetchMaterial();
     if (mat.userId !== userId) return false;
-    await adoptKeys(mat, aks, false);
+    await adoptKeys(mat, aks, false, false, mat.version === 2 ? pinKey : null);
     return true;
   } catch (e) {
     if (isApiError(e, "not_found")) {
@@ -640,6 +650,7 @@ export async function forgetKeys(server = true): Promise<void> {
   held = null;
   for (const u of unlocked) u.ak.fill(0);
   unlocked = [];
+  getKeyring()?.pinKey?.fill(0);
   setKeyring(null);
   clearReloadKeys();
   if (server) await api.delete("/api/keys/client-unlock").catch(() => undefined);
@@ -731,6 +742,20 @@ export async function changePassword(current: string, next: string, onStep?: OnS
       oldAuthKey: b64(keys.authKey), newAuthKey: b64(nk.authKey), newSalt: b64(salt), slots,
       ...(made ? { setup: made.body } : {}),
     });
+    // Contact key pins follow the new password (pins.ts): those the old pin
+    // key made are tagged again with the new one, unless the old password
+    // was set by someone else (activeByOther), who could have made pins
+    // with it. The tab holds the new pin key from now on.
+    if (!mat.activeByOther) {
+      const { retagPins } = await import("@/features/mail/keylookup");
+      await retagPins(keys.pinKey, nk.pinKey).catch(e => console.warn("contact key pins not carried over", e));
+    }
+    const kr = getKeyring();
+    if (kr?.userId === mat.userId) {
+      kr.pinKey?.fill(0);
+      setKeyring({ ...kr, pinKey: nk.pinKey.slice() });
+      await saveBox(mat.userId, unlocked).catch(e => console.warn("reload box not saved", e));
+    }
     if (!made && mat.privateKeys.length === 0) {
       // An account without a key yet (a first password someone else set:
       // its sign-in skipped the key, finishSignIn): made here now, with the
@@ -747,7 +772,7 @@ export async function changePassword(current: string, next: string, onStep?: OnS
     // This tab holds the new active key from now on.
     try {
       onStep?.("unlock");
-      await adoptKeys(await fetchMaterial(), [{ generation: made.body.generation, ak: made.ak }, ...aks], true);
+      await adoptKeys(await fetchMaterial(), [{ generation: made.body.generation, ak: made.ak }, ...aks], true, false, nk.pinKey);
       adopted = true;
     } catch (e) {
       console.warn("new account key not opened in this tab", e);

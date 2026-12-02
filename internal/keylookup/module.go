@@ -7,13 +7,14 @@
 //	GET    /api/keys/lookup?email=      {found, usable, source, fingerprint, publicKey, expired, revoked, userIds, pinned}
 //	GET    /api/keys/contacts           the user's imported and pinned keys
 //	POST   /api/keys/contacts           {publicKey, email?, source?}: import (or pin) a key
-//	PUT    /api/keys/contacts/{id}/pin  {pinSig}: the browser's signature over the pin (pins it)
+//	PUT    /api/keys/contacts/{id}/pin  {pinSig}: the browser's tag over the pin (pins it)
 //	DELETE /api/keys/contacts/{id}
 //
 // Everything here is server trust for the browser: it checks the user IDs
-// of every key itself and trusts a pin only when it verifies the user's own
-// signature over it (pinSig, made and checked in the browser; the server
-// stores it as given). See docs/E2EE.md, "Contact key pins".
+// of every key itself and trusts a pin only when it verifies the tag over
+// it (pinSig: an HMAC with a key the browser derives from the account
+// password and never sends; the server stores it as given and cannot make
+// one). See docs/E2EE.md, "Contact key pins".
 //
 // Lookup order: (0) a key the user pinned for the address (contact_keys
 // source "pinned") wins; the other sources are still asked, and the answer
@@ -40,6 +41,7 @@ import (
 	"embed"
 	"errors"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -613,13 +615,13 @@ func (s *Service) addContact(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// maxPinSig bounds a stored pin signature (an armored Ed25519 signature is
-// about 300 bytes).
-const maxPinSig = 4096
+// pinTagRe is the shape of a pin tag (web/src/crypto/pins.ts):
+// "upin2:" + the pin key's 16-hex id + ":" + a base64 HMAC-SHA256.
+var pinTagRe = regexp.MustCompile(`^upin2:[0-9a-f]{16}:[A-Za-z0-9+/]{43}=$`)
 
-// PUT /api/keys/contacts/{id}/pin {pinSig} — stores the browser's signature
-// over the pin of this row and pins it. The server cannot check what it
-// says (the browser does, with the user's key); it only keeps it in shape.
+// PUT /api/keys/contacts/{id}/pin {pinSig} — stores the browser's tag over
+// the pin of this row and pins it. The server cannot check what it says
+// (only the browser has the key); it only keeps it in shape.
 func (s *Service) pinContact(w http.ResponseWriter, r *http.Request) error {
 	id, err := httpapi.PathInt64(r, "id")
 	if err != nil {
@@ -632,8 +634,8 @@ func (s *Service) pinContact(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	sig := strings.TrimSpace(b.PinSig)
-	if len(sig) > maxPinSig || !strings.HasPrefix(sig, "-----BEGIN PGP SIGNATURE-----") || !strings.HasSuffix(sig, "-----END PGP SIGNATURE-----") {
-		return httpapi.Invalid(map[string]string{"pinSig": "Not an armored OpenPGP signature."})
+	if !pinTagRe.MatchString(sig) {
+		return httpapi.Invalid(map[string]string{"pinSig": "Not a pin tag."})
 	}
 	ctx := r.Context()
 	u := httpapi.UserFrom(ctx)

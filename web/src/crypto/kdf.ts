@@ -179,7 +179,13 @@ export function clientBoxAAD(userId: number): string {
 
 // ── sign-in v2 ─────────────────────────────────────────────────────────────
 
-export type AccountKeys = { authKey: Uint8Array; kek: Uint8Array };
+/**
+ * What a password derives (deriveAccount). pinKey is the MAC key of contact
+ * key pins (crypto/pins.ts): from the master key with a label of its own, so
+ * it never leaves the browser and nothing the server holds (an AK, a private
+ * key, an app password) gives it.
+ */
+export type AccountKeys = { authKey: Uint8Array; kek: Uint8Array; pinKey: Uint8Array };
 
 /**
  * The form of an account password that is stretched: Unicode NFC, so the
@@ -208,7 +214,10 @@ export function legacyPasswordForm(password: string): string | null {
 export async function deriveAccount(password: string, salt: Uint8Array, k: KDF, asTyped = false): Promise<AccountKeys> {
   const master = await argon2(asTyped ? password : normalizePassword(password), salt, k);
   try {
-    return { authKey: await hkdf(master, salt, "uplance/auth/v2"), kek: await hkdf(master, salt, "uplance/kek/password/v2") };
+    return {
+      authKey: await hkdf(master, salt, "uplance/auth/v2"), kek: await hkdf(master, salt, "uplance/kek/password/v2"),
+      pinKey: await hkdf(master, salt, "uplance/pin/v2"),
+    };
   } finally {
     master.fill(0);
   }
@@ -251,15 +260,25 @@ export async function openPrivateKey(userId: number, generation: number, fingerp
 }
 
 /** The reload box: JSON [{g, k}] like crypt.Unlocked, sealed under the tab's key. */
-export async function sealClientBox(key: Uint8Array, userId: number, aks: Unlocked[]): Promise<Uint8Array> {
-  const json = JSON.stringify(aks.map(u => ({ g: u.generation, k: b64(u.ak) })));
+export async function sealClientBox(key: Uint8Array, userId: number, aks: Unlocked[], pinKey?: Uint8Array | null): Promise<Uint8Array> {
+  const list: Array<{ g: number; k: string } | { p: string }> = aks.map(u => ({ g: u.generation, k: b64(u.ak) }));
+  if (pinKey) list.push({ p: b64(pinKey) }); // the pin MAC key (pins.ts), only in this box
+  const json = JSON.stringify(list);
   return sealBox(key, enc.encode(json), clientBoxAAD(userId));
 }
 
 export async function openClientBox(key: Uint8Array, userId: number, box: Uint8Array): Promise<Unlocked[]> {
   const plain = await openBox(key, box, clientBoxAAD(userId));
-  const list = JSON.parse(new TextDecoder().decode(plain)) as Array<{ g: number; k: string }>;
-  return list.map(x => ({ generation: x.g, ak: unb64(x.k) }));
+  const list = JSON.parse(new TextDecoder().decode(plain)) as Array<{ g?: number; k?: string; p?: string }>;
+  return list.filter(x => typeof x.g === "number" && typeof x.k === "string").map(x => ({ generation: x.g!, ak: unb64(x.k!) }));
+}
+
+/** The pin MAC key in a client box, if the tab that sealed it held one. */
+export async function openClientBoxPin(key: Uint8Array, userId: number, box: Uint8Array): Promise<Uint8Array | null> {
+  const plain = await openBox(key, box, clientBoxAAD(userId));
+  const list = JSON.parse(new TextDecoder().decode(plain)) as Array<{ p?: string }>;
+  const p = list.find(x => typeof x.p === "string")?.p;
+  return p ? unb64(p) : null;
 }
 
 // ── secrets people type ────────────────────────────────────────────────────

@@ -787,25 +787,56 @@ await check("headersSigned: a protected-headers marker without a Subject in the 
 
 // Pre-audit M1: contact key pins the server cannot forge (src/crypto/pins.ts),
 // and no green signature without a key the browser vouches for.
-await check("M1: a pin counts only with the user's own signature over its address and fingerprint", async () => {
-  const { confirmPin, signPin } = await import("../src/crypto/pins.ts");
+// Review F3/F4: pin tags with the pin key from the password (pins.ts). A
+// key the server can hold (an older generation, one opened through an app
+// password) cannot make one; a stripped or swapped key behind a pin is
+// "broken", not confirmed and not silently replaced.
+await check("F3: a pin counts only with the pin key's tag; an OpenPGP signature by any account key does not", async () => {
+  const { checkPin, pinTag } = await import("../src/crypto/pins.ts");
   const gen = async email => (await generateKey({ type: "ecc", curve: "curve25519Legacy", userIDs: [{ email }], format: "object" })).privateKey;
-  const [me, anna, server, other] = await Promise.all([gen("me@uplance.test"), gen("anna@remote.example"), gen("anna@remote.example"), gen("bob@remote.example")]);
-  const own = [me.toPublic()];
-  const row = async (key, email, signer = me, fp = key.getFingerprint()) => ({
-    email, fingerprint: key.getFingerprint(), publicKey: key.toPublic().armor(), pinSig: await signPin(email, fp, signer),
-  });
-  const good = await confirmPin(await row(anna, "anna@remote.example"), own);
-  assert.ok(good && good.fingerprint === anna.getFingerprint(), "the user's own pin is confirmed");
-  assert.equal(await confirmPin({ ...(await row(anna, "anna@remote.example")), pinSig: "" }, own), null, "no signature: not confirmed");
-  assert.equal(await confirmPin(await row(server, "anna@remote.example", server), own), null, "a pin the server signed itself");
+  const [anna, server, other, serverKnownGeneration] = await Promise.all([gen("anna@remote.example"), gen("anna@remote.example"), gen("bob@remote.example"), gen("me@uplance.test")]);
+  const pinKey = (await deriveAccount("my own password 1", new Uint8Array(16), v.kdf)).pinKey;
+  const otherPinKey = (await deriveAccount("an earlier password", new Uint8Array(16), v.kdf)).pinKey;
+  const row = async (key, email, k = pinKey) => ({ email, fingerprint: key.getFingerprint(), publicKey: key.toPublic().armor(), pinSig: await pinTag(k, email, key.toPublic()) });
+  const good = await checkPin(await row(anna, "anna@remote.example"), pinKey);
+  assert.ok(good.state === "confirmed" && good.pin.fingerprint === anna.getFingerprint(), "the user's own pin is confirmed");
+  assert.equal((await checkPin({ ...(await row(anna, "anna@remote.example")), pinSig: "" }, pinKey)).state, "unconfirmed", "no tag");
+  assert.equal((await checkPin(await row(anna, "anna@remote.example"), null)).state, "unconfirmed", "no pin key in this tab");
+  assert.equal((await checkPin(await row(anna, "anna@remote.example", otherPinKey), pinKey)).state, "unconfirmed", "another password's pin key");
+  // The review's PoC: an OpenPGP signature over the old statement by a key
+  // the server knows (any generation in the keyring) is no pin at all now.
+  const message = await openpgp.createMessage({ text: "uplance-pin/v1\nanna@remote.example\n" + server.getFingerprint() + "\n" });
+  const forged = await openpgp.sign({ message, signingKeys: serverKnownGeneration, detached: true, format: "armored" });
+  assert.equal((await checkPin({ email: "anna@remote.example", fingerprint: server.getFingerprint(), publicKey: server.toPublic().armor(), pinSig: forged }, pinKey)).state, "unconfirmed", "server-forged pin");
   const swapped = { ...(await row(anna, "anna@remote.example")), publicKey: server.toPublic().armor(), fingerprint: server.getFingerprint() };
-  assert.equal(await confirmPin(swapped, own), null, "the key swapped behind a pin");
+  assert.equal((await checkPin(swapped, pinKey)).state, "broken", "the key swapped behind a pin");
   const keySwap = { ...(await row(anna, "anna@remote.example")), publicKey: server.toPublic().armor() };
-  assert.equal(await confirmPin(keySwap, own), null, "another key under the pinned fingerprint");
-  assert.equal(await confirmPin(await row(other, "anna@remote.example"), own), null, "a key without a user ID for the address");
+  assert.equal((await checkPin(keySwap, pinKey)).state, "broken", "another key under the pinned fingerprint");
+  assert.equal((await checkPin(await row(other, "anna@remote.example"), pinKey)).state, "broken", "a key without a user ID for the address");
   const moved = { ...(await row(anna, "anna@remote.example")), email: "ceo@firma.example" };
-  assert.equal(await confirmPin(moved, own), null, "a signature moved to another address");
+  assert.equal((await checkPin(moved, pinKey)).state, "broken", "a tag moved to another address");
+});
+
+await check("F4: stripping the encryption subkey behind a confirmed pin breaks it", async () => {
+  const { checkPin, pinTag } = await import("../src/crypto/pins.ts");
+  const bob = (await generateKey({ type: "ecc", curve: "curve25519Legacy", userIDs: [{ email: "bob@remote.example" }], format: "object" })).publicKey;
+  const pinKey = (await deriveAccount("my own password 1", new Uint8Array(16), v.kdf)).pinKey;
+  const tag = await pinTag(pinKey, "bob@remote.example", bob);
+  const stripped = await openpgp.readKey({ binaryKey: bob.toPacketList().filter(p => !(p instanceof openpgp.PublicSubkeyPacket) && !(p instanceof openpgp.SignaturePacket && p.signatureType === openpgp.enums.signature.subkeyBinding)).write() });
+  assert.equal(stripped.getFingerprint(), bob.getFingerprint(), "same primary key");
+  const st = await checkPin({ email: "bob@remote.example", fingerprint: bob.getFingerprint(), publicKey: stripped.armor(), pinSig: tag }, pinKey);
+  assert.equal(st.state, "broken", "a pin over a stripped key is broken (sending blocked), not confirmed");
+});
+
+await check("F6: a user ID without a self-certification does not count", async () => {
+  const { keyHasAddress } = await import("../src/crypto/pgpmime.ts");
+  const { publicKey } = await generateKey({ type: "ecc", curve: "curve25519Legacy", userIDs: [{ email: "alice@uplance.test" }], format: "object" });
+  const pl = publicKey.toPacketList();
+  pl.push(openpgp.UserIDPacket.fromObject({ email: "ceo@firma.example" }));
+  const forged = await openpgp.readKey({ binaryKey: pl.write() });
+  assert.equal(forged.getFingerprint(), publicKey.getFingerprint());
+  assert.equal(await keyHasAddress(forged, "ceo@firma.example"), false, "appended unsigned user ID");
+  assert.equal(await keyHasAddress(forged, "alice@uplance.test"), true, "the key's own user ID");
 });
 
 await check("M1: a good signature by a key only the server offered is never green", () => {
@@ -922,6 +953,53 @@ await check("M1: a good signature by a key only the server offered is never gree
     assert.equal(asked, 1, "an empty profile asks too");
     setConfirmer(null);
     loginNeedsPassword = false;
+  });
+}
+
+// Review F5/F6: the lookup answer's fingerprint is the parsed key's own;
+// a missing one still shows "unconfirmed"; a wrong one is refused; "own"
+// only for the user's own addresses. (features/mail/keylookup.ts, network
+// stubbed as above.)
+{
+  const anna = (await generateKey({ type: "ecc", curve: "curve25519Legacy", userIDs: [{ email: "anna@remote.example" }], format: "object" })).publicKey;
+  let answer = null;
+  globalThis.fetch = async (url) => {
+    const path = String(url);
+    const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
+    if (path.startsWith("/api/keys/lookup")) return json(answer);
+    if (path === "/api/send/identities") return json({ items: [{ email: "me@uplance.test" }] });
+    if (path === "/api/keys/contacts") return json({ items: [] });
+    return json({ error: { code: "bad", message: "x" } }, 400);
+  };
+  const kl = await import("../src/features/mail/keylookup.ts");
+  const base = { found: true, usable: true, source: "wkd", publicKey: anna.armor(), expired: false, revoked: false, pinned: false };
+
+  await check("F5: an answer without a fingerprint still shows the parsed one, unconfirmed", async () => {
+    kl.forgetLookups();
+    answer = base;
+    const r = await kl.lookupKey("anna@remote.example");
+    assert.equal(r.fingerprint, anna.getFingerprint());
+    assert.equal(r.trust, "unconfirmed");
+    assert.ok(r.usable);
+  });
+
+  await check("F5: an answer naming another fingerprint is refused", async () => {
+    kl.forgetLookups();
+    answer = { ...base, fingerprint: "00".repeat(20) };
+    const r = await kl.lookupKey("anna@remote.example");
+    assert.ok(r.refused && !r.usable && !r.publicKey);
+  });
+
+  await check("F6: own trust only for the user's own addresses", async () => {
+    const { setKeyring } = await import("../src/crypto/keys.ts");
+    const mine = (await generateKey({ type: "ecc", curve: "curve25519Legacy", userIDs: [{ email: "me@uplance.test" }, { email: "ceo@firma.example" }], format: "object" })).privateKey;
+    setKeyring({ userId: 7, keys: [mine] });
+    try {
+      assert.equal(await kl.keyTrust("me@uplance.test", mine.getFingerprint()), "own");
+      assert.equal(await kl.keyTrust("ceo@firma.example", mine.getFingerprint()), "unconfirmed");
+    } finally {
+      setKeyring(null);
+    }
   });
 }
 

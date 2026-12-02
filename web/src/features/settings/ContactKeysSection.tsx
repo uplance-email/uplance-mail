@@ -7,9 +7,9 @@
 // that already has one is refused by the server (409 key_exists); the user
 // sees both fingerprints and confirms the replacement (a pin stays a pin).
 //
-// Pins are signed in the browser with the account key (crypto/pins.ts):
+// Pins are tagged in the browser with the pin key from the password (crypto/pins.ts):
 // a row counts as "confirmed by you" only when this browser verifies that
-// signature. Imported keys are signed at import; a lookup result is pinned
+// tag ("changed" when it no longer fits the stored key). Imported keys are tagged at import; a lookup result is pinned
 // after the user compared its fingerprint; older or unsigned rows can be
 // confirmed here.
 
@@ -19,7 +19,7 @@ import { useConfirm, useToast, type ConfirmFn } from "@/components/providers";
 import { Alert, Button, Chip, Field, Icon, InlineForm, Section, Textarea } from "@/components/ui";
 import { readPublicKeys } from "@/crypto/pgpmime";
 import { useConfirmKey } from "@/features/mail/KeyConfirm";
-import { confirmRow, forgetLookups, formatFingerprint, isConfirmedRow, lookupKey, keysApi, type ContactKey, type KeyLookup } from "@/features/mail/keylookup";
+import { confirmRow, forgetLookups, formatFingerprint, lookupKey, rowState, keysApi, type ContactKey, type KeyLookup } from "@/features/mail/keylookup";
 import { Loading, fieldError, formatDate, useLoad } from "./common";
 import { useT } from "./i18nContactKeys";
 import "./contactkeys.css";
@@ -70,13 +70,13 @@ export function ContactKeysSection() {
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   // The rows whose pin this browser verified (the user's own signature).
-  const [confirmed, setConfirmed] = useState<Set<number>>(new Set());
+  const [states, setStates] = useState<Map<number, "confirmed" | "broken" | "unconfirmed">>(new Map());
   const items = data?.items;
   useEffect(() => {
     if (!items) return;
     let live = true;
-    void Promise.all(items.map(async k => ((await isConfirmedRow(k).catch(() => false)) ? [k.id] : []))).then(ids => {
-      if (live) setConfirmed(new Set(ids.flat()));
+    void Promise.all(items.map(async k => [k.id, await rowState(k).catch(() => "unconfirmed" as const)] as const)).then(list => {
+      if (live) setStates(new Map(list));
     });
     return () => {
       live = false;
@@ -96,9 +96,11 @@ export function ContactKeysSection() {
       if (!r) return;
       // A key the user brought: signed as confirmed, for the rows that are
       // really that key under one of its own addresses.
-      const fps = new Set((await readPublicKeys([armored.trim()])).map(k => k.getFingerprint().toLowerCase()));
+      // The tag covers the key as pasted here, not as the server stored it.
+      const pasted = await readPublicKeys([armored.trim()]);
       for (const row of r.items) {
-        if (fps.has(row.fingerprint.toLowerCase())) await confirmRow(row).catch(e => console.warn("pin not signed", e));
+        const seen = pasted.find(k => k.getFingerprint().toLowerCase() === row.fingerprint.toLowerCase());
+        if (seen) await confirmRow(row, seen).catch(e => toast.error(e));
       }
       toast(r.replaced ? t("ck.replaced") : t("ck.imported.toast", { count: r.items.length }));
       setArmored("");
@@ -137,9 +139,11 @@ export function ContactKeysSection() {
                 <b className="ck-email">{k.email}</b>
                 <span className="ck-chips">
                   <Chip>{k.source === "pinned" ? t("ck.pinned") : t("ck.imported")}</Chip>
-                  {confirmed.has(k.id)
+                  {states.get(k.id) === "confirmed"
                     ? <Chip tone="ok">{t("ck.confirmed")}</Chip>
-                    : <Chip tone="pending" title={t("ck.unconfirmedTip")}>{t("ck.unconfirmed")}</Chip>}
+                    : states.get(k.id) === "broken"
+                      ? <Chip tone="revoked" title={t("ck.brokenTip")}>{t("ck.broken")}</Chip>
+                      : <Chip tone="pending" title={t("ck.unconfirmedTip")}>{t("ck.unconfirmed")}</Chip>}
                   <Chip tone={k.usable ? "ok" : k.revoked ? "revoked" : "expiring"}>
                     {k.usable ? t("ck.usable") : k.revoked ? t("ck.revoked") : k.expired ? t("ck.expired") : t("ck.noEncrypt")}
                   </Chip>
@@ -147,7 +151,7 @@ export function ContactKeysSection() {
                 <code className="ck-fp" aria-label={t("ck.fingerprint")}>{formatFingerprint(k.fingerprint)}</code>
                 <small className="muted">{formatDate(k.createdAt)}</small>
               </div>
-              {!confirmed.has(k.id) && (
+              {states.get(k.id) !== "confirmed" && (
                 <Button icon="key" className="ck-remove" onClick={() => void confirmStored(k)}>{t("ck.confirm")}</Button>
               )}
               <Button variant="danger-ghost" icon="trash" className="ck-remove" aria-label={t("ck.removeLabel", { email: k.email })} onClick={() => void remove(k)}>

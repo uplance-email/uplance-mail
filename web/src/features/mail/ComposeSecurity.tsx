@@ -91,6 +91,7 @@ export function ComposeSecurity({ recipients, states, alias, revealsAlias, lostA
       {reveal}
       <PinnedMismatch recipients={s.keyed} states={states} />
       <RefusedKeys recipients={s.missing} states={states} />
+      <PinProblems recipients={s.missing} states={states} onConfirmed={onKeyConfirmed} />
       <UnconfirmedKeys recipients={s.keyed} states={states} onConfirmed={onKeyConfirmed} />
     </>
   );
@@ -174,6 +175,51 @@ function RefusedKeys({ recipients, states }: { recipients: Address[]; states: Ma
         <Icon name="alert-octagon" />
         <span><b>{t("e2e.refused", { count: hits.length, names })}</b><small>{t("e2e.refusedText")}</small></span>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Recipients whose confirmed key cannot be used (keylookup.ts pinProblem):
+ * nothing is encrypted to them until the user compares and confirms the key
+ * offered now (shown with its fingerprint).
+ */
+function PinProblems({ recipients, states, onConfirmed }: { recipients: Address[]; states: Map<string, KeyState>; onConfirmed: (email: string) => void }) {
+  const t = useT();
+  const confirmKey = useConfirmKey();
+  const hits = recipients.flatMap(a => {
+    const st = states.get(a.email.toLowerCase());
+    return st && typeof st === "object" && st.pinProblem ? [{ a, st }] : [];
+  });
+  if (!hits.length) return null;
+  const changed = hits.filter(h => h.st.pinProblem === "changed");
+  const unusable = hits.filter(h => h.st.pinProblem === "unusable");
+  const names = (l: typeof hits) => l.map(h => addressName(h.a) || h.a.email).join(", ");
+  return (
+    <div className="mc-e2e is-mixed is-pinwarn" role="alert">
+      {changed.length > 0 && (
+        <div className="mc-e2e-row">
+          <Icon name="alert-octagon" />
+          <span><b>{t("e2e.pinChanged", { count: changed.length, names: names(changed) })}</b><small>{t("e2e.pinChangedText")}</small></span>
+        </div>
+      )}
+      {unusable.length > 0 && (
+        <div className="mc-e2e-row">
+          <Icon name="alert-octagon" />
+          <span><b>{t("e2e.pinUnusable", { count: unusable.length, names: names(unusable) })}</b><small>{t("e2e.pinUnusableText")}</small></span>
+        </div>
+      )}
+      <ul className="mc-e2e-fps">
+        {hits.filter(h => h.st.offered).map(({ a, st }) => (
+          <li key={a.email}>
+            <span>{a.email}</span>
+            <code className="mc-fp">{formatFingerprint(st.offered!.fingerprint)}</code>
+            <Button size="sm" icon="key" onClick={() => void confirmKey(a.email, st.offered!.publicKey, st.offered!.fingerprint, true).then(ok => ok && onConfirmed(a.email.toLowerCase()))}>
+              {t("badge.confirm")}
+            </Button>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

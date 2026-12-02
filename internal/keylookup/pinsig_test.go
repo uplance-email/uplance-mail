@@ -2,6 +2,7 @@ package keylookup_test
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"uplancemail/internal/apptest"
@@ -28,7 +29,13 @@ func TestPinSignatureStored(t *testing.T) {
 		t.Fatalf("a fresh import: %+v", row)
 	}
 	path := "/api/keys/contacts/" + itoa(row.ID) + "/pin"
-	sig := "-----BEGIN PGP SIGNATURE-----\n\nwnUEARYKAB0WIQQ=\n=abcd\n-----END PGP SIGNATURE-----"
+	sig := "upin2:0123456789abcdef:" + strings.Repeat("A", 43) + "="
+	// An OpenPGP signature (the first scheme, which a key the server can
+	// hold could make) is no longer taken.
+	old := "-----BEGIN PGP SIGNATURE-----\n\nwnUEARYKAB0WIQQ=\n=abcd\n-----END PGP SIGNATURE-----"
+	if st := alice.Put(path, map[string]string{"pinSig": old}, nil); st != http.StatusUnprocessableEntity && st != http.StatusBadRequest {
+		t.Fatalf("old pin signature: HTTP %d", st)
+	}
 
 	if st := alice.Put(path, map[string]string{"pinSig": "not a signature"}, nil); st != http.StatusUnprocessableEntity && st != http.StatusBadRequest {
 		t.Fatalf("garbage pin signature: HTTP %d", st)

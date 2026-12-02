@@ -10,6 +10,12 @@ export type ClientKeyring = {
   userId: number;
   /** Decrypted private keys of every unlocked generation, newest first. */
   keys: PrivateKey[];
+  /**
+   * The MAC key of contact key pins (pins.ts): derived from the account
+   * password's master key, so present only after an unlock with the current
+   * password (or a reload of such a tab). Never sent to the server.
+   */
+  pinKey?: Uint8Array;
 };
 
 let current: ClientKeyring | null = null;

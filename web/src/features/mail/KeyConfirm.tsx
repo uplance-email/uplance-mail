@@ -13,11 +13,11 @@ import { useT } from "./i18nE2ee";
  * and on "matches" pins and signs the key (asking first when another key is
  * stored for the address). Resolves true once confirmed.
  */
-export function useConfirmKey(): (address: string, armored: string, fingerprint: string) => Promise<boolean> {
+export function useConfirmKey(): (address: string, armored: string, fingerprint: string, replace?: boolean) => Promise<boolean> {
   const t = useT();
   const confirm = useConfirm();
   const toast = useToast();
-  return async (address, armored, fingerprint) => {
+  return async (address, armored, fingerprint, replace = false) => {
     const ok = await confirm({
       title: t("key.confirmTitle", { address }),
       body: (
@@ -33,7 +33,7 @@ export function useConfirmKey(): (address: string, armored: string, fingerprint:
     if (!ok) return false;
     try {
       try {
-        await confirmKey(address, armored, fingerprint);
+        await confirmKey(address, armored, fingerprint, replace);
       } catch (e) {
         if (!isApiError(e, "key_exists")) throw e;
         if (!(await confirm({ title: t("key.replaceTitle"), body: t("key.replaceBody", { address }) }))) return false;
