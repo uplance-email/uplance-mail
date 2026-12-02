@@ -61,6 +61,11 @@ func (s *Server) SignIn(w http.ResponseWriter, r *http.Request, cr auth.Credenti
 	if err != nil {
 		return err
 	}
+	// Already signed in in another slot of this browser: refused before the
+	// switch to v2, the unlock or a new key generation (accounts.go).
+	if s.refuseDuplicate(w, r, token, u) {
+		return nil
+	}
 	u = s.switchV2(r, u, cr)
 	if u.AuthVersion >= 2 {
 		s.startSession(w, r, token, sess, u, recoveryKey)
@@ -109,6 +114,14 @@ func (s *Server) switchV2(r *http.Request, u *store.User, cr auth.Credentials) *
 // gets its key material instead. A switch to v2 that SignIn held for the
 // challenge runs here, after the second factor.
 func (s *Server) MFASignIn(w http.ResponseWriter, r *http.Request, challengeToken string, token string, sess *store.Session, u *store.User) {
+	// Already signed in in another slot: what the password step held goes
+	// unused (nothing switched, unlocked or made), as with SignIn.
+	if s.refuseDuplicate(w, r, token, u) {
+		if s.keys != nil {
+			s.keys.TakeMFA(challengeToken)
+		}
+		return
+	}
 	var res *keyring.LoginResult
 	recoveryKey := ""
 	if s.keys != nil {

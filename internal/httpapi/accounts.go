@@ -178,6 +178,27 @@ func (s *Server) otherSlotOf(r *http.Request, skip int, userID int64) int {
 	return -1
 }
 
+// refuseDuplicate answers a sign-in of an account that another slot of this
+// browser already holds: the new session ends and the answer is 409
+// "account_signed_in" naming that slot (AccountSignedInHeader), so the app
+// switches there. An account is signed in in one slot of a browser at most.
+// Callers run it before anything of the sign-in is unlocked, switched or
+// made (a key generation and its recovery key would be lost with the 409).
+// True when it answered.
+func (s *Server) refuseDuplicate(w http.ResponseWriter, r *http.Request, token string, u *store.User) bool {
+	other := s.otherSlotOf(r, slotOf(r), u.ID)
+	if other < 0 {
+		return false
+	}
+	if err := s.endSession(r.Context(), token); err != nil {
+		s.log.Warn("ending a duplicate session failed", "user", u.ID, "err", err)
+	}
+	w.Header().Set(AccountSignedInHeader, strconv.Itoa(other))
+	s.WriteError(w, r, &Error{Status: http.StatusConflict, Code: "account_signed_in",
+		Message: "This account is already signed in in this browser."})
+	return true
+}
+
 // AccountSlotDTO is one account signed in in this browser
 // (GET /api/auth/accounts).
 type AccountSlotDTO struct {

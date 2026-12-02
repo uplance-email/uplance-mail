@@ -118,16 +118,9 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, token stri
 		}
 	}
 	slot := slotOf(r)
-	// An account is signed in in one slot of a browser at most: signing in
-	// again to one that another slot holds ends the new session, and the
-	// app switches to that slot instead.
-	if other := s.otherSlotOf(r, slot, u.ID); other >= 0 {
-		if err := s.endSession(r.Context(), token); err != nil {
-			s.log.Warn("ending a duplicate session failed", "user", u.ID, "err", err)
-		}
-		w.Header().Set(AccountSignedInHeader, strconv.Itoa(other))
-		s.WriteError(w, r, &Error{Status: http.StatusConflict, Code: "account_signed_in",
-			Message: "This account is already signed in in this browser."})
+	// SignIn and MFASignIn checked this before anything was unlocked or made;
+	// the passkey sign-in comes here directly.
+	if s.refuseDuplicate(w, r, token, u) {
 		return
 	}
 	// A session this slot held before (another sign-in in the same slot)

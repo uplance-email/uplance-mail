@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"uplancemail/internal/apptest"
+	"uplancemail/internal/auth"
 	"uplancemail/internal/httpapi"
 	"uplancemail/internal/store"
 )
@@ -341,4 +343,55 @@ func TestMultiAccountStaffNeedsExplicitSlot(t *testing.T) {
 	single := m.env.Client()
 	signInSlot(t, single, -1, "alice@uplance.test")
 	wantStatus(t, "single account, no slot named", inSlot(single, -1, ""), http.MethodGet, route, nil, http.StatusOK, "")
+}
+
+// Review M1: an account without a key is signed in in slot 0 by a sign-in
+// that makes no key (a passkey; here a session made directly). "Add
+// account" with its password in slot 1 is refused as a duplicate before
+// anything is unlocked or made: no key generation whose recovery key the
+// 409 would never show.
+func TestMultiAccountDuplicateMakesNoKey(t *testing.T) {
+	env := apptest.Start(t)
+	env.Domain("uplance.test")
+	u := env.User("dana@uplance.test", password)
+	keys := func() int {
+		var n int
+		if err := env.App.Store.Reader().QueryRowContext(context.Background(), `SELECT COUNT(*) FROM user_keys WHERE user_id = ?`, u.ID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if keys() != 0 {
+		t.Fatal("the test account must start without a key")
+	}
+	token, _, _, err := env.App.Auth.Login(context.Background(), "dana@uplance.test", password, auth.Client{UserAgent: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	browser := env.Client()
+	base, _ := url.Parse(env.URL)
+	name := httpapi.SessionCookie
+	if env.App.Cfg.CookieSecure {
+		name = httpapi.SessionCookieSecure
+	}
+	browser.HTTP.Jar.SetCookies(base, []*http.Cookie{{Name: name, Value: token, Path: "/"}})
+	if id, st := meID(t, inSlot(browser, 0, "")); st != http.StatusOK || id != u.ID {
+		t.Fatalf("slot 0: user %d HTTP %d", id, st)
+	}
+	var e apptest.APIError
+	if st := inSlot(browser, 1, "").Do(http.MethodPost, "/api/auth/login", map[string]string{"email": "dana@uplance.test", "password": password}, nil, &e); st != http.StatusConflict || e.Error.Code != "account_signed_in" {
+		t.Fatalf("password sign-in in slot 1: HTTP %d %q, want 409 account_signed_in", st, e.Error.Code)
+	}
+	if n := keys(); n != 0 {
+		t.Errorf("the refused duplicate made %d key generation(s)", n)
+	}
+	if _, st := meID(t, inSlot(browser, 1, "")); st != http.StatusUnauthorized {
+		t.Errorf("slot 1 after the refusal: HTTP %d", st)
+	}
+	// Signed in once only, the same password sign-in makes the key as before.
+	fresh := env.Client()
+	signInSlot(t, fresh, 0, "dana@uplance.test")
+	if keys() == 0 {
+		t.Error("a normal sign-in made no key")
+	}
 }
