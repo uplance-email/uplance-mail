@@ -629,7 +629,7 @@ func TestKeys(t *testing.T) {
 		}
 		return false
 	}
-	if st := stateWith(t, apptest.WithEnv(books.EnvStripeKey, "sk_" + "live_fakeFullAccessSecretKey0123456789")); st.Configured || !has(st.Problems, "sk_live_") {
+	if st := stateWith(t, apptest.WithEnv(books.EnvStripeKey, "sk_"+"live_fakeFullAccessSecretKey0123456789")); st.Configured || !has(st.Problems, "sk_live_") {
 		t.Fatalf("sk_live_: %+v", st)
 	}
 	if st := stateWith(t, apptest.WithEnv(books.EnvStripeKey, "sk_test_fakeFullAccessSecretKey0123456789")); !st.Configured || st.Mode != "test" ||
