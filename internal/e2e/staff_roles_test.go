@@ -244,6 +244,15 @@ func TestSupportPowers(t *testing.T) {
 	if u, _ := tm.env.App.Store.UserByID(context.Background(), tm.cust.ID); !u.PasswordChangeRequired() {
 		t.Error("the reset did not ask the customer for their own password")
 	}
+	// Not also the 2FA of the same account: that needs an administrator now
+	// (domains.GuardResetPair); the 2FA reset alone is support's.
+	wantStatus(t, "customer 2fa after the password", sup, http.MethodPost, userPath(tm.cust, "/2fa/reset"), map[string]any{}, http.StatusForbidden, "reset_needs_admin")
+	if err := tm.env.App.Store.Write(context.Background(), func(tx *store.Tx) error {
+		_, err := tx.ExecContext(context.Background(), `DELETE FROM audit_log WHERE action = 'admin.user.password'`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
 	wantStatus(t, "customer 2fa", sup, http.MethodPost, userPath(tm.cust, "/2fa/reset"), map[string]any{}, http.StatusOK, "")
 	// Not a moderator, a colleague, an administrator, the owner.
 	for _, u := range []*store.User{tm.mod, tm.sup2, tm.admin, tm.owner} {
