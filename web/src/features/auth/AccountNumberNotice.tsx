@@ -12,8 +12,10 @@ function phone(): boolean {
   try { return window.matchMedia("(max-width: 600px)").matches; } catch { return false; }
 }
 
-function laterChosen(): boolean {
-  try { return sessionStorage.getItem(LATER_KEY) === "1"; } catch { return false; }
+// The value is the user id: a tab that shows several accounts in turn
+// (api/account.ts) hides the reminder only for the account that said Later.
+function laterChosen(userId: number | undefined): boolean {
+  try { return userId !== undefined && sessionStorage.getItem(LATER_KEY) === String(userId); } catch { return false; }
 }
 
 /**
@@ -28,7 +30,7 @@ function laterChosen(): boolean {
 export function AccountNumberNotice() {
   const s = useSession();
   const toast = useToast();
-  const [hidden, setHidden] = useState(laterChosen);
+  const [hidden, setHidden] = useState(() => laterChosen(s.user?.id));
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(() => !phone());
   const t = useT();
@@ -69,7 +71,7 @@ export function AccountNumberNotice() {
   }
 
   function later() {
-    try { sessionStorage.setItem(LATER_KEY, "1"); } catch { /* private mode: hide just for now */ }
+    try { if (s.user) sessionStorage.setItem(LATER_KEY, String(s.user.id)); } catch { /* private mode: hide just for now */ }
     setHidden(true);
   }
 

@@ -4,7 +4,7 @@
 // "Not now" hides both for this tab's session.
 
 import { useCallback, useEffect, useState } from "react";
-import { api, isApiError } from "@/api";
+import { api, isApiError, useUser } from "@/api";
 import { useToast } from "@/components/providers";
 import { Alert, Button } from "@/components/ui";
 import { addPendingToCalendar, dismissPending, pendingDismissed, removeCancelledFromCalendar } from "./bookings";
@@ -21,14 +21,15 @@ export function PendingBookings({ refreshKey = 0, onChanged }: { refreshKey?: nu
   const toast = useToast();
   const [adds, setAdds] = useState(0);
   const [removes, setRemoves] = useState(0);
-  const [hidden, setHidden] = useState(pendingDismissed);
+  const { id: userId } = useUser();
+  const [hidden, setHidden] = useState(() => pendingDismissed(userId));
   const [busy, setBusy] = useState<"add" | "remove" | null>(null);
 
   const load = useCallback(() => {
-    if (pendingDismissed()) return;
+    if (pendingDismissed(userId)) return;
     void list("/api/booking/bookings?pending=1").then(setAdds);
     void list("/api/booking/bookings?removable=1").then(setRemoves);
-  }, []);
+  }, [userId]);
   useEffect(() => { load(); }, [load, refreshKey]);
 
   if (hidden || (adds === 0 && removes === 0)) return null;
@@ -47,7 +48,7 @@ export function PendingBookings({ refreshKey = 0, onChanged }: { refreshKey?: nu
     }
   }
 
-  const dismiss = <Button size="sm" variant="plain" onClick={() => { dismissPending(); setHidden(true); }}>{t("pending.dismiss")}</Button>;
+  const dismiss = <Button size="sm" variant="plain" onClick={() => { dismissPending(userId); setHidden(true); }}>{t("pending.dismiss")}</Button>;
   return (
     <>
       {adds > 0 && (

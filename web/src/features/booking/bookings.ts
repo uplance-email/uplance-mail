@@ -113,15 +113,17 @@ export async function removeCancelledFromCalendar(): Promise<number> {
   return removeFromCalendar(Array.isArray(r?.items) ? r.items : []);
 }
 
+// The value is the user id: a tab that shows several accounts in turn
+// (api/account.ts) hides the prompts only for the account that dismissed them.
 const DISMISS_KEY = "booking.pendingDismissed";
-let dismissedHere = false;
+let dismissedHere: number | null = null;
 
-/** The calendar prompts (add / remove) were dismissed in this tab's session. */
-export function pendingDismissed(): boolean {
-  try { return sessionStorage.getItem(DISMISS_KEY) === "1"; } catch { return dismissedHere; }
+/** The calendar prompts (add / remove) were dismissed by this account in this tab's session. */
+export function pendingDismissed(userId: number): boolean {
+  try { return sessionStorage.getItem(DISMISS_KEY) === String(userId); } catch { return dismissedHere === userId; }
 }
 
-export function dismissPending(): void {
-  dismissedHere = true;
-  try { sessionStorage.setItem(DISMISS_KEY, "1"); } catch { /* private mode */ }
+export function dismissPending(userId: number): void {
+  dismissedHere = userId;
+  try { sessionStorage.setItem(DISMISS_KEY, String(userId)); } catch { /* private mode */ }
 }
