@@ -108,7 +108,23 @@ func Start(t testing.TB, opts ...Option) *Env {
 		t.Fatalf("apptest: start: %v", err)
 	}
 	t.Cleanup(stop)
+	// Staff need two-factor sign-in by default (auth.SettingRequireAdminMFA).
+	// Most tests act as staff without it, so the test server starts with the
+	// rule off; WithStaff2FADefault keeps the production default.
+	if envVars[envKeepStaff2FA] != "1" {
+		if err := a.Store.SetSetting(ctx, auth.SettingRequireAdminMFA, "0"); err != nil {
+			t.Fatalf("apptest: %v", err)
+		}
+	}
 	return &Env{T: t, App: a, Cfg: cfg, URL: "http://" + a.HTTPAddr()}
+}
+
+const envKeepStaff2FA = "UPLANCEMAIL_APPTEST_KEEP_STAFF_2FA"
+
+// WithStaff2FADefault starts the server with the production default for
+// staff two-factor sign-in (required) instead of switching it off.
+func WithStaff2FADefault() Option {
+	return func(_ *config.Config, env map[string]string) { env[envKeepStaff2FA] = "1" }
 }
 
 // Domain creates a verified platform domain that is open for signup.

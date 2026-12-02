@@ -75,8 +75,10 @@ const (
 // RecoveryCodeCount is how many recovery codes a set has.
 const RecoveryCodeCount = 10
 
-// SettingRequireAdminMFA is the instance setting ("1" = on, default off) that
-// keeps administrators without 2FA out of the admin routes (AdminAccess).
+// SettingRequireAdminMFA is the instance setting that keeps staff without
+// 2FA out of the staff routes (AdminAccess). On unless set to "0" (default
+// on since the pre-audit, L4; migrations/0002 makes it explicit for
+// existing installs).
 const SettingRequireAdminMFA = "auth.require_2fa_admins"
 
 // AppPasswordRequiredMessage is what a mail client is told when it presents
@@ -920,7 +922,11 @@ func (s *Service) AdminResetMFA(ctx context.Context, admin *store.User, userID i
 // RequireAdminMFA reports whether SettingRequireAdminMFA is on.
 func (s *Service) RequireAdminMFA(ctx context.Context) (bool, error) {
 	v, ok, err := s.st.GetSetting(ctx, SettingRequireAdminMFA)
-	return ok && strings.TrimSpace(v) == "1", err
+	if err != nil {
+		return false, err
+	}
+	// Only an explicit "0" turns it off (StaffAccessSQL says the same).
+	return !ok || strings.TrimSpace(v) != "0", nil
 }
 
 // SetRequireAdminMFA switches SettingRequireAdminMFA. Turning it on needs an

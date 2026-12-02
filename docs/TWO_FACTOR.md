@@ -72,9 +72,14 @@ on a restart. Nothing in the 2FA tables or audit entries contains an IP address.
 
 - User page: 2FA state, passkeys, recovery codes left; **Reset two-factor authentication** removes everything, ends the
   user's sessions and bumps the epoch (`POST /api/admin/users/{id}/2fa/reset`). Not for one's own account.
-- Instance setting `auth.require_2fa_admins` (default off; switch on the Security page of an administrator, or
-  `PUT /api/admin/2fa/settings {"requireAdmins":true}`): every `Admin` route answers `403 admin_2fa_required` for an
-  administrator without 2FA until they enroll. Enrollment uses ordinary user routes and stays reachable. Turning the
-  setting on requires the acting administrator to have 2FA.
-- Last resort for a sole administrator who lost every factor: delete their rows from `auth_totp` and `auth_passkeys`
-  in the database (there is no CLI command for it yet).
+- Instance setting `auth.require_2fa_admins`, **on by default** for every staff role (owner, admin, moderator,
+  support: support can reset a customer's password and 2FA, so a staff account without a second factor is one phished
+  password away from customer accounts). Only an explicit `0` turns it off; the auth migration `0002` stores `1` on
+  existing installs unless an administrator had set it explicitly. Switch it on the Security page of an
+  administrator, `PUT /api/admin/2fa/settings {"requireAdmins":…}`, or `uplancemail setting set
+  auth.require_2fa_admins 0|1`. While on, every staff route answers `403 admin_2fa_required` for a team member
+  without 2FA until they enroll; they keep their own account (an ordinary user meanwhile) and the app shows them where
+  to turn 2FA on. Enrollment uses ordinary user routes and stays reachable, so the owner cannot be locked out: the
+  owner turns 2FA on, or switches the rule off on the server with the CLI. Turning the setting on in the web app
+  requires the acting administrator to have 2FA.
+- Last resort for a sole administrator who lost every factor: `uplancemail user 2fa-reset <email>` on the server.

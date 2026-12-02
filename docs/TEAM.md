@@ -276,7 +276,7 @@ the notice in the mailbox. Notices are kept 400 days.
 ## Two-factor sign-in
 
 With "Require two-factor authentication for staff" on (Settings → Security; the
-setting `auth.require_2fa_admins`), a team member without two-factor sign-in
+setting `auth.require_2fa_admins`, on by default), a team member without two-factor sign-in
 reaches no staff route (403 `admin_2fa_required`), gets no moderation
 notifications, no Discord team role, and is an ordinary user everywhere else
 until they turn it on (`auth.StaffAccessSQL` keeps the SQL checks in step
