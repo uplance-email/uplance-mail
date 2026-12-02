@@ -66,6 +66,12 @@ func TestSalesContact(t *testing.T) {
 	} {
 		put(root, bad[0], bad[1], http.StatusUnprocessableEntity)
 	}
+	// The refused field carries a code the app translates (field.sales_*).
+	var e apptest.APIError
+	if code := root.Do(http.MethodPut, "/api/admin/settings", map[string]any{"sales": map[string]string{"bookingUrl": "http://x.test/"}}, nil, &e); code != http.StatusUnprocessableEntity ||
+		e.Error.FieldCodes["salesBookingUrl"] != "sales_booking_url" || len(e.Error.FieldCodes) != 1 {
+		t.Fatalf("field codes: HTTP %d %+v", code, e)
+	}
 	got := put(root, " https://cal.example.test/sales ", " Team@Example.TEST ", http.StatusOK)
 	if got.Sales.BookingURL != "https://cal.example.test/sales" || got.Sales.Email != "team@example.test" ||
 		got.SalesEmailDefault != "sales@uplance.test" {

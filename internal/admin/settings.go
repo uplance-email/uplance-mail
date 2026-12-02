@@ -497,15 +497,16 @@ func (h *handlers) putSettings(w http.ResponseWriter, r *http.Request) error {
 	}
 	if in.Sales != nil {
 		link, email := strings.TrimSpace(in.Sales.BookingURL), strings.ToLower(strings.TrimSpace(in.Sales.Email))
-		f := map[string]string{}
+		// The codes: the app shows its own words (field.sales_*).
+		f, codes := map[string]string{}, map[string]string{}
 		if err := billing.CheckSalesBookingURL(link); err != nil {
-			f["salesBookingUrl"] = "An https:// URL of at most 500 characters, or empty."
+			f["salesBookingUrl"], codes["salesBookingUrl"] = "An https:// URL of at most 500 characters, or empty.", "sales_booking_url"
 		}
 		if err := billing.CheckSalesEmail(email); err != nil {
-			f["salesEmail"] = "An email address, or empty for the default."
+			f["salesEmail"], codes["salesEmail"] = "An email address, or empty for the default.", "sales_email"
 		}
 		if len(f) > 0 {
-			return httpapi.Invalid(f)
+			return httpapi.Invalid(f).WithCodes(codes)
 		}
 		for k, v := range map[string]string{billing.SettingSalesBookingURL: link, billing.SettingSalesEmail: email} {
 			if err := h.st.SetSetting(r.Context(), k, v); err != nil {

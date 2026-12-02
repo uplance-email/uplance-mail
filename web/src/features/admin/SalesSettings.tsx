@@ -73,22 +73,24 @@ export function SalesSettingsPanel() {
   return (
     <Panel>
       <PanelHead title={t("sales.title")} icon="mail" />
-      <p className="muted">{t("sales.text")}</p>
-      {error && <Alert tone="error">{error}</Alert>}
-      {saved && (
-        <form className="stack" onSubmit={e => void save(e)}>
-          <Field label={t("sales.bookingUrl")} hint={bad("salesBookingUrl") || t("sales.bookingHint")}>
-            <Input type="url" inputMode="url" spellCheck={false} autoCapitalize="off" value={bookingUrl} maxLength={500}
-              placeholder="https://" onChange={e => setBookingUrl(e.target.value)} />
-          </Field>
-          <Field label={t("sales.email")}
-            hint={bad("salesEmail") || (data?.salesEmailDefault ? t("sales.emailHint", { address: data?.salesEmailDefault }) : t("sales.emailHintNone"))}>
-            <Input type="email" inputMode="email" spellCheck={false} autoCapitalize="off" value={email} maxLength={254}
-              placeholder={data?.salesEmailDefault || "sales@example.org"} onChange={e => setEmail(e.target.value)} />
-          </Field>
-          <div className="btn-row"><Button type="submit" variant="primary" loading={busy} disabled={!dirty}>{t("action.save")}</Button></div>
-        </form>
-      )}
+      <div className="stack">
+        <p className="muted">{t("sales.text")}</p>
+        {error && <Alert tone="error">{error}</Alert>}
+        {saved && (
+          <form className="stack" onSubmit={e => void save(e)}>
+            <Field label={t("sales.bookingUrl")} hint={bad("salesBookingUrl") || t("sales.bookingHint")}>
+              <Input type="url" inputMode="url" spellCheck={false} autoCapitalize="off" value={bookingUrl} maxLength={500}
+                placeholder="https://" onChange={e => setBookingUrl(e.target.value)} />
+            </Field>
+            <Field label={t("sales.email")}
+              hint={bad("salesEmail") || (data?.salesEmailDefault ? t("sales.emailHint", { address: data?.salesEmailDefault }) : t("sales.emailHintNone"))}>
+              <Input type="email" inputMode="email" spellCheck={false} autoCapitalize="off" value={email} maxLength={254}
+                placeholder={data?.salesEmailDefault || "sales@example.org"} onChange={e => setEmail(e.target.value)} />
+            </Field>
+            <div className="btn-row"><Button type="submit" variant="primary" loading={busy} disabled={!dirty}>{t("action.save")}</Button></div>
+          </form>
+        )}
+      </div>
     </Panel>
   );
 }
