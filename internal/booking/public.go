@@ -16,6 +16,7 @@ import (
 	"uplancemail/internal/auth"
 	"uplancemail/internal/httpapi"
 	"uplancemail/internal/store"
+	"uplancemail/internal/submit"
 )
 
 // Limits of the booking form. The public page mirrors them in
@@ -71,6 +72,9 @@ func (s *service) publicPageBySlug(ctx context.Context, q queryer, slug string) 
 func (s *service) open(ctx context.Context, q queryer, p *page, u *store.User) (bool, error) {
 	if p.Paused || s.human.Closed {
 		return false, nil
+	}
+	if paused, err := bouncePaused(ctx, q, u.ID); err != nil || paused {
+		return false, err
 	}
 	over, err := overLimit(ctx, s.st, q, p, u.TierID)
 	return !over, err
@@ -278,6 +282,7 @@ var (
 	errSlotTaken   = httpapi.Conflict("slot_taken", "This time is no longer free. Please choose another one.")
 	errClosed      = httpapi.Conflict("closed", "This page is not taking bookings right now.")
 	errExpired     = &httpapi.Error{Status: http.StatusGone, Code: "expired", Message: "This request has expired. Please book again."}
+	errOptedOut    = httpapi.Conflict("opted_out", "This address asked for no booking mail. Use the link in an earlier booking mail to allow it again.")
 	errUnavailable = &httpapi.Error{Status: http.StatusServiceUnavailable, Code: "booking_unavailable", Message: "This page cannot take bookings right now. Please try again later."}
 )
 
@@ -344,7 +349,11 @@ func (s *service) book(w http.ResponseWriter, r *http.Request) error {
 	if out, err := s.optedOut(ctx, mac); err != nil {
 		return err
 	} else if out {
-		return fake() // asked for no booking mail: the same answer, nothing stored or sent
+		// The address asked for no booking mail: nothing is held or sent.
+		// The person can allow it again with the link of an earlier mail.
+		undoOwner()
+		undoAll()
+		return errOptedOut
 	}
 	held, err := s.hold(ctx, p, u, &in, mac, now)
 	if err != nil {
@@ -465,7 +474,7 @@ func (s *service) hold(ctx context.Context, p *page, u *store.User, in *BookInpu
 		if _, err := tx.ExecContext(ctx, `INSERT INTO booking_rcpt_events (mac, at) VALUES (?, ?)`, mac, now.UnixMilli()); err != nil {
 			return err
 		}
-		if err := s.submitVisitor(ctx, tx, b, vm); err != nil {
+		if err := s.submitVisitor(ctx, tx, b, vm, submit.SourceBookingRequest); err != nil {
 			// The owner may not send now (limit, suspension, flag, account):
 			// nothing is held.
 			s.log.Info("booking: request mail refused, nothing held", "user", u.ID, "err", err)
@@ -640,7 +649,7 @@ func (s *service) confirm(w http.ResponseWriter, r *http.Request) error {
 		if err := tx.RecordRateEvents(ctx, ownerBucket(b.userID), 1); err != nil {
 			return err
 		}
-		if err := s.submitVisitor(ctx, tx, b, vm); err != nil {
+		if err := s.submitVisitor(ctx, tx, b, vm, submit.SourceBooking); err != nil {
 			s.log.Info("booking: confirmation mail refused, not confirmed", "user", b.userID, "err", err)
 			return errUnavailable
 		}

@@ -448,7 +448,12 @@ func (s *service) listPages(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	httpapi.JSON(w, http.StatusOK, map[string]any{"items": items, "limit": map[string]int64{"max": max, "used": int64(len(items))}})
+	paused, err := bouncePaused(r.Context(), s.st.Reader(), u.ID)
+	if err != nil {
+		return err
+	}
+	httpapi.JSON(w, http.StatusOK, map[string]any{"items": items, "limit": map[string]int64{"max": max, "used": int64(len(items))},
+		"bouncePaused": paused})
 	return nil
 }
 
@@ -599,6 +604,11 @@ func (s *service) updatePage(w http.ResponseWriter, r *http.Request) error {
 				return err
 			} else if blocked {
 				return errSlugTaken
+			}
+			// A rename holds the old slug for 30 days: counted like
+			// creating a page, so renames cannot squat slugs.
+			if err := s.pageChange(ctx, tx, u.ID); err != nil {
+				return err
 			}
 			if err := holdSlug(ctx, tx, old.Slug, u.ID); err != nil {
 				return err

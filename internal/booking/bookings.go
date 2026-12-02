@@ -212,12 +212,15 @@ func (s *service) visitorMessage(ctx context.Context, b *bookingInfo, kind strin
 // submitVisitor queues a visitor mail inside tx on behalf of the owner
 // (submit.SourceBooking: the owner's checks, limits, spam scan and bounce
 // count apply; null sender).
-func (s *service) submitVisitor(ctx context.Context, tx *store.Tx, b *bookingInfo, p *store.Prepared) error {
+// The first mail of a request (source submit.SourceBookingRequest) goes to
+// an unverified address: it counts neither against the owner's send limits
+// nor their bounce flag.
+func (s *service) submitVisitor(ctx context.Context, tx *store.Tx, b *bookingInfo, p *store.Prepared, source string) error {
 	if p == nil {
 		return nil
 	}
 	_, err := s.a.Outbound.SubmitTx(ctx, tx, submit.Submission{Kind: submit.KindSystem, UserID: b.userID, MailFrom: "",
-		Rcpts: []string{b.email}, Message: p, Source: submit.SourceBooking})
+		Rcpts: []string{b.email}, Message: p, Source: source})
 	return err
 }
 
@@ -260,7 +263,7 @@ func (s *service) cancel(ctx context.Context, id int64, by string) error {
 		if _, err := tx.AppendMessage(ctx, store.AppendParams{MailboxID: inbox, Message: notice, IgnoreQuota: true}); err != nil {
 			return err
 		}
-		if err := s.submitVisitor(ctx, tx, b, vm); err != nil {
+		if err := s.submitVisitor(ctx, tx, b, vm, submit.SourceBooking); err != nil {
 			// The cancellation stands when the owner may not send (limit,
 			// suspension, flag); the visitor then gets no mail. The
 			// refusals come before the queue writes anything.

@@ -8,7 +8,7 @@
 // (diagnostics.blocklisted, outbound.held, outbound.suspended,
 // outbound.flagged, backup.failed, backup.succeeded, auth.2fa_changed,
 // domains.dkim_rotation_due, dav.over_limit, billing.risk,
-// billing.attention, jobs.application, jobs.apply_limit) and
+// billing.attention, jobs.application, jobs.apply_limit, booking.paused) and
 // from checks this module runs itself every few minutes: outbound queue
 // backlog (notify.queue_backlog), free disk space of the data directory
 // (notify.disk_low), TLS certificate expiry (notify.cert_expiring) and

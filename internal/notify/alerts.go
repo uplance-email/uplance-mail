@@ -73,6 +73,7 @@ var Kinds = []Kind{
 	{"billing.risk", "Payment risk", "Stripe reported a dispute, a refund or an early fraud warning for a subscription or support payment. Nothing is done automatically.", Critical, allOn},
 	{"billing.attention", "Billing needs a look", "A subscription and a hand-set plan disagree, a plan's tier is missing, a checkout came in twice, or a deleted account's subscription was cancelled.", Warning, allOn},
 	{"jobs.application", "New job application", "Someone applied for a job posting on /jobs. The alert names only the posting.", Info, inPush},
+	{"booking.paused", "Booking pages paused", "A user's booking request mails bounced too often (setting booking.bounce_pause), so their booking pages take no requests for now. The user's own mail is not affected.", Warning, allOn},
 	{"jobs.apply_limit", "Job applications limited", "The hourly limit of the application form on /jobs refused an application (setting jobs.apply.per_hour). At most one alert an hour.", Warning, allOn},
 	{KindTest, "Test", "A test alert sent from the settings page.", Info, allOn},
 }
@@ -398,6 +399,15 @@ func (s *service) describe(ctx context.Context, typ string, evUser int64, d map[
 		if t := str("title"); t != "" {
 			al.Title += ": " + t
 		}
+	case "booking.paused":
+		// Ids and counts only: never a visitor's address.
+		al.Link = "/admin/users"
+		if id, err := strconv.ParseInt(str("userId"), 10, 64); err == nil && id > 0 {
+			al.Link = fmt.Sprintf("/admin/users/%d", id)
+		}
+		al.Title = "Booking pages paused after bounces"
+		al.Body = fmt.Sprintf("Booking request mails of this account bounced %s times in 24 hours (made-up addresses?). Its booking pages "+
+			"take no requests until the count drops; its own mail is not affected. The owner got a notice.", or(str("bounces"), "?"))
 	case "jobs.apply_limit":
 		// The limit only: nothing about the clients.
 		al.Link = "/admin/jobs"

@@ -23,6 +23,7 @@
 //	POST   /api/public/booking/cancel/info       public: {token} → ConfirmInfo
 //	POST   /api/public/booking/cancel            public: {token} → ConfirmInfo (409 too_late)
 //	POST   /api/public/booking/optout            public: {token} → 204: no more booking mail to that address
+//	POST   /api/public/booking/optin             public: {token} → 204: booking mail to that address allowed again
 //
 // Double opt-in: a booking first holds its slot for 30 minutes and the
 // visitor gets one mail with fixed text (time, confirm link, opt-out link;
@@ -192,6 +193,7 @@ func (s *service) routes() {
 	api.Public("POST /api/public/booking/cancel/info", s.cancelInfo)
 	api.Public("POST /api/public/booking/cancel", s.visitorCancel)
 	api.Public("POST /api/public/booking/optout", s.optout)
+	api.Public("POST /api/public/booking/optin", s.optin)
 }
 
 // setting is a positive instance setting, else def.

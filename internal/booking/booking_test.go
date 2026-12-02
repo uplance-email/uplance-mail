@@ -439,7 +439,7 @@ func TestDoubleOptInBookAndCancel(t *testing.T) {
 	// The request: fixed text, no page text, no visitor text, charged to
 	// the owner as booking mail.
 	m := f.out.last(t)
-	if m.sub.Kind != submit.KindSystem || m.sub.Source != submit.SourceBooking || m.sub.UserID != f.owner.ID || m.sub.MailFrom != "" ||
+	if m.sub.Kind != submit.KindSystem || m.sub.Source != submit.SourceBookingRequest || m.sub.UserID != f.owner.ID || m.sub.MailFrom != "" ||
 		len(m.sub.Rcpts) != 1 || m.sub.Rcpts[0] != "grace@example.org" {
 		t.Fatalf("submission = %+v", m.sub)
 	}
@@ -613,16 +613,92 @@ func TestOptOut(t *testing.T) {
 	if n := f.count(t, `SELECT count(*) FROM booking_optout WHERE instr(mac, 'grace') > 0`); n != 0 {
 		t.Fatal("address stored")
 	}
-	// Another spelling of the same mailbox: the same answer, nothing sent or held.
+	// Another spelling of the same mailbox: told so, nothing sent or held.
 	sent := len(f.out.all())
-	if st, h, _ := f.book(t, "anna", bookBody(slots[2], "gracehopper@gmail.com")); st != http.StatusCreated || !h.Held {
-		t.Fatalf("opted-out address: %d", st)
+	if st, _, e := f.book(t, "anna", bookBody(slots[2], "gracehopper@gmail.com")); st != http.StatusConflict || e.Error.Code != "opted_out" {
+		t.Fatalf("opted-out address: %d %+v", st, e)
 	}
 	if len(f.out.all()) != sent || f.count(t, `SELECT count(*) FROM booking_bookings`) != 1 {
 		t.Fatal("mail or hold for an opted-out address")
 	}
 	if st := f.anon.Post("/api/public/booking/optout", map[string]string{"token": "short"}, nil); st != http.StatusNotFound {
 		t.Fatalf("bad token: %d", st)
+	}
+	// The same link allows booking mail again.
+	if st := f.anon.Post("/api/public/booking/optin", map[string]string{"token": tok}, nil); st != http.StatusNoContent {
+		t.Fatalf("opt-in: %d", st)
+	}
+	if st, h, e := f.book(t, "anna", bookBody(slots[2], "gracehopper@gmail.com")); st != http.StatusCreated || !h.Held {
+		t.Fatalf("after opting in again: %d %+v", st, e)
+	}
+}
+
+// Review N1: bouncing request mails pause the owner's booking requests
+// (never the owner's own mail), and the owner and admins are told once.
+func TestBouncingRequestsPauseThePages(t *testing.T) {
+	f := setup(t)
+	f.env.Admin("admin@uplance.test", pw)
+	f.createPage(t, f.ownerC, pageInput("anna"))
+	slots := f.slots(t, "anna", time.Now(), time.Now().Add(48*time.Hour))
+	f.env.App.Store.SetSetting(f.ctx, booking.SettingBouncePause, "3")
+	if err := f.env.App.Store.Write(f.ctx, func(tx *store.Tx) error {
+		return tx.RecordRateEvents(f.ctx, submit.BookingBounceBucket(f.owner.ID), 3)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := booking.UpdatePauses(time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	var pub struct{ Open bool }
+	if f.anon.Get("/api/public/booking/anna", &pub); pub.Open {
+		t.Fatal("paused page still open")
+	}
+	if st, _, e := f.book(t, "anna", bookBody(slots[0], "grace@example.org")); st != http.StatusConflict || e.Error.Code != "closed" {
+		t.Fatalf("book while paused: %d %+v", st, e)
+	}
+	var list struct{ BouncePaused bool }
+	if f.ownerC.Get("/api/booking/pages", &list); !list.BouncePaused {
+		t.Fatal("owner not shown the pause")
+	}
+	if n := f.inboxCount(t, f.owner.ID); n != 1 {
+		t.Fatalf("pause notice = %d", n)
+	}
+	booking.UpdatePauses(time.Now())
+	if n := f.inboxCount(t, f.owner.ID); n != 1 {
+		t.Fatal("pause notice sent twice")
+	}
+	// A day later the bounces have aged out: open again.
+	if err := booking.UpdatePauses(time.Now().Add(25 * time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if f.anon.Get("/api/public/booking/anna", &pub); !pub.Open {
+		t.Fatal("pause did not end")
+	}
+}
+
+// Review L4: renaming a page counts as a page change, so renames cannot
+// squat slugs.
+func TestRenamesCountAsPageChanges(t *testing.T) {
+	f := setup(t)
+	f.env.App.Store.SetSetting(f.ctx, booking.SettingPageChanges, "3")
+	p := f.createPage(t, f.ownerC, pageInput("anna-1"))
+	in := pageInput("anna-2")
+	if st := f.ownerC.Put("/api/booking/pages/"+itoa(p.ID), in, nil); st != http.StatusOK {
+		t.Fatalf("rename 1: %d", st)
+	}
+	in["slug"] = "anna-3"
+	if st := f.ownerC.Put("/api/booking/pages/"+itoa(p.ID), in, nil); st != http.StatusOK {
+		t.Fatalf("rename 2: %d", st)
+	}
+	in["slug"] = "anna-4"
+	var e apptest.APIError
+	if st := f.ownerC.Do(http.MethodPut, "/api/booking/pages/"+itoa(p.ID), in, nil, &e); st != http.StatusTooManyRequests || e.Error.Code != "page_changes" {
+		t.Fatalf("third rename: %d %+v", st, e)
+	}
+	// Other edits are not limited.
+	in["slug"], in["title"] = "anna-3", "Neu"
+	if st := f.ownerC.Put("/api/booking/pages/"+itoa(p.ID), in, nil); st != http.StatusOK {
+		t.Fatalf("edit without rename: %d", st)
 	}
 }
 

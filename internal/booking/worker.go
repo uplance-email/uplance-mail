@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"uplancemail/internal/store"
+	"uplancemail/internal/submit"
 )
 
 // workerEvery is how often reminders and retention run.
@@ -30,6 +31,9 @@ func (s *service) runWorker(ctx context.Context) {
 		}
 		if _, err := s.purge(ctx, s.now()); err != nil && ctx.Err() == nil {
 			s.log.Warn("booking: retention", "err", err)
+		}
+		if err := s.updatePauses(ctx, s.now()); err != nil && ctx.Err() == nil {
+			s.log.Warn("booking: bounce pauses", "err", err)
 		}
 		select {
 		case <-ctx.Done():
@@ -89,7 +93,7 @@ func (s *service) remindOne(ctx context.Context, id int64, now time.Time) error 
 		if n, _ := res.RowsAffected(); n == 0 || vm == nil {
 			return nil
 		}
-		if err := s.submitVisitor(ctx, tx, b, vm); err != nil {
+		if err := s.submitVisitor(ctx, tx, b, vm, submit.SourceBooking); err != nil {
 			// A reminder is a courtesy: when the owner may not send
 			// (limit, suspension, flag, account) it is dropped. The
 			// refusals come before the queue writes anything.

@@ -115,3 +115,29 @@ func (s *service) optout(w http.ResponseWriter, r *http.Request) error {
 	httpapi.NoContent(w)
 	return nil
 }
+
+// optin is POST /api/public/booking/optin {token}: the same token (from a
+// booking mail's opt-out link) allows booking mail to that address again.
+func (s *service) optin(w http.ResponseWriter, r *http.Request) error {
+	if _, err := s.takeClient(r, "cancel", cancelLimit); err != nil {
+		return err
+	}
+	var in tokenInput
+	if err := httpapi.Decode(w, r, &in); err != nil {
+		return err
+	}
+	mac, err := base64.RawURLEncoding.DecodeString(strings.TrimSpace(in.Token))
+	if err != nil || len(mac) != sha256.Size {
+		return store.ErrNotFound
+	}
+	ctx := r.Context()
+	err = s.st.Write(ctx, func(tx *store.Tx) error {
+		_, err := tx.ExecContext(ctx, `DELETE FROM booking_optout WHERE mac = ?`, mac)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	httpapi.NoContent(w)
+	return nil
+}
