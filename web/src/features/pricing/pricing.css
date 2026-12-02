@@ -108,3 +108,11 @@
 /* The onion host: where to book instead (PricingPage OnionBuy). */
 .pr-onion { margin: 1.5rem auto 0; }
 .pr-onion a { color: var(--strong); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+
+/* Custom plan (CustomPlan.tsx, #custom): after the plan cards, as wide as the terms. */
+.pr-custom { max-width: 48rem; margin: 1.5rem auto 0; padding: 1.2rem 1.5rem 1.3rem; text-align: left; scroll-margin-top: 1.5rem; }
+.pr-custom-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 0.75rem; }
+.pr-custom h2 { margin: 0; font: 500 1.05rem/1.3 var(--font-sans); letter-spacing: -0.01em; color: var(--heading); }
+.pr-custom-price { font-size: var(--fs-13h); color: var(--fg-2); }
+.pr-custom-text { margin: 0.6rem 0 0; font-size: var(--fs-13h); line-height: 1.6; color: var(--muted); }
+.pr-custom-actions { margin-top: 1rem; }

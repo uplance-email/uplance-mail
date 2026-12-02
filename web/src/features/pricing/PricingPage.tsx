@@ -15,6 +15,7 @@ import {
   billingError, money, percent, planName, planText, priceFor, startCheckout, termText, useBillingPlans, useResetOnReturn, yearlySaving,
 } from "./billing";
 import { guidePath } from "@/features/guides/paths";
+import { CustomPlanBlock } from "./CustomPlan";
 import { useT } from "./i18n";
 import { pricingPath } from "./paths";
 import type { BillingState, Interval, Plan } from "./types";
@@ -159,6 +160,7 @@ export function PricingPage() {
               ))}
             </div>
             {data.enabled && <p className="pr-note">{t("page.perAccount")}</p>}
+            {!onion && <CustomPlanBlock sales={data.sales} signedIn={signedIn} />}
             {onion && data.enabled && <OnionBuy href={legalHref(here)} />}
 
             {data.enabled && (

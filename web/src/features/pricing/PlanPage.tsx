@@ -15,6 +15,7 @@ import {
 } from "./billing";
 import { useT } from "./i18n";
 import { pricingPath } from "./paths";
+import { NeedMore } from "./CustomPlan";
 import { ChangePlanSection } from "./PlanChange";
 import { DeclarationsSection } from "./PlanDeclarations";
 import { BillingDetailsSection } from "./PlanCustomer";
@@ -266,6 +267,8 @@ function CurrentPlan({ billing, onState, readOnly = false }: { billing: BillingS
       {sub?.status === "incomplete" && <Alert tone="info">{t("settings.incomplete")}</Alert>}
       {sub && !billing.managed && <Alert icon="users">{t("settings.teamSet")}</Alert>}
       {error && <Alert tone="error">{error}</Alert>}
+      {/* The largest plan: more only as a custom plan. */}
+      {billing.plan === "business_pro" && <NeedMore />}
       {readOnly && (
         <p className="pl-onion">
           {t("onion.manage", { host: new URL(legalHref(PLAN_PATH)).host })}{" "}

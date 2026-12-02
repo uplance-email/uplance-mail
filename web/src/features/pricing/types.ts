@@ -41,7 +41,12 @@ export type BillingPlans = {
   /** Where payments run (https://pay.uplance.email); "" when buying is off. */
   payOrigin: string;
   plans: Plan[];
+  /** The contact for a custom plan (instance settings sales.*); missing on older servers. */
+  sales?: Sales;
 };
+
+/** "" = no booking page / no address. */
+export type Sales = { bookingUrl: string; email: string };
 
 export type SubscriptionStatus =
   | "active" | "trialing" | "past_due" | "unpaid" | "canceled" | "incomplete" | "incomplete_expired" | "paused";
