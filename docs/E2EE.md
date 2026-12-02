@@ -673,7 +673,12 @@ text, never a query, and no address.
   when it is an address, canonical). Otherwise (sign-in with the account
   number, setup link, reset link, password change after a reset by someone
   else) it shows the address to be certified and goes on only after the
-  user confirms it; Cancel makes no key and the mailbox stays locked.
+  user confirms it in the app's dialog; Cancel makes no key and the
+  mailbox stays locked. The server's value is checked strictly first
+  (`strictAddress`: printable ASCII only, no spaces, line breaks or
+  look-alikes such as the Kelvin sign that case folding would merge, a
+  plain addr-spec), and exactly that checked value is what the key
+  certifies.
   Residual risk: a user who confirms without reading still certifies what
   the server named, and a lying server can still force a new generation
   (the dialog makes that visible, it does not prevent it). The paired UID

@@ -5,7 +5,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { t as tAuth } from "@/features/auth/i18n";
 import { setConfirmer, type ConfirmRequest } from "./keys";
-import { setTabUser, signIn } from "./unlock";
+import { setTabUser, signIn, strictAddress } from "./unlock";
 
 const answer = (fn: (r: ConfirmRequest) => boolean) => setConfirmer(async r => fn(r));
 
@@ -71,4 +71,34 @@ describe("the address a new key certifies (pre-audit L2)", () => {
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(paths).not.toContain("/api/keys/setup");
   }, 60_000);
+
+  // Review F7: the server's string is checked strictly, and only that
+  // checked value would be certified.
+  it("a look-alike of the typed address (Kelvin sign) is refused without a question", async () => {
+    const paths = server("alicK@uplance.email");
+    const confirm = vi.fn(() => true);
+    answer(confirm);
+    await signIn("alick@uplance.email", "correct horse battery staple");
+    expect(confirm).not.toHaveBeenCalled();
+    expect(paths).not.toContain("/api/keys/setup");
+    expect(warned.join("\n")).toContain(tAuth("keys.addressRefused"));
+  }, 60_000);
+
+  it("an address with a line break is refused", async () => {
+    const paths = server("alice@uplance.email\nAlso: confirm this");
+    const confirm = vi.fn(() => true);
+    answer(confirm);
+    await signIn("1234 5678 9012", "correct horse battery staple");
+    expect(confirm).not.toHaveBeenCalled();
+    expect(paths).not.toContain("/api/keys/setup");
+  }, 60_000);
+});
+
+describe("strictAddress", () => {
+  it("takes plain ASCII addresses only", () => {
+    expect(strictAddress("Alice@Uplance.Email")).toBe("alice@uplance.email");
+    for (const bad of ["alicK@uplance.email", "alice@uplance.email ", " alice@x.de", "a\n@x.de", "a@b", "a..b@x.de", "a@x..de", "ä@x.de", "a b@x.de", ""]) {
+      expect(strictAddress(bad), bad).toBeNull();
+    }
+  });
 });
