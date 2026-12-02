@@ -193,20 +193,35 @@ async function fetchMaterial(): Promise<KeyMaterial> {
   return mat;
 }
 
-/**
- * The one-time switch at sign-in (409 password_required) for a login this
- * browser never saw on v2. When it has seen another account on v2, the
- * password goes only after the user confirmed, in words, that this account
- * is one still on the old sign-in: a lying server would otherwise just ask
- * for every new login's password. Without a way to ask, it is refused.
- */
-function confirmPasswordPath(): boolean {
-  if (!browserSawV2()) return true;
+// The desktop app (VITE_DESKTOP build) pins its own copy of this code, so a
+// lying server must not get the password out of it with a status code.
+// import.meta.env is missing outside Vite (scripts/crypto-check.mjs).
+function desktopBuild(): boolean {
   try {
-    return typeof window !== "undefined" && typeof window.confirm === "function" && window.confirm(tAuth("keys.confirmV1"));
+    return import.meta.env?.VITE_DESKTOP === "1";
   } catch {
     return false;
   }
+}
+
+/**
+ * Every path that would send the password itself (sign-in v1: the switch at
+ * sign-in, the unlock and the re-auth calls of a session from before v2).
+ * The desktop app refuses outright. The web app goes on only after the user
+ * confirmed a warning, every time and in every profile (an empty profile, a
+ * private window or a new device too): a lying server would otherwise ask
+ * every fresh browser for the password. Without a way to ask, it is
+ * refused. Throws when refused; nothing has been sent then.
+ */
+function allowPasswordPath(): void {
+  if (desktopBuild()) throw fieldError("password", tAuth("keys.v1Desktop"));
+  let ok = false;
+  try {
+    ok = typeof window !== "undefined" && typeof window.confirm === "function" && window.confirm(tAuth("keys.confirmV1"));
+  } catch {
+    ok = false;
+  }
+  if (!ok) throw fieldError("password", tAuth("keys.v1Cancelled"));
 }
 
 /**
@@ -282,8 +297,10 @@ async function unlockWith(mat: KeyMaterial, keys: AccountKeys, email: string, on
 
 /**
  * Password sign-in: prelogin, Argon2id, then the v2 login. An account still
- * on v1 answers 409 password_required: the sign-in goes once more with the
- * password too, which switches it to v2 (the last time the server sees it).
+ * on v1 answers 409 password_required: after the user confirmed a warning
+ * (allowPasswordPath; never in the desktop app) the sign-in goes once more
+ * with the password too, which switches it to v2 on the server (the last
+ * time the server sees it).
  */
 export async function signIn<T extends object>(login: string, password: string, onStep?: OnStep): Promise<SessionInfo | T> {
   const pre = await api.post<Prelogin>("/api/auth/prelogin", { login });
@@ -300,7 +317,7 @@ export async function signIn<T extends object>(login: string, password: string, 
       if (!isApiError(e, "password_required")) throw e;
       // Only for a login this browser never saw on v2 (the one-time switch).
       await refuseIfSeenV2(loginIds(login));
-      if (!confirmPasswordPath()) throw fieldError("password", tAuth("keys.noPassword"));
+      allowPasswordPath();
       return api.post<SessionInfo | T>("/api/auth/login", { ...body, password });
     }
   };
@@ -452,6 +469,7 @@ export async function unlockWithPassword(password: string, onStep?: OnStep): Pro
   try {
     if (mat.version !== 2) {
       // fetchMaterial refused this for an account seen on v2.
+      allowPasswordPath();
       const r = await api.post<{ unlocked: boolean; keys?: KeyMaterial; recoveryKey?: string }>("/api/keys/unlock",
         { password, authKey: b64(keys.authKey) });
       if (!r.keys) return { recoveryKey: r.recoveryKey };
@@ -533,7 +551,10 @@ export async function forgetKeys(server = true): Promise<void> {
 
 async function prove(password: string): Promise<{ mat: KeyMaterial; keys: AccountKeys | null }> {
   const mat = await fetchMaterial(); // refuses version 1 for an account seen on v2
-  if (mat.version !== 2) return { mat, keys: null };
+  if (mat.version !== 2) {
+    allowPasswordPath(); // the caller sends the password itself
+    return { mat, keys: null };
+  }
   return { mat, keys: await deriveForSlots(mat, password) };
 }
 

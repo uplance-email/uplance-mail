@@ -520,14 +520,28 @@ text, never a query, and no address.
     `localStorage`). So in a signed-in tab, the password goes to the server
     only for a session from before stage B in a browser that never used v2;
     signing out and in again switches such an account at the sign-in.
-  - **The switch at sign-in** (`password_required` for a login this browser
-    never saw on v2) needs an explicit confirmation once this browser has
-    seen any account on v2: a dialog says that the server asks for the
-    password itself, that this is only right for an account still on the old
-    sign-in, and that Cancel sends nothing. Refusing outright would lock such
-    accounts out of a shared browser for good; asking keeps a lying server
-    from getting every new login's password silently. Where no dialog can be
-    shown, it is refused.
+  - **Every password path asks first, in every profile.** The switch at
+    sign-in (`password_required` for a login this browser never saw on v2),
+    the unlock of a session from before v2 and the v1 re-auth calls
+    (`credential`, password change, app password, recovery key) all go
+    through `allowPasswordPath`: the web app shows a warning dialog every
+    time, also in an empty profile (new device, private window, cleared site
+    data), saying that the server asks for the password itself, that this is
+    only right for an account still on the old sign-in, and that Cancel
+    sends nothing. Where no dialog can be shown, it is refused. Refusing
+    outright in the web app would lock the accounts still on v1 out for
+    good; asking keeps a lying server from getting a password silently.
+  - **The desktop app never sends the password** (`VITE_DESKTOP` build). It
+    pins its own copy of the client, so a status code must not undo that:
+    every v1 path is a hard error that says the server asked for the old
+    sign-in, and nothing is sent. An account still on v1 switches once in
+    the web app.
+  - **Residual risk while the v1 path exists.** A user who confirms the
+    dialog for an account that is in fact on v2 hands a lying server the
+    password (and with it every key generation the password opens). The
+    dialog is the only barrier in the web app; the web app is also exposed to
+    a server that ships other JavaScript, so this adds little there. The
+    path goes away once no account needs it ("Retiring v1" below).
   - Residual oracle: an `{login, authKey}` sign-in of an account still on v1
     answers 409 `password_required` (the browser then sends
     `{login, password, authKey}`, see below). That answer tells that the
@@ -542,8 +556,9 @@ text, never a query, and no address.
   and "email web sign-in off" are unchanged.
 - **Switching from v1 to v2** happens once per account, at its first sign-in
   after stage B.
-  1. The browser sends `{login, authKey}`, gets 409 `password_required`, and
-     sends `{login, password, authKey}`.
+  1. The browser sends `{login, authKey}`, gets 409 `password_required`, asks
+     the user (see above; the desktop app refuses), and sends
+     `{login, password, authKey}`.
   2. The server checks the old hash and stores the verifier.
   3. It re-wraps every password slot the old KEK opens under the v2 KEK (slot
      kdf `{"alg":"v2"}`, salt = `auth_salt`).

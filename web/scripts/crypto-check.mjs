@@ -854,7 +854,10 @@ await check("headersSigned: a protected-headers marker without a Subject in the 
     fresh();
     unlock.setTabUser({ id: 7, authVersion: 1 });
     slots = material(7, 1);
-    assert.deepEqual(await unlock.credential("hunter2hunter2"), { password: "hunter2hunter2" }, "a session from before v2");
+    await refused("a session from before v2, no way to ask", () => unlock.credential("hunter2hunter2"));
+    globalThis.window = { confirm: () => true };
+    assert.deepEqual(await unlock.credential("hunter2hunter2"), { password: "hunter2hunter2" }, "a session from before v2, confirmed");
+    delete globalThis.window;
     fresh();
     unlock.setTabUser({ id: 7, authVersion: 2 });
     await refused("the session says v2", () => unlock.credential("hunter2hunter2"));
@@ -868,7 +871,7 @@ await check("headersSigned: a protected-headers marker without a Subject in the 
     await refused("no signed-in user known", () => unlock.credential("hunter2hunter2"));
   });
 
-  await check("M3: the sign-in switch (password_required) asks first once this browser saw v2", async () => {
+  await check("H1: the sign-in switch (password_required) always asks first, in an empty profile too", async () => {
     fresh();
     loginNeedsPassword = true;
     localStorage.setItem("uplance.v2.any", "1");
@@ -881,9 +884,12 @@ await check("headersSigned: a protected-headers marker without a Subject in the 
     assert.ok(passwordSent(), "confirmed: the one-time switch goes on");
     delete globalThis.window;
     fresh();
-    sent.length = 0;
-    await unlock.signIn("someone@example.org", "hunter2hunter2");
-    assert.ok(passwordSent(), "a browser that never saw v2 switches without asking");
+    await refused("empty profile, no way to ask", () => unlock.signIn("someone@example.org", "hunter2hunter2"));
+    let asked = 0;
+    globalThis.window = { confirm: () => { asked++; return false; } };
+    await refused("empty profile, the user said no", () => unlock.signIn("someone@example.org", "hunter2hunter2"));
+    assert.equal(asked, 1, "an empty profile asks too");
+    delete globalThis.window;
     loginNeedsPassword = false;
   });
 }
