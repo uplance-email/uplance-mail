@@ -365,6 +365,8 @@ func (s *Server) wrap(pattern string, h HandlerFunc, lvl level, perm store.Perm)
 			return
 		}
 		w.Header().Set(AccountHeader, strconv.Itoa(slot))
+		// One URL answers for several accounts: a cached answer is the slot's only.
+		w.Header().Add("Vary", AccountHeader)
 		ctx = context.WithValue(ctx, slotKey, slot)
 		r = r.WithContext(ctx)
 		s.dropLegacyCookie(w, r)
