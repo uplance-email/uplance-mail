@@ -2,7 +2,7 @@
 // HTTP, and the switch between it and the old plaintext API
 // (sealedDavEnabled). docs/E2EE.md, stage D.
 
-import { api, ApiError, query } from "@/api";
+import { api, ApiError, fetchAs, query } from "@/api";
 import { getKeyring, onKeyringChange } from "./keys";
 import { workerCrypto } from "./davworker";
 import type { CollectionsAnswer, DavDeps, DavKind, DavTransport } from "./davsync";
@@ -10,7 +10,7 @@ import type { CollectionsAnswer, DavDeps, DavKind, DavTransport } from "./davsyn
 async function rawData(id: number): Promise<{ bytes: Uint8Array; sealed: boolean; etag: string }> {
   let res: Response;
   try {
-    res = await fetch(`/api/dav/objects/${id}/data`, { credentials: "same-origin", headers: { Accept: "application/octet-stream" } });
+    res = await fetchAs(`/api/dav/objects/${id}/data`, { headers: { Accept: "application/octet-stream" } });
   } catch {
     throw new ApiError(0, "network", "Cannot reach the server. Check your connection and try again.");
   }

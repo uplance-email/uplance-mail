@@ -9,6 +9,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { Navigate, useLocation } from "react-router";
 import { lazyGroup } from "@/app/lazy";
 import { Spinner } from "@/components/ui";
+import { accountSlot, multiAccount, switchAccount } from "./account";
 import { api, isApiError, onPasswordChangeRequired, onUnauthorized, setCsrfToken, signedOut } from "./client";
 import { closeEvents, reopenEvents } from "./events";
 import { forgetKeys, restoreKeys, setTabUser, type KeyMaterial } from "@/crypto/unlock";
@@ -17,7 +18,42 @@ import "@/crypto/uidsync";
 import { HOME_PATH, nextPath } from "./nextPath";
 import { tidyServiceWorker } from "./serviceWorker";
 
-/** The signed-in user (internal/httpapi.UserDTO). */
+/** One account signed in in this browser (internal/httpapi.AccountSlotDTO). */
+export type SignedInAccount = {
+  slot: number;
+  id: number;
+  email: string;
+  displayName: string;
+  /** Unread messages in the inbox. */
+  unread: number;
+  /** The account has a team role. */
+  staff: boolean;
+  passwordChangeRequired?: boolean;
+};
+
+export type AccountList = { accounts: SignedInAccount[]; max: number };
+
+/**
+ * The accounts signed in in this browser, one per slot (GET
+ * /api/auth/accounts: names and unread counts only; looking keeps no
+ * session alive). Without several accounts (the desktop app for now) only
+ * this page's.
+ */
+export async function listAccounts(): Promise<AccountList> {
+  if (!multiAccount) return { accounts: [], max: 1 };
+  const l = await api.get<AccountList>("/api/auth/accounts");
+  return { accounts: Array.isArray(l?.accounts) ? l.accounts : [], max: l?.max ?? 1 };
+}
+
+/** Whether accounts other than this page's are signed in in this browser (false when unsure). */
+async function othersSignedIn(): Promise<boolean> {
+  try {
+    return (await listAccounts()).accounts.some(a => a.slot !== accountSlot());
+  } catch {
+    return false;
+  }
+}
+
 /** This browser's Web Push subscription (features/settings/notifications/push.ts), if any. */
 async function browserPush(): Promise<PushSubscription | null> {
   if (import.meta.env.VITE_DESKTOP === "1") return null; // the desktop app notifies natively
@@ -38,11 +74,18 @@ function atMost(p: Promise<unknown>, ms: number): Promise<void> {
  * exists) and the browser unsubscribes, which ends the endpoint at the push
  * service too: even a server row left behind can no longer reach it.
  */
-async function signOutPush(): Promise<void> {
-  setPushBound(false);
+async function signOutPush(all = false): Promise<void> {
   const sub = await browserPush();
-  if (!sub) return;
+  if (!sub) {
+    setPushBound(false);
+    return;
+  }
   await api.post("/api/notifications/push/unsubscribe", { endpoint: sub.endpoint }).catch(() => undefined);
+  // The browser has one subscription for all its accounts: while another
+  // account stays signed in here, it may be that one's; the server no
+  // longer sends this account's pushes to it.
+  if (!all && await othersSignedIn()) return;
+  setPushBound(false);
   await sub.unsubscribe().catch(() => undefined);
 }
 
@@ -90,6 +133,8 @@ async function syncPush(signIn: boolean): Promise<void> {
   const info = await api.get<{ available: boolean; devices: { endpoint: string; label: string }[] }>("/api/notifications/push");
   const own = info.devices.find(d => d.endpoint === sub.endpoint);
   if (signIn && !own) {
+    // Another account of this browser may own it (adding an account): it stays.
+    if (await othersSignedIn()) return;
     setPushBound(false);
     await sub.unsubscribe();
     return;
@@ -203,8 +248,10 @@ export type SessionState =
   | { status: "authenticated"; user: User };
 
 export type Session = SessionState & {
-  /** Signs out here and on the server. */
+  /** Signs this page's account out, here and on the server (the browser's other accounts stay). */
   logout: () => Promise<void>;
+  /** Signs every account of this browser out, then loads the sign-in page. */
+  logoutAll: () => Promise<void>;
   /** Re-reads the user (after changing the profile, quota, ...). */
   refresh: () => Promise<void>;
   /** Adopts a session another endpoint just created (sign-in, signup, password reset). */
@@ -320,6 +367,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, [drop]);
 
+  const logoutAll = useCallback(async () => {
+    try {
+      await atMost(signOutPush(true), 3000);
+      await atMost(tidyServiceWorker("signout"), 2000);
+      await forgetKeys(true, true);
+      await api.post("/api/auth/logout-all");
+    } finally {
+      drop();
+      // Every slot is empty: start again in the first, on a fresh page.
+      if (multiAccount) switchAccount(0, "/login");
+    }
+  }, [drop]);
+
   // A held sign-out keeps nothing but the compose window's text: the keyring,
   // this tab's reload key (sessionStorage), the decrypted list and the search
   // index go now (setKeyring(null) clears them, features/mail/sealed.ts),
@@ -332,8 +392,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
   const endSignOutHold = useCallback(() => setSignOutHeld(false), []);
 
-  const value = useMemo<Session>(() => ({ ...state, logout, refresh, adopt, recoveryKey, showRecoveryKey, clearRecoveryKey, signOutHeld, holdSignedOut, endSignOutHold }),
-    [state, logout, refresh, adopt, recoveryKey, showRecoveryKey, clearRecoveryKey, signOutHeld, holdSignedOut, endSignOutHold]);
+  const value = useMemo<Session>(() => ({ ...state, logout, logoutAll, refresh, adopt, recoveryKey, showRecoveryKey, clearRecoveryKey, signOutHeld, holdSignedOut, endSignOutHold }),
+    [state, logout, logoutAll, refresh, adopt, recoveryKey, showRecoveryKey, clearRecoveryKey, signOutHeld, holdSignedOut, endSignOutHold]);
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

@@ -9,6 +9,7 @@
 
 import { useEffect, useRef } from "react";
 import { DesktopEventSource } from "@/desktop/events";
+import { withAccount } from "./account";
 import { signedOut } from "./client";
 
 /** Event types published by the core. Feature modules add their own as "<module>.<what>". */
@@ -75,7 +76,7 @@ function connect(): void {
   // Rust side holds the stream and hands each event over (desktop/events.ts).
   const es = import.meta.env.VITE_DESKTOP === "1"
     ? (new DesktopEventSource() as unknown as EventSource)
-    : new EventSource("/api/events", { withCredentials: true });
+    : new EventSource(withAccount("/api/events"), { withCredentials: true });
   source = es;
   for (const t of namedTypes) es.addEventListener(t, onNamed as EventListener);
   es.addEventListener("ready", () => {

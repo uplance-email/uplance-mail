@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type DragEvent, type KeyboardEvent, type Ref } from "react";
-import { api, errorMessage, isApiError, useSession } from "@/api";
+import { api, errorMessage, fetchAs, isApiError, useSession } from "@/api";
 import { onSignOut } from "@/api/client";
 import { reopenEvents } from "@/api/events";
 import { useConfirm, useToast } from "@/components/providers";
@@ -1055,7 +1055,7 @@ export function Compose({ init, onClose, handle }: { init: ComposeInit; onClose:
  */
 async function fetchPart(messageId: number, partId: string, name: string, size: number): Promise<Blob | null> {
   try {
-    const res = await fetch(partUrl(messageId, partId), { credentials: "same-origin" });
+    const res = await fetchAs(partUrl(messageId, partId));
     if (res.ok) return await res.blob();
     if (res.status !== 423) return null;
     return await partFromStored(messageId, name, size);

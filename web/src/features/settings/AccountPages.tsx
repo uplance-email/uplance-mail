@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router";
-import { api, errorMessage, isApiError, useSession, useUser } from "@/api";
+import { api, errorMessage, isApiError, useSession, useUser, withAccount } from "@/api";
 import { AppPage, useSignOut } from "@/app/AppPage";
 import { useConfirm, useToast } from "@/components/providers";
 import {
@@ -541,7 +541,7 @@ export function ConnectPage() {
                     { label: t("connect.storage"), value: t("limit.of", { used: formatBytes(data.dav.usedBytes), max: formatBytes(data.dav.maxBytes) }) },
                   ]} />
                   <ButtonRow>{copy(data.dav.server)}<span className="muted">{t("connect.copyServer")}</span></ButtonRow>
-                  <p className="muted">{t.rich("connect.davHelp", { link: s => <a className="label-link" href="/api/domains/mobileconfig" download>{s}</a> })}</p>
+                  <p className="muted">{t.rich("connect.davHelp", { link: s => <a className="label-link" href={withAccount("/api/domains/mobileconfig")} download>{s}</a> })}</p>
                 </div>
               </Panel>
             </Section>
