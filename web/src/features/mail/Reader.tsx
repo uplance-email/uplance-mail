@@ -12,7 +12,7 @@ import { useT } from "./i18n";
 import { useWhen } from "./LaterDialog";
 import { canSnooze, MoveSelect } from "./MessageList";
 import { sealedState, useSealed } from "./sealed";
-import { SecureStatusPanel, SecurityBadges } from "./SecurityBadges";
+import { SecureReplyNotice, SecureStatusPanel, SecurityBadges } from "./SecurityBadges";
 import type { Mailbox, Message, MessageDetail } from "./types";
 import { addressList, addressName, formatSize, frameDocument, longDate, mailboxKey, mailboxLabel, shortDate } from "./util";
 import { LinkedText } from "./LinkedText";
@@ -299,6 +299,7 @@ function MessageView({ initial, onReply }: { initial: MessageDetail; onReply: (m
         <time className="mc-time mc-only-phone" dateTime={d.sentAt ?? d.date}>{shortDate(d.sentAt ?? d.date)}</time>
       </div>
       <div className="mc-msg-content">
+        {d.client?.secureReply && <SecureReplyNotice reply={d.client.secureReply} />}
         <SecurityBadges security={d.client?.security} headersSigned={d.client?.headersSigned} />
         {d.client?.secureId && <SecureStatusPanel id={d.client.secureId} />}
         {d.remoteImages > 0 && !images && (

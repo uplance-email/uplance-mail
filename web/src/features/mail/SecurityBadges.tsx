@@ -75,6 +75,19 @@ export function SecurityBadges({ security: given, headersSigned }: { security?: 
   );
 }
 
+/** A reply through a password link: the sender the server recorded, and a different From inside as not verified. */
+export function SecureReplyNotice({ reply }: { reply: { via: string; claimed?: string } }) {
+  const t = useT();
+  return (
+    <div className="mc-badges" role="group">
+      <span className="mc-badge"><Icon name="key" />{t("secureReply.via", { address: reply.via })}</span>
+      {reply.claimed && (
+        <span className="mc-badge is-bad" role="alert"><Icon name="alert-octagon" />{t("secureReply.claimed", { address: reply.claimed })}</span>
+      )}
+    </div>
+  );
+}
+
 /** The links of a password-protected message the user sent, and revoke. */
 export function SecureStatusPanel({ id }: { id: string }) {
   const t = useT();

@@ -189,7 +189,25 @@ export async function parsePlain(base: Message, raw: Uint8Array): Promise<Messag
     },
   };
   if (base.sealed) rememberMeta(base, { subject, preview: d.preview });
-  return renderPlain(d);
+  return renderPlain(base.keywords?.includes(SECURE_REPLY_KEYWORD) ? secureReplyView(d, base) : d);
+}
+
+/** internal/securemsg ReplyKeyword: set by the server on replies through a password link. */
+export const SECURE_REPLY_KEYWORD = "$UplanceSecureReply";
+
+/**
+ * A reply through a password link (/s/): the replier wrote the whole
+ * message, headers included, so its From and Reply-To prove nothing (no
+ * DMARC ever checked them). The sender shown is the link's recipient the
+ * server recorded; a different From inside is named as not verified, and its
+ * Reply-To is dropped so an answer goes to that recipient.
+ */
+function secureReplyView(d: MessageDetail, base: Message): MessageDetail {
+  const via = base.from[0]?.email ?? "";
+  const inner = d.from[0];
+  const differs = !!inner && inner.email.trim().toLowerCase() !== via.trim().toLowerCase();
+  const claimed = differs ? (inner.name ? `${inner.name} <${inner.email}>` : inner.email) : undefined;
+  return { ...d, from: base.from, replyTo: [], client: d.client && { ...d.client, secureReply: { via, claimed } } };
 }
 
 /**

@@ -133,6 +133,13 @@ export type ClientMessage = {
   /** The MIME structure could not be parsed (e.g. nested too deep): the headers and the source are shown. */
   parseFailed?: boolean;
   /**
+   * A reply through one of the user's password links (/s/, keyword
+   * $UplanceSecureReply set by the server): via is the link's recipient the
+   * server recorded, shown as the sender; claimed is a different From the
+   * replier wrote inside, which nobody verified.
+   */
+  secureReply?: { via: string; claimed?: string };
+  /**
    * A simplified (text) view is shown until the reader asks for all of it:
    * the HTML is too large to render ("large"), or sanitizing it ran past
    * its time budget ("slow").

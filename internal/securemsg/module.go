@@ -1133,7 +1133,8 @@ func (s *Service) reply(w http.ResponseWriter, r *http.Request) error {
 		}
 		// Filed like delivered mail: to the address the message came from,
 		// which the user's answer then goes out from.
-		_, err = tx.AppendMessage(ctx, store.AppendParams{MailboxID: inbox.ID, Message: prep, DeliveredTo: l.msg.sender})
+		_, err = tx.AppendMessage(ctx, store.AppendParams{MailboxID: inbox.ID, Message: prep, DeliveredTo: l.msg.sender,
+			Keywords: []string{ReplyKeyword}})
 		return err
 	})
 	if errors.Is(err, errAlreadyReplied) {
@@ -1151,6 +1152,13 @@ func (s *Service) reply(w http.ResponseWriter, r *http.Request) error {
 }
 
 var errAlreadyReplied = errors.New("securemsg: already replied")
+
+// ReplyKeyword marks a reply filed through a password link. Its plaintext
+// (headers included) is whatever the replier encrypted, so the web reader
+// shows the sender and date the server recorded (meta: the link's
+// recipient) and names a different From inside as not verified
+// (web/src/features/mail/clientmsg.ts). Only this server sets it.
+const ReplyKeyword = "$UplanceSecureReply"
 
 // cleanMsgID returns a Message-ID without brackets, or "".
 func cleanMsgID(s string) string {

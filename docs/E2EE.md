@@ -1115,6 +1115,12 @@ text, never a query, and no address.
     blob, encMeta, size, inReplyTo}`, encrypted in the page to the sender's
     active key; the server checks that blob and meta are encrypted to the
     sender's keys and files it in their inbox as a client-sealed message.
+    Its plaintext, headers included, is whatever the replier wrote, and no
+    DMARC check ever saw it, so the server marks it (keyword
+    `$UplanceSecureReply`, set only by the reply route) and the reader shows
+    the sender the server recorded (the link's recipient) with "Antwort über
+    deinen Passwort-Link", names a different From inside as not verified,
+    and drops the inner Reply-To.
   - The sender sees the links (opened, replied, locked) and can revoke early
     from the Sent copy (it carries `X-Uplance-Secure: <id>`, sealed):
     `GET/DELETE /api/secure/messages/{id}`. Expired messages and files are

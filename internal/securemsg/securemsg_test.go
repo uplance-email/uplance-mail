@@ -215,9 +215,13 @@ func TestSecureMessageLifecycle(t *testing.T) {
 		t.Fatalf("inbox: %d messages, %d sealed", n, sealedN)
 	}
 	// Filed as delivered to the address the message came from.
-	var deliveredTo string
-	if err := env.App.Store.Reader().QueryRowContext(ctx, `SELECT delivered_to FROM messages WHERE mailbox_id = ?`, inbox.ID).Scan(&deliveredTo); err != nil || deliveredTo != "alice@example.test" {
+	var deliveredTo, keywords string
+	if err := env.App.Store.Reader().QueryRowContext(ctx, `SELECT delivered_to, keywords FROM messages WHERE mailbox_id = ?`, inbox.ID).Scan(&deliveredTo, &keywords); err != nil || deliveredTo != "alice@example.test" {
 		t.Fatalf("reply delivered to %q (%v)", deliveredTo, err)
+	}
+	// Marked by the server, so the reader shows the recorded sender (pre-audit L1).
+	if !strings.Contains(keywords, securemsg.ReplyKeyword) {
+		t.Fatalf("reply keywords %q lack %s", keywords, securemsg.ReplyKeyword)
 	}
 	info = securemsg.PublicInfo{}
 	if st := anon.Get("/api/secure/s/"+x, &info); st != http.StatusOK || info.CanReply || info.ReplyKey != "" {
