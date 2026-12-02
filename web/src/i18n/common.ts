@@ -172,7 +172,7 @@ export const en = {
 
   // The account number reminder on every signed-in page
   "termsNotice.title": "Updated terms and privacy policy",
-  "termsNotice.text": "We have updated the terms of use and the privacy policy (28 November 2026): new web address uplance.email, additional @uplance.email addresses, payment page pay.uplance.email.",
+  "termsNotice.text": "We have updated the terms of use (2 December 2026): new prices for the Business (25 €) and Business Pro (69 €) plans. The free plan and existing contracts are unaffected.",
   "termsNotice.terms": "Terms of use",
   "termsNotice.privacy": "Privacy policy",
   "termsNotice.ok": "Got it",
@@ -481,7 +481,7 @@ export const de: Translation<typeof en> = {
   "nav.notBuilt": "Noch nicht fertig",
 
   "termsNotice.title": "Aktualisierte Nutzungsbedingungen und Datenschutzhinweise",
-  "termsNotice.text": "Wir haben Nutzungsbedingungen und Datenschutzhinweise aktualisiert (28. November 2026): neue Web-Adresse uplance.email, zusätzliche Adressen @uplance.email, Bezahlseite pay.uplance.email.",
+  "termsNotice.text": "Wir haben die Nutzungsbedingungen aktualisiert (2. Dezember 2026): neue Preise für die Pläne Business (25 €) und Business Pro (69 €). Der kostenlose Plan und bestehende Verträge sind nicht betroffen.",
   "termsNotice.terms": "Nutzungsbedingungen",
   "termsNotice.privacy": "Datenschutz",
   "termsNotice.ok": "Verstanden",

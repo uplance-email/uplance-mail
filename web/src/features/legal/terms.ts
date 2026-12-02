@@ -4,7 +4,7 @@
 // read it directly.
 
 /** Version of the terms of use; the terms page shows it, a sign-up sends it (stored as proof of acceptance). */
-export const TERMS_VERSION = "2026-11-28.2";
+export const TERMS_VERSION = "2026-12-02.1";
 
 /**
  * Sections of the terms that our decisions cite (statements of reasons, DSA
