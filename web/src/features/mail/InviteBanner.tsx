@@ -45,7 +45,7 @@ export function InviteBanner() {
     <aside className="mc-invite" aria-label={t("banner.cta")}>
       <p>
         {t("banner.text", {
-          host: window.location.hostname,
+          host: info.publicHost || window.location.hostname,
           referrer: t.bytes(info.referrerBytes > 0 ? info.referrerBytes : GIB),
           referred: t.bytes(info.referredBytes > 0 ? info.referredBytes : GIB),
           cap: t.bytes(info.capBytes > 0 ? info.capBytes : 10 * GIB),

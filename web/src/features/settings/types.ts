@@ -103,4 +103,6 @@ export type ConnectInfo = { username: string; imap: Endpoint[]; smtp: Endpoint[]
 export type Referral = {
   available: boolean; reason: "" | "disabled" | "domain_mailbox"; code: string; link: string; pending: number; qualified: number;
   earnedBytes: number; receivedBytes: number; referrerBytes: number; referredBytes: number; capBytes: number; qualifyDays: number;
+  /** The public web host ("" = none configured). */
+  publicHost: string;
 };
