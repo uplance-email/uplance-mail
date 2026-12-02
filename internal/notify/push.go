@@ -3,6 +3,8 @@ package notify
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
@@ -13,6 +15,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -195,6 +198,34 @@ type pushPayload struct {
 	URL   string `json:"url"`
 	Tag   string `json:"tag,omitempty"`
 	Kind  string `json:"kind"` // "mail", "alert", "test"
+	// Acct names the account the push is for, as an opaque tag (accountTag):
+	// sw.js opens the click in the browser slot holding that account, or the
+	// sign-in page when none does (docs/ARCHITECTURE.md 5i).
+	Acct string `json:"acct,omitempty"`
+}
+
+// accountTag is an account's opaque tag in push payloads and in GET
+// /api/auth/accounts ("pushTag"): HMAC-SHA256 of the user id under a key
+// derived from the instance's VAPID private key, 96 bits. It does not
+// reveal the id or the address; it only lets the browser that is signed in
+// to the account recognise it. The payload is encrypted for the browser
+// (RFC 8291, aes128gcm), so the push service sees none of it.
+func accountTag(k vapidKeys, userID int64) string {
+	if k.PrivateKey == "" {
+		return ""
+	}
+	m := hmac.New(sha256.New, []byte("uplance/push-account/v1|"+k.PrivateKey))
+	m.Write([]byte(strconv.FormatInt(userID, 10)))
+	return base64.RawURLEncoding.EncodeToString(m.Sum(nil)[:12])
+}
+
+// accountTagFor is accountTag with the instance's keys ("" without them).
+func (s *service) accountTagFor(ctx context.Context, userID int64) string {
+	keys, err := s.vapidPair(ctx)
+	if err != nil {
+		return ""
+	}
+	return accountTag(keys, userID)
 }
 
 type pushJob struct {
@@ -282,6 +313,7 @@ func (s *service) sendUser(ctx context.Context, j pushJob) pushResult {
 		s.log.Warn("no VAPID keys", "err", err)
 		return res
 	}
+	j.payload.Acct = accountTag(keys, j.userID)
 	if s.hooks.observe != nil {
 		s.hooks.observe(j.userID, j.payload)
 	}

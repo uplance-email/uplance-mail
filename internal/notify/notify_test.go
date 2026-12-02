@@ -496,6 +496,17 @@ func TestWebPush(t *testing.T) {
 	if len(ps) != 1 || ps[0].Title != "Ann Example" || ps[0].Body != "Lunch?" || !strings.HasPrefix(ps[0].URL, "/mail/inbox/") || ps[0].Kind != "mail" {
 		t.Fatalf("payload: %+v", ps)
 	}
+	// The account tag: opaque, and what the account list gives this browser's slot.
+	var accts struct {
+		Accounts []struct {
+			ID      int64  `json:"id"`
+			PushTag string `json:"pushTag"`
+		} `json:"accounts"`
+	}
+	if st := c.Get("/api/auth/accounts", &accts); st != 200 || len(accts.Accounts) != 1 || ps[0].Acct == "" ||
+		accts.Accounts[0].PushTag != ps[0].Acct || len(ps[0].Acct) != 16 {
+		t.Fatalf("account tag: payload %q, accounts %+v", ps[0].Acct, accts)
+	}
 	h.mu.Lock()
 	auth := h.authHdr
 	h.mu.Unlock()

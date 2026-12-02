@@ -661,7 +661,7 @@ handler its slot (nobody needs it yet).
   every slot's session and deletes every slot cookie. Neither needs a CSRF token (as before: cross-site posts are
   refused, the worst a forged one does is sign out).
 - **Account list:** `GET /api/auth/accounts` (Public) answers `{accounts: [{slot, id, email, displayName, unread,
-  staff, passwordChangeRequired?}], max: 5}` for the slot cookies the request carries. It reads, never acts: the
+  staff, passwordChangeRequired?, pushTag?}], max: 5}` for the slot cookies the request carries. It reads, never acts: the
   sessions are looked at with `auth.Service.Peek`, which does not slide their expiry, so polling the badges keeps
   no idle session alive; `unread` is the inbox's unread counter (metadata the server keeps anyway). A slot whose
   session is gone is left out and its cookie deleted.
@@ -714,7 +714,11 @@ can never make a page act on, or show, another account.
   account.
 - **Push**: the browser has one push subscription. Adding an account leaves it with the account that turned it on;
   signing one account out unsubscribes that account on the server and keeps the browser's subscription while other
-  accounts are signed in; signing out of all ends it. A notification opens its page in the tab's account.
+  accounts are signed in; signing out of all ends it. Every push names its account by an opaque tag (`acct`: HMAC-SHA256 of the user id under a key derived from the
+  VAPID private key, 96 bits; `internal/notify accountTag`), which `GET /api/auth/accounts` gives each slot as
+  `pushTag`. A click (`web/public/sw.js`) opens the page in the slot holding that account, or the sign-in page in a
+  free slot (then the page) when this browser is not signed in to it. The payload is encrypted for the browser
+  (RFC 8291 aes128gcm), so the push service sees neither the tag nor anything else.
 - **Desktop app** (uplance-email/desktop, its docs/ARCHITECTURE.md): the same accounts. Its Rust jar keeps a cookie
   per slot, the proxy forwards `X-Uplance-Account`, `POST /api/auth/logout` forgets only the named slot's cookie and
   `logout-all` wipes the jar, and `sse_open` takes the page's slot (`/api/events?_acct=<n>`). It has one window, so

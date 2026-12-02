@@ -194,6 +194,18 @@ type AccountSlotDTO struct {
 	// PasswordChangeRequired: the account opens nothing but the password
 	// change (docs/E2EE.md); no unread count then.
 	PasswordChangeRequired bool `json:"passwordChangeRequired,omitempty"`
+	// PushTag is the account's tag in Web Push payloads (internal/notify
+	// accountTag; "" without push): the service worker opens a notification
+	// in the slot whose tag it carries.
+	PushTag string `json:"pushTag,omitempty"`
+}
+
+// SetAccountTag installs the function that gives an account its push tag
+// (AccountSlotDTO.PushTag). Call it in Init.
+func (s *Server) SetAccountTag(f func(ctx context.Context, userID int64) string) {
+	s.routesMu.Lock()
+	s.accountTag = f
+	s.routesMu.Unlock()
 }
 
 // handleAccounts lists the accounts signed in in this browser, one per
@@ -220,6 +232,9 @@ func (s *Server) handleAccounts(w http.ResponseWriter, r *http.Request) error {
 		}
 		a := AccountSlotDTO{Slot: i, ID: u.ID, Email: u.Email, DisplayName: u.DisplayName, Staff: u.IsStaff(),
 			PasswordChangeRequired: u.PasswordChangeRequired()}
+		if s.accountTag != nil {
+			a.PushTag = s.accountTag(ctx, u.ID)
+		}
 		if !a.PasswordChangeRequired {
 			if mb, err := s.st.MailboxBySpecialUse(ctx, u.ID, store.SpecialInbox); err == nil {
 				a.Unread = mb.Unseen

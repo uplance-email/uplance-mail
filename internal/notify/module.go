@@ -86,6 +86,9 @@ func init() {
 		Init: func(a *app.App) error {
 			svc = newService(a)
 			svc.routes()
+			// The account tag of push payloads, for the account menu's list
+			// (sw.js maps a click to the browser slot holding the account).
+			a.API.SetAccountTag(svc.accountTagFor)
 			current = svc
 			return nil
 		},

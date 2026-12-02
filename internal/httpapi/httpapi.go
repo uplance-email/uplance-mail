@@ -114,6 +114,9 @@ type Server struct {
 	crossOrigin []string                // AllowCrossOrigin patterns
 	hosts       map[string]http.Handler // HandleHost: whole hosts served by another handler
 
+	// accountTag: the opaque push tag of an account (SetAccountTag, accounts.go).
+	accountTag func(ctx context.Context, userID int64) string
+
 	// The captcha in the app's CSP (SetCaptcha): the origin the sign-up page
 	// may frame, or (development only) Turnstile's script inline.
 	captchaFrame  string
