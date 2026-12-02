@@ -198,6 +198,8 @@ button.acct-row:focus-visible { outline: 2px solid var(--line-focus); outline-of
 .acct-who strong { font-weight: 500; }
 .acct-who small, .acct-here { color: var(--muted); font-size: var(--fs-12); }
 .acct-here { flex: none; }
+/* The menu sits inside .sb-user, whose spans grow: the badge keeps its size. */
+.acct-row .sb-badge { flex: none; }
 .acct-tab { flex: none; color: var(--faint); }
 .acct-note { margin: 0 0 0.5rem; font-size: var(--fs-13); }
 .acct-back { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; }

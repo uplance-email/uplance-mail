@@ -97,6 +97,8 @@
 .mc-cline { display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.3rem 1rem; border-bottom: 1px solid var(--line); min-height: 2.5rem; }
 .mc-cline > label { flex: none; width: 3.2rem; padding-top: 0.45rem; font-size: var(--fs-13); color: var(--muted); }
 .mc-cline > .mc-grow { flex: 1; min-width: 0; }
+/* A label longer than the column ("Send from account"): its own width, on one line. */
+.mc-cline > label.mc-label-wide { width: auto; white-space: nowrap; }
 .mc-cline .mc-plain, .mc-cline select.mc-plain {
   width: 100%; height: 2rem; padding: 0 0.1rem; border: 0; background: none; color: var(--fg); font: inherit; font-size: var(--fs-14); outline: none;
 }

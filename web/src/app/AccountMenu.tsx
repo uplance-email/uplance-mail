@@ -213,7 +213,7 @@ export function SendFromAccount({ href }: { href: string }) {
   if (!accounts.some(a => a.slot !== me)) return null;
   return (
     <div className="mc-cline">
-      <label htmlFor="mc-account">{t("accounts.sendFrom")}</label>
+      <label htmlFor="mc-account" className="mc-label-wide">{t("accounts.sendFrom")}</label>
       <select id="mc-account" className="mc-plain mc-grow" value={me} title={t("accounts.sendFromHint")} aria-describedby="mc-account-hint"
         onChange={e => { const n = Number(e.target.value); if (n !== me) switchAccount(n, href); }}>
         {accounts.map(a => <option key={a.slot} value={a.slot}>{a.slot === me ? user.email : a.email}</option>)}
