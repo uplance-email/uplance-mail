@@ -49,7 +49,7 @@ Feature packages (stubs exist, each registers a module; the doc comment in `modu
 | booking | `internal/booking` (booking pages: weekly availability, public slot picker, sealed bookings, free/busy upload, visitor and owner mail, reminders, retention; tier limit) | `features/booking` (`/settings/booking`, `/book/:slug`, `/book/cancel`), pricing line, `/admin/tiers` field | `/api/booking/*`, `/api/public/booking/*` | `booking_`, settings `booking.*` (see 5i) |
 
 Suggested split into five agents: inbound · outbound · imap · mail · accounts+domains+admin.
-Core routes: `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/me`, `GET /api/session` (the web app's probe: like `/api/me`, but 200 `{"user": null}` instead of 401 without a session), `GET /api/events`, `GET /api/health`.
+Core routes: `POST /api/auth/login`, `POST /api/auth/logout`, `POST /api/auth/logout-all`, `GET /api/auth/accounts` (see 5i), `GET /api/me`, `GET /api/session` (the web app's probe: like `/api/me`, but 200 `{"user": null}` instead of 401 without a session), `GET /api/events`, `GET /api/health`.
 
 ## 2. Modules
 
@@ -145,7 +145,7 @@ IMAP mapping (LIST, SELECT, FETCH, STORE, COPY/MOVE, EXPUNGE, SEARCH, CONDSTORE/
 
 - **Routing:** `a.API.Public|User|Admin("METHOD /api/path/{id}", handler)` in `Init`; `net/http` patterns. A duplicate
   pattern panics at startup, so stay inside your prefixes. Handlers are `func(w, r) error`.
-- **Auth:** cookie `um_session` (HttpOnly, SameSite=Lax) set by login; with Secure cookies (prod, onion) `__Host-um_session` only (Secure, Path=/, no Domain: a sibling host such as the payment origin cannot plant it; `Server.SessionToken`). `User` routes need a session,
+- **Auth:** cookie `um_session` (HttpOnly, SameSite=Lax) set by login; with Secure cookies (prod, onion) `__Host-um_session` only (Secure, Path=/, no Domain: a sibling host such as the payment origin cannot plant it; `Server.SessionToken`). With several accounts in one browser each has its own cookie (`…_1` to `…_4`) and the request names its slot (section 5i); everything below is about the slot's session only. `User` routes need a session,
   `Admin` routes an admin; the user is `httpapi.UserFrom(r.Context())` — never trust ids from the body for ownership.
 - **CSRF:** two layers, both automatic for you: `http.CrossOriginProtection` refuses cross-site unsafe requests on every
   route; `User`/`Admin` routes additionally require `X-CSRF-Token` = the session's token (from login / `GET /api/me`) on
@@ -625,6 +625,93 @@ IMAP mapping (LIST, SELECT, FETCH, STORE, COPY/MOVE, EXPUNGE, SEARCH, CONDSTORE/
   ended. The owner's notices stay in their mailbox. Audit entries (`booking.page.*`, `booking.cancel`) name
   ids and slugs only.
 
+## 5i. Several accounts in one browser (`internal/httpapi/accounts.go`, `web/src/api/account.ts`)
+
+Up to five accounts can be signed in in one browser profile at once (`httpapi.MaxAccountSlots`), each in its own
+**slot** 0–4, switched like Gmail's account switcher.
+
+**Server.** One session cookie per slot: slot 0 is the cookie every browser had before (`__Host-um_session`,
+`um_session` in development), slots 1–4 append `_<n>` (`__Host-um_session_1` …). Every cookie is HttpOnly,
+SameSite=Lax and, with Secure cookies, `__Host-` (Secure, Path=/, no Domain). A request names the slot it acts as
+in the header `X-Uplance-Account: <n>` (`httpapi.AccountHeader`) or, where no header can be set (EventSource,
+download links, image sources), the query parameter `_acct=<n>` (`httpapi.AccountQuery`); without either it is slot
+0, so clients that know nothing of slots (scripts, an older desktop app) work as before. Two values, a value outside
+0–4 or a header and a query that disagree are a 400 `invalid_account`, never one of them. The router's auth wrapper
+resolves **only the selected slot's cookie**: the user, the session, the CSRF token compared on unsafe methods, the
+keyring and the password-change restriction all come from that session, and the answer carries
+`X-Uplance-Account: <slot used>` so the web app can refuse an answer from another slot. Naming a slot never adds
+rights: it picks among the cookies this browser already holds. A cross-site page can neither set the header nor read
+an answer; its unsafe requests are refused by `CrossOriginProtection` and fail the CSRF check of whatever slot they
+name (a CSRF token is per session, so one slot's token never passes for another). `httpapi.AccountSlot(ctx)` tells a
+handler its slot (nobody needs it yet).
+
+- **Sign-in** (password, second factor, passkey, setup, reset: everything through `startSession`) sets the cookie of
+  the request's slot. A session that slot held before ends (its cookie is replaced). If another slot of the same
+  browser already holds the same account, the new session is ended at once and the answer is 409
+  `account_signed_in` with `fields.slot`: the web app switches to that slot. So an account is in one slot at most.
+- **Sign-out:** `POST /api/auth/logout` ends the selected slot's session only; `POST /api/auth/logout-all` ends
+  every slot's session and deletes every slot cookie. Neither needs a CSRF token (as before: cross-site posts are
+  refused, the worst a forged one does is sign out).
+- **Account list:** `GET /api/auth/accounts` (Public) answers `{accounts: [{slot, id, email, displayName, unread,
+  staff, passwordChangeRequired?}], max: 5}` for the slot cookies the request carries. It reads, never acts: the
+  sessions are looked at with `auth.Service.Peek`, which does not slide their expiry, so polling the badges keeps
+  no idle session alive; `unread` is the inbox's unread counter (metadata the server keeps anyway). A slot whose
+  session is gone is left out and its cookie deleted.
+- **Per account, unchanged:** session limits, "sign out other sessions"/revocation, password changes and resets
+  (they end that account's sessions, the other slots stay), the session list in the settings and the admin panel,
+  the audit log, push subscriptions (bound to the session that made them). Each slot is an ordinary session row.
+- **Team routes** (`Server.Staff`): while the request carries more than one slot cookie, the slot must be named
+  (header or `_acct`); a request that names none is a 400 `account_not_selected`, never slot 0 by default. A staff
+  account in a background slot therefore never acts: a page acts only as the slot it names, and every admin page
+  says which account it acts as while others are signed in (`ActingAccount`, `features/admin/AdminFrame.tsx`).
+- Tests: `internal/e2e/multiaccount_test.go` (selection, bad selections, CSRF per slot, sign-out one/all, a revoked
+  slot, the list and that it does not touch sessions, duplicates and replacement, team routes).
+
+**Web app.** A page acts as **one slot for its whole life** (`api/account.ts`): the slot is chosen before the first
+request and never changes in a running page; switching accounts loads the page again in the other slot. So nothing
+one account's page holds in memory (keyring, decrypted mail and metadata caches, the search index, the mail and DAV
+workers and their caches, React state) is ever there for another account: the page itself is the boundary, and no
+in-memory structure has to be namespaced. The workers never talk to the API. What outlives a page:
+
+- this tab's slot in `sessionStorage` (`uplance.account`: a reload stays in its account, two tabs can show two
+  accounts), the slot used last in `localStorage` (`uplance.account.last`: a new tab, a `mailto:` link start there),
+  and `?account=<n>` in a URL (the menu's "open in a new tab"; removed from the address bar at once);
+- the reload key K per user id (`sessionStorage uplance.k.<userId>`, crypto/unlock.ts): signing one account out
+  removes only its K (`forgetKeys(server, allAccounts)`), signing out of all removes every K. A page refuses key
+  material of any user id but its session's (`fetchMaterial`), so another account's K in the same tab opens nothing
+  there;
+- device preferences that hold nothing of an account (theme, language, the reload-unlock option, the browser-wide
+  "seen on sign-in v2" memory, which is meant to cover every account of the browser).
+
+Every `api.*` call and `fetchAs` (the few raw fetches: raw messages, parts, DAV data, proxied images, uploads by
+XHR) sends `X-Uplance-Account`; links and sources the browser fetches itself go through `withAccount(url)`, which
+always names the slot (also 0, for team routes). An answer whose `X-Uplance-Account` names another slot is refused
+(`ApiError "account_mismatch"`), also when refreshing a stale CSRF token, so a proxy or webview that drops the header
+can never make a page act on, or show, another account.
+
+- **Switching keeps accounts unlocked** through the reload rule: with "stay unlocked on reload" on (the default, per
+  device), each account's K stays in the tab, its box on the server stays with its session, and switching back
+  opens it without the password. With it off, switching is a reload like any other and asks for the password again;
+  closing the tab ends all of it, as before.
+- **Account menu** (`app/AccountMenu.tsx`): the person at the bottom of the sidebar (a button) opens a dialog with
+  every account (address, unread badge), switch, open in a new tab, "Add account" (the normal sign-in page, with
+  second factor and passkeys, in the lowest free slot; the others stay signed in), "Sign out of this account" (the
+  page then goes to another signed-in account, else the sign-in page) and "Sign out of all accounts". The sidebar
+  shows the other accounts' unread total. Unread counts are read every three minutes while the page is visible and
+  other accounts are signed in, and when the menu opens.
+- **Sign-in page**: while other accounts are signed in it says that they stay signed in, that the server can link
+  accounts signed in on the same device, and leads back to each.
+- **Compose from a link** (`?compose=1&to=…`, `mailto:` via the desktop app): with several accounts the message
+  gets a "Send from account" choice (default: the page's account); another choice opens the same link in that
+  account.
+- **Push**: the browser has one push subscription. Adding an account leaves it with the account that turned it on;
+  signing one account out unsubscribes that account on the server and keeps the browser's subscription while other
+  accounts are signed in; signing out of all ends it. A notification opens its page in the tab's account.
+- **Desktop app**: same web code, but one account (`multiAccount` is false in the `VITE_DESKTOP` build: the menu
+  shows the address and sign-out as before) until its Rust side knows slots: it forwards a fixed header list
+  (`proxy.rs FORWARD`, without `x-uplance-account`), holds one event stream without a slot (`sse.rs`), and wipes the
+  whole cookie jar at any `POST /api/auth/logout` (`proxy.rs`). Notifications and the tray follow the one account.
+
 ## 6. Event bus
 
 `store` publishes after every committed mutation: `message.added|updated|expunged`, `mailbox.created|renamed|deleted`
@@ -635,6 +722,9 @@ the transaction commits.
 
 ## 7. Frontend contract
 
+- Several accounts (5i): a page acts as one account slot. Raw requests use `fetchAs` (never bare `fetch`), and every
+  `/api/` URL the browser fetches by itself (a download `href`, an `<img src>`, `downloadUrl`) goes through
+  `withAccount(url)`; otherwise the request acts as slot 0.
 - Import from `@/api` only; never call `fetch` directly. `api.get/post/put/patch/delete<T>(path, body?)` sends
   credentials, JSON and the CSRF header and throws `ApiError {status, code, message, fields, retryAfter}`
   (`isApiError(e, "code")`, `errorMessage(e)`); `query({...})` builds query strings; `Page<T>`; `fetchAll`.

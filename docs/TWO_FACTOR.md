@@ -16,6 +16,11 @@ codes (10, single use, 80 bits each, stored as SHA-256) exist only while it is o
 | IMAP / SMTP / DAV | `auth.AuthenticateProtocol` accepts app passwords only. The right account password gets `auth.ErrAppPasswordRequired` (wraps `ErrInvalidCredentials`), shown as "Two-factor authentication is on: use an app password"; a wrong password gets the ordinary failure, so the text reveals nothing to someone who does not know the password. |
 | Password reset (recovery mail, admin) | Does not touch 2FA. The reset endpoint answers the same `mfaRequired` challenge instead of signing in. Recovery codes are the fallback; after that only an administrator reset helps. |
 
+Adding a further account to a browser (docs/ARCHITECTURE.md 5i) is the same sign-in with the same steps; the
+session lands in the account slot the completing request names (`X-Uplance-Account`), the browser's other accounts
+stay signed in, and an account already signed in in another slot gets 409 `account_signed_in` instead of a second
+session.
+
 TOTP: RFC 6238, SHA-1, 6 digits, 30 s, one step of drift either way, each code accepted once per user
 (`auth_totp.last_step`). The secret is stored readable (it has to be, to verify codes), like the DKIM keys.
 
