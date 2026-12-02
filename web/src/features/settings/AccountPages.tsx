@@ -27,6 +27,7 @@ import { EffectsSection } from "./EffectsSection";
 import { TwoFactorSection } from "./TwoFactorSection";
 import { Loading, SettingsPage, copyText, describeAgent, fieldError, formatBytes, formatDate, useLoad } from "./common";
 import { useT } from "./i18n";
+import { useT as useBookingT } from "@/features/booking/i18n";
 import { useT as useAliasT } from "./i18nAliases";
 import { useT as useInviteT } from "./i18nInvite";
 import { APP_SCOPES, type Account, type AppPassword, type AppScope, type ConnectInfo, type Preferences, type Referral, type SessionRow, type Storage } from "./types";
@@ -44,6 +45,7 @@ function InviteShortcut() {
 export function SettingsHome() {
   const t = useT();
   const ta = useAliasT();
+  const tb = useBookingT();
   const user = useUser();
   const signOut = useSignOut();
   return (
@@ -57,6 +59,7 @@ export function SettingsHome() {
         <Shortcut href="/settings/encryption" icon="shield" title={t("nav.encryption")} text={t("home.encryption.text")} />
         <Shortcut href="/settings/addresses" icon="at-sign" title={t("home.addresses")} text={t("home.addresses.text")} />
         <Shortcut href="/settings/aliases" icon="eye-off" title={ta("aliases.title")} text={ta("aliases.homeText")} />
+        <Shortcut href="/settings/booking" icon="clock" title={tb("title")} text={tb("homeText")} />
         <Shortcut href="/settings/signature" icon="pen-square" title={t("home.signature")} text={t("home.signature.text")} />
         <Shortcut href="/settings/vacation" icon="sun" title={t("home.vacation")} text={t("home.vacation.text")} />
         <Shortcut href="/settings/forwarding" icon="forward" title={t("home.forwarding")} text={t("home.forwarding.text")} />
