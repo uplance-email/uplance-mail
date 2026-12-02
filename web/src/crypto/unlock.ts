@@ -279,7 +279,59 @@ async function adoptKeys(mat: KeyMaterial, aks: Unlocked[], persist: boolean, ke
   if (persist) await saveBox(mat.userId, aks).catch(e => console.warn("reload box not saved", e));
 }
 
+// ── staying unlocked across reloads (an option per device) ────────────────
+//
+// K sits in sessionStorage, which browsers write to disk for session
+// restore; with the session cookie on the same device it opens the server's
+// client_box (pre-audit L3). Users can turn that off for this device: then
+// nothing survives a reload, and a reload asks for the password again.
+// (A non-extractable WebCrypto key that wraps K would have to live in
+// IndexedDB to survive a reload, which is on disk as well, so it is not
+// used.)
+
+const reloadPref = "uplance.reloadUnlock";
+
+/** Whether this device keeps the mailbox unlocked across reloads (default: yes). */
+export function reloadUnlockEnabled(): boolean {
+  try {
+    return localStorage.getItem(reloadPref) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Turns staying unlocked across reloads on or off for this device. Off
+ * forgets this tab's K and deletes the server's box at once; on saves the
+ * box for what this tab holds.
+ */
+export async function setReloadUnlock(on: boolean): Promise<void> {
+  try {
+    if (on) localStorage.removeItem(reloadPref);
+    else localStorage.setItem(reloadPref, "0");
+  } catch {
+    // no localStorage: the default (on) stays
+  }
+  if (!on) {
+    clearReloadKeys();
+    await api.delete("/api/keys/client-unlock").catch(() => undefined);
+    return;
+  }
+  const kr = getKeyring();
+  if (kr && unlocked.length > 0) await saveBox(kr.userId, unlocked).catch(e => console.warn("reload box not saved", e));
+}
+
+function clearReloadKeys(): void {
+  try {
+    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+      const key = sessionStorage.key(i);
+      if (key?.startsWith("uplance.k.")) sessionStorage.removeItem(key);
+    }
+  } catch { /* ignore */ }
+}
+
 async function saveBox(userId: number, aks: Unlocked[]): Promise<void> {
+  if (!reloadUnlockEnabled()) return; // a reload asks again
   let k: Uint8Array | null = null;
   try {
     const s = sessionStorage.getItem(storageKey(userId));
@@ -545,6 +597,10 @@ async function myEmail(): Promise<string> {
 
 /** After a reload: opens the box this tab left on the server. False when the tab has none. */
 export async function restoreKeys(userId: number): Promise<boolean> {
+  if (!reloadUnlockEnabled()) {
+    clearReloadKeys();
+    return false;
+  }
   let k: Uint8Array;
   try {
     const s = sessionStorage.getItem(storageKey(userId));
@@ -575,12 +631,7 @@ export async function forgetKeys(server = true): Promise<void> {
   for (const u of unlocked) u.ak.fill(0);
   unlocked = [];
   setKeyring(null);
-  try {
-    for (let i = sessionStorage.length - 1; i >= 0; i--) {
-      const key = sessionStorage.key(i);
-      if (key?.startsWith("uplance.k.")) sessionStorage.removeItem(key);
-    }
-  } catch { /* ignore */ }
+  clearReloadKeys();
   if (server) await api.delete("/api/keys/client-unlock").catch(() => undefined);
 }
 

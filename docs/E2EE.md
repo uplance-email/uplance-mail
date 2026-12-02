@@ -588,6 +588,16 @@ text, never a query, and no address.
     `sessions.client_box`, and fetches it back on reload (`GET`).
   - The server alone cannot open the box, and the tab alone does not hold the
     AKs in clear. Sign-out deletes both.
+  - **Trade-off.** `sessionStorage` is not RAM only: Chrome and Firefox write
+    it to disk for session restore. Whoever copies a device while the tab
+    is open (or restorable) gets K, and with the session cookie from the
+    same profile the box, so the AKs, without the password. That is why it
+    is an option per device: Settings → Encryption → "Beim Neuladen
+    entsperrt bleiben" (`uplance.reloadUnlock` in `localStorage`, default
+    on). Off: no K is kept, the server's box is deleted at once, and a
+    reload asks for the password. Wrapping K with a non-extractable
+    WebCrypto key does not help here: to survive a reload that key would
+    have to be stored in IndexedDB, which is on disk too.
   - A new tab asks for the password through the unlock dialog.
     `GET /api/keys/slots` returns the slots and keys, and the browser derives
     everything locally.
