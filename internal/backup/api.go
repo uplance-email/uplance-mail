@@ -67,7 +67,7 @@ func (s *Service) envVars(getenv func(string) string) []envVar {
 		{EnvRegion, false, set(EnvRegion), "", `Region ("garage" for Garage)`},
 		{EnvPathStyle, false, set(EnvPathStyle), "true", "Path-style bucket URLs"},
 		{EnvPrefix, false, set(EnvPrefix), "uplance-mail/", "Key prefix inside the bucket"},
-		{EnvRecipients, true, set(EnvRecipients), "", "age public keys (age1…), comma separated — or a passphrase:"},
+		{EnvRecipients, true, set(EnvRecipients), "", "age public keys (post-quantum age1pq1… recommended, or age1…; not mixed), comma separated — or a passphrase:"},
 		{EnvPassphrase, false, set(EnvPassphrase), "", "Passphrase (age scrypt, 16+ characters) if no age key is set"},
 		{EnvSchedule, false, set(EnvSchedule), "03:30", `Daily time (server time) or "off"`},
 		{EnvKeepDaily, false, set(EnvKeepDaily), "7", "Daily archives to keep"},

@@ -55,9 +55,13 @@ thread runs at nice 10 and idle I/O priority; the upload holds one 16 MiB part b
 
    Only PutObject (multipart), ListObjectsV2, GetObject and DeleteObject are used — no object lock, ACLs or versioning.
 
-2. **Encryption key.** On a machine that is *not* the mail server: `age-keygen -o backup.key`. Keep the file
-   (it holds `AGE-SECRET-KEY-1…`) in the password manager and offline; it is the only way to read the backups. Put the
-   printed public key (`age1…`) on the server. Several public keys may be given (comma separated), e.g. one per admin.
+2. **Encryption key.** On a machine that is *not* the mail server: `age-keygen -pq -o backup.key` (age 1.3+). This is
+   a hybrid post-quantum key (ML-KEM-768 + X25519): a backup copied today stays closed even to a future quantum
+   computer. Keep the file (it holds `AGE-SECRET-KEY-PQ-1…`) in the password manager and offline; it is the only way to
+   read the backups. Put the printed public key (`age1pq1…`) on the server. Several public keys may be given (comma
+   separated), e.g. one per admin, but post-quantum and classic keys can't be mixed (age refuses it, so no file is left
+   quantum-weak). Classic keys (`age-keygen`, `age1…`) still work for existing setups; restoring needs the key the
+   archive was made for, so keep old keys as long as their archives exist.
    Alternatively set a passphrase (age scrypt, 16+ characters) — then it must be on the server, so public keys are
    preferred.
 

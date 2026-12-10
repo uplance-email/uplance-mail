@@ -105,14 +105,26 @@ func LoadConfig(getenv func(string) string) Config {
 	}
 
 	if v := env(EnvRecipients); v != "" {
+		pq, classic := 0, 0
 		for _, k := range strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == ' ' || r == '\n' }) {
-			r, err := age.ParseX25519Recipient(k)
+			r, err := parseRecipient(k)
 			if err != nil {
-				c.Problems = append(c.Problems, fmt.Sprintf("%s: %q is not an age public key (age1...)", EnvRecipients, short(k)))
+				c.Problems = append(c.Problems, fmt.Sprintf("%s: %q is not an age public key (age1pq1... or age1...)", EnvRecipients, short(k)))
 				continue
+			}
+			if _, ok := r.(*age.HybridRecipient); ok {
+				pq++
+			} else {
+				classic++
 			}
 			c.Recipients = append(c.Recipients, r)
 			c.RecipientKeys = append(c.RecipientKeys, k)
+		}
+		// age refuses to encrypt to both kinds at once: a file readable with a
+		// classic key would stay open to a future quantum computer. Say so
+		// here instead of failing at the first backup.
+		if pq > 0 && classic > 0 {
+			c.Problems = append(c.Problems, EnvRecipients+": post-quantum (age1pq1...) and classic (age1...) keys can't be mixed; list only age1pq1 keys")
 		}
 	}
 	c.Passphrase = getenv(EnvPassphrase)
@@ -221,4 +233,14 @@ func (c Config) NextRun(now time.Time) time.Time {
 		t = t.AddDate(0, 0, 1)
 	}
 	return t
+}
+
+// parseRecipient reads one age public key: a hybrid post-quantum key
+// (ML-KEM-768 + X25519, "age1pq1...", age v1.3+) or a classic X25519 key
+// ("age1..."). New setups should use hybrid keys (age-keygen -pq).
+func parseRecipient(k string) (age.Recipient, error) {
+	if strings.HasPrefix(k, "age1pq1") {
+		return age.ParseHybridRecipient(k)
+	}
+	return age.ParseX25519Recipient(k)
 }
