@@ -30,6 +30,10 @@ const (
 	// KindAccountSuspended: a moderator suspended the account (statement of
 	// reasons; also mailed to the recovery address).
 	KindAccountSuspended = "account_suspended"
+	// KindPlanEnding: a time-limited plan (the 14-day Business trial, a
+	// month for a paid referral; store/grants.go) ends in a few days
+	// (Facts.Deadline, Facts.Grant). Information, not a decision: no appeal.
+	KindPlanEnding = "plan_ending"
 )
 
 // EventAdded is published to the account when a notice is added (the web
@@ -77,6 +81,9 @@ type Facts struct {
 	// AutomatedDetection: automated means helped to detect it
 	// (KindAccountSuspended; the scan-based kinds always say so).
 	AutomatedDetection bool
+	// Grant is the source of the plan that ends (KindPlanEnding): "trial"
+	// or "referral".
+	Grant string
 }
 
 // Notice is one notice to add.

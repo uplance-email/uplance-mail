@@ -1,0 +1,251 @@
+package billing_test
+
+import (
+	"context"
+	"net/http"
+	"testing"
+	"time"
+
+	"uplancemail/internal/apptest"
+	"uplancemail/internal/store"
+)
+
+// invite records that referred signed up with referrer's link (as
+// referral.Attach does), in status.
+func (e *tenv) invite(referrer, referred int64, status string) {
+	e.t.Helper()
+	if err := e.App.Store.Write(context.Background(), func(tx *store.Tx) error {
+		_, err := tx.ExecContext(context.Background(), `INSERT INTO referral_referrals (referred_id, referrer_id, status, created_at)
+			VALUES (?, ?, ?, ?)`, referred, referrer, status, time.Now().UnixMilli())
+		return err
+	}); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+// subscribe buys plan for c (monthly) and completes it: active.
+func (e *tenv) subscribe(c *apptest.Client, plan, product string) (customer, sub string) {
+	e.t.Helper()
+	s := e.buy(c, plan, "month")
+	customer, sub = e.f.complete(s.ID, "paid", "active", product, "month")
+	if code := e.sessionEvent("checkout.session.completed", s); code != http.StatusOK {
+		e.t.Fatalf("checkout.session.completed: HTTP %d", code)
+	}
+	return customer, sub
+}
+
+func (e *tenv) invoicePaid(id, customer string) {
+	e.t.Helper()
+	if code := e.event("", "invoice.paid", map[string]any{"id": id, "object": "invoice", "customer": customer}); code != http.StatusOK {
+		e.t.Fatalf("invoice.paid: HTTP %d", code)
+	}
+}
+
+func (e *tenv) balances(customer string) []int64 {
+	e.f.mu.Lock()
+	defer e.f.mu.Unlock()
+	var out []int64
+	for _, b := range e.f.balance {
+		if b.Customer == customer {
+			out = append(out, b.Amount)
+		}
+	}
+	return out
+}
+
+func (e *tenv) effTier(uid int64) string {
+	e.t.Helper()
+	tr, err := e.App.Store.EffectiveTier(context.Background(), uid)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return tr.Name
+}
+
+// TestPaidReferral: the invited account's first paid invoice gives the free
+// inviter a month of Business (a grant) and the paying invited account a
+// credit of one Business month; once per referral, idempotent per event;
+// a refund takes both back, once.
+func TestPaidReferral(t *testing.T) {
+	e := start(t)
+	ctx := context.Background()
+	bob := e.User("bob@uplance.test", pw)
+	cb := e.Login("bob@uplance.test", pw)
+	e.invite(e.ann.ID, bob.ID, "pending")
+	cust, sub := e.subscribe(cb, "business", prodBiz)
+	e.f.addInvoice("in_first", cust, sub, 1900)
+	e.invoicePaid("in_first", cust)
+
+	if got := e.effTier(e.ann.ID); got != "business" {
+		t.Fatalf("inviter's effective tier %s, want business (a month's grant)", got)
+	}
+	if e.tier(e.ann).Name == "business" {
+		t.Fatal("the reward changed the inviter's base tier")
+	}
+	var ends int64
+	if err := e.App.Store.Reader().QueryRowContext(ctx, `SELECT ends_at - starts_at FROM tier_grants WHERE user_id = ? AND source = 'referral'`,
+		e.ann.ID).Scan(&ends); err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Duration(ends) * time.Millisecond; d < 28*24*time.Hour || d > 31*24*time.Hour {
+		t.Fatalf("grant of %v", d)
+	}
+	if b := e.balances(cust); len(b) != 1 || b[0] != -1900 {
+		t.Fatalf("invited account's credit: %v", b)
+	}
+
+	// The same event again, and a later invoice: nothing more.
+	e.invoicePaid("in_first", cust)
+	e.f.addInvoice("in_second", cust, sub, 1900)
+	e.invoicePaid("in_second", cust)
+	if b := e.balances(cust); len(b) != 1 {
+		t.Fatalf("credits after repeats: %v", b)
+	}
+	if n := e.count(`SELECT count(*) FROM billing_referral_rewards`); n != 2 {
+		t.Fatalf("%d reward rows", n)
+	}
+	if n := e.count(`SELECT count(*) FROM tier_grants WHERE source = 'referral'`); n != 1 {
+		t.Fatalf("%d referral grants", n)
+	}
+
+	// A refund of the qualifying invoice takes both back, once.
+	refund := map[string]any{"id": "ch_first", "object": "charge", "customer": cust, "payment_intent": "pi_in_first",
+		"amount": 1900, "amount_refunded": 600, "currency": "eur", "refunded": false}
+	for range 2 {
+		if code := e.event("", "charge.refunded", refund); code != http.StatusOK {
+			t.Fatalf("charge.refunded: %d", code)
+		}
+	}
+	if got := e.effTier(e.ann.ID); got == "business" {
+		t.Fatal("the grant survived the refund")
+	}
+	if b := e.balances(cust); len(b) != 2 || b[1] != 1900 {
+		t.Fatalf("credit not reversed once: %v", b)
+	}
+	if n := e.count(`SELECT count(*) FROM billing_referral_rewards WHERE state = 'revoked' AND reversal_txn <> '' AND kind = 'credit'`); n != 1 {
+		t.Fatalf("reversal not recorded: %d", n)
+	}
+	// A refund of an invoice without rewards does nothing.
+	if code := e.event("", "charge.refunded", map[string]any{"id": "ch_x", "object": "charge", "customer": cust,
+		"payment_intent": "pi_in_second", "amount": 1900, "amount_refunded": 1900, "currency": "eur"}); code != http.StatusOK {
+		t.Fatal(code)
+	}
+	if b := e.balances(cust); len(b) != 2 {
+		t.Fatalf("an unrelated refund moved the balance: %v", b)
+	}
+}
+
+// TestPaidReferralRules: a refused referral earns nothing; a founding
+// inviter gets a credit of the founding monthly price; the yearly cap stops
+// the inviter's rewards (the invited account still gets its own); a credit
+// note revokes.
+func TestPaidReferralRules(t *testing.T) {
+	e := start(t)
+	ctx := context.Background()
+	e.withFounding()
+	annCust, _ := e.subscribe(e.c, "business", prodBiz) // ann is a founding customer
+
+	// Refused (a self-referral): nothing.
+	bob := e.User("bob@uplance.test", pw)
+	cb := e.Login("bob@uplance.test", pw)
+	e.invite(e.ann.ID, bob.ID, "refused")
+	bc, bs := e.subscribe(cb, "business_pro", prodPro)
+	e.f.addInvoice("in_bob", bc, bs, 4900)
+	e.invoicePaid("in_bob", bc)
+	if n := e.count(`SELECT count(*) FROM billing_referral_rewards`); n != 0 {
+		t.Fatalf("a refused referral earned %d rewards", n)
+	}
+
+	// Carl pays Business Pro: ann (founding) gets 15 €, carl the Business monthly amount.
+	carl := e.User("carl@uplance.test", pw)
+	cc := e.Login("carl@uplance.test", pw)
+	e.invite(e.ann.ID, carl.ID, "qualified")
+	ccust, csub := e.subscribe(cc, "business_pro", prodPro)
+	e.f.addInvoice("in_carl", ccust, csub, 4900)
+	e.invoicePaid("in_carl", ccust)
+	if b := e.balances(annCust); len(b) != 1 || b[0] != -1500 {
+		t.Fatalf("founding inviter's credit: %v", b)
+	}
+	if b := e.balances(ccust); len(b) != 1 || b[0] != -1900 {
+		t.Fatalf("Business Pro invitee's credit: %v (want the Business monthly amount)", b)
+	}
+
+	// A credit note on carl's invoice revokes both credits.
+	if code := e.event("", "credit_note.created", map[string]any{"id": "cn_1", "object": "credit_note", "invoice": "in_carl", "amount": 4900}); code != http.StatusOK {
+		t.Fatal(code)
+	}
+	if b := e.balances(annCust); len(b) != 2 || b[1] != 1500 {
+		t.Fatalf("credit note: %v", b)
+	}
+
+	// The yearly cap: twelve rewards this year already.
+	if err := e.App.Store.Write(ctx, func(tx *store.Tx) error {
+		for i := range 12 {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO billing_referral_rewards (referral_id, role, user_id, invoice_id, kind, state, created_at)
+				VALUES (?, 'referrer', ?, 'in_old', 'grant', 'granted', ?)`, 1000+i, e.ann.ID, time.Now().Add(-time.Hour).UnixMilli()); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	dave := e.User("dave@uplance.test", pw)
+	cd := e.Login("dave@uplance.test", pw)
+	e.invite(e.ann.ID, dave.ID, "pending")
+	dcust, dsub := e.subscribe(cd, "business", prodBiz)
+	e.f.addInvoice("in_dave", dcust, dsub, 1500)
+	e.invoicePaid("in_dave", dcust)
+	if b := e.balances(annCust); len(b) != 2 {
+		t.Fatalf("over the yearly cap the inviter got: %v", b)
+	}
+	if b := e.balances(dcust); len(b) != 1 {
+		t.Fatalf("the invitee lost its reward to the inviter's cap: %v", b)
+	}
+	if n := e.count(`SELECT count(*) FROM billing_referral_rewards WHERE invoice_id = 'in_dave' AND role = 'referrer' AND kind = 'none' AND reason = 'yearly_cap'`); n != 1 {
+		t.Fatalf("cap not recorded: %d", n)
+	}
+}
+
+// TestPaidReferralDisputeLost: a dispute that is won changes nothing; a lost
+// one takes both rewards back.
+func TestPaidReferralDisputeLost(t *testing.T) {
+	e := start(t)
+	bob := e.User("bob@uplance.test", pw)
+	cb := e.Login("bob@uplance.test", pw)
+	e.invite(e.ann.ID, bob.ID, "pending")
+	cust, sub := e.subscribe(cb, "business", prodBiz)
+	e.f.addInvoice("in_first", cust, sub, 1900)
+	e.invoicePaid("in_first", cust)
+	if got := e.effTier(e.ann.ID); got != "business" {
+		t.Fatalf("inviter's effective tier %s", got)
+	}
+	e.f.mu.Lock()
+	e.f.charges["ch_d"] = map[string]any{"id": "ch_d", "object": "charge", "customer": cust, "payment_intent": "pi_in_first",
+		"amount": 1900, "currency": "eur"}
+	e.f.mu.Unlock()
+	dispute := func(status string) {
+		t.Helper()
+		if code := e.event("", "charge.dispute.closed", map[string]any{"id": "du_" + status, "object": "dispute", "charge": "ch_d",
+			"amount": 1900, "currency": "eur", "status": status}); code != http.StatusOK {
+			t.Fatalf("charge.dispute.closed %s: %d", status, code)
+		}
+	}
+	dispute("won")
+	if got := e.effTier(e.ann.ID); got != "business" {
+		t.Fatal("a won dispute took the grant")
+	}
+	if b := e.balances(cust); len(b) != 1 {
+		t.Fatalf("a won dispute moved the balance: %v", b)
+	}
+	dispute("lost")
+	if got := e.effTier(e.ann.ID); got == "business" {
+		t.Fatal("the grant survived the lost dispute")
+	}
+	if b := e.balances(cust); len(b) != 2 || b[1] != 1900 {
+		t.Fatalf("credit not reversed: %v", b)
+	}
+	if n := e.count(`SELECT count(*) FROM billing_referral_rewards WHERE state = 'revoked' AND reason = 'dispute_lost'`); n != 2 {
+		t.Fatalf("%d rewards revoked for the dispute", n)
+	}
+}

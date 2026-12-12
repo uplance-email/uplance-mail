@@ -1,0 +1,252 @@
+package billing_test
+
+import (
+	"fmt"
+	"net/http"
+	"strconv"
+	"sync"
+	"testing"
+	"time"
+
+	"uplancemail/internal/billing"
+)
+
+// withFounding adds the founding prices setup-catalog makes and returns
+// their ids (monthly, yearly).
+func (e *tenv) withFounding() (string, string) {
+	m := e.f.addPrice(prodBiz, "month", 1500, billing.FoundingLookupKey("month"))
+	y := e.f.addPrice(prodBiz, "year", 15000, billing.FoundingLookupKey("year"))
+	return m, y
+}
+
+func (e *tenv) foundingCounts() billing.FoundingCounts {
+	e.t.Helper()
+	n, err := billing.FoundingCountsOf(e.App)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return n
+}
+
+type plansFounding struct {
+	Founding *struct {
+		Plan   string `json:"plan"`
+		Limit  int    `json:"limit"`
+		Left   int    `json:"left"`
+		Prices []struct {
+			Interval string `json:"interval"`
+			Amount   int64  `json:"amount"`
+		} `json:"prices"`
+	} `json:"founding"`
+}
+
+// TestFoundingPrice: a Business checkout gets the founding price while
+// places are left, the place is reserved for the session's lifetime and
+// consumed once the subscription is active; monthly <-> yearly keeps the
+// founding price, an upgrade to Business Pro ends it for good and the
+// place is not given back.
+func TestFoundingPrice(t *testing.T) {
+	defer billing.SetFoundingLimit(2)()
+	e := start(t)
+	fm, fy := e.withFounding()
+
+	// The pricing page shows the offer with the places left.
+	var plans plansFounding
+	if code := e.c.Get("/api/billing/plans", &plans); code != http.StatusOK || plans.Founding == nil ||
+		plans.Founding.Limit != 2 || plans.Founding.Left != 2 || len(plans.Founding.Prices) != 2 || plans.Founding.Prices[0].Amount != 1500 {
+		t.Fatalf("plans: %d %+v", code, plans.Founding)
+	}
+
+	s := e.buy(e.c, "business", "month")
+	if got := s.Form.Get("line_items[0][price]"); got != fm {
+		t.Fatalf("checkout price %s, want the founding price %s", got, fm)
+	}
+	exp, _ := strconv.ParseInt(s.Form.Get("expires_at"), 10, 64)
+	if d := time.Until(time.Unix(exp, 0)); d < 55*time.Minute || d > 65*time.Minute {
+		t.Fatalf("founding session expires in %v", d)
+	}
+	if n := e.foundingCounts(); n.Reserved != 1 || n.Left != 1 {
+		t.Fatalf("after the checkout started: %+v", n)
+	}
+	_, sub := e.f.complete(s.ID, "paid", "active", prodBiz, "month")
+	if code := e.sessionEvent("checkout.session.completed", s); code != http.StatusOK {
+		t.Fatalf("completed: %d", code)
+	}
+	if n := e.foundingCounts(); n.Consumed != 1 || n.Reserved != 0 || n.Left != 1 {
+		t.Fatalf("after the subscription is active: %+v", n)
+	}
+	if e.tier(e.ann).Name != "business" {
+		t.Fatalf("tier %s", e.tier(e.ann).Name)
+	}
+
+	// Monthly -> yearly keeps the founding price.
+	var st fullState
+	if code, c := e.do(http.MethodPost, "/api/billing/change", map[string]string{"plan": "business", "interval": "year"}, &st); code != http.StatusOK {
+		t.Fatalf("to yearly: %d %s", code, c)
+	}
+	ups := e.f.callsTo("POST /v1/subscriptions/" + sub)
+	if last := ups[len(ups)-1]; last.Form.Get("items[0][price]") != fy {
+		t.Fatalf("yearly change used %s, want the founding yearly price %s", last.Form.Get("items[0][price]"), fy)
+	}
+	if code := e.subEvent("customer.subscription.updated", sub); code != http.StatusOK {
+		t.Fatal(code)
+	}
+	if n := e.foundingCounts(); n.Consumed != 1 {
+		t.Fatalf("a founding interval change ended the price: %+v", n)
+	}
+	// The yearly term continues at the founding monthly price (§ 309 Nr. 9 BGB tail).
+	foundTail := false
+	for _, c := range e.f.callsTo("POST /v1/subscription_schedules/") {
+		if c.Form.Get("phases[1][items][0][price]") == fm {
+			foundTail = true
+		}
+	}
+	if !foundTail {
+		t.Errorf("the yearly founding term does not continue at the founding monthly price")
+	}
+
+	// Upgrading to Business Pro ends the founding price; the place stays used.
+	e.f.setSub(sub, func(s *fakeSub) { s.Schedule = "" })
+	if code, c := e.do(http.MethodPost, "/api/billing/change", map[string]string{"plan": "business_pro", "interval": "year"}, &st); code != http.StatusOK {
+		t.Fatalf("to pro: %d %s", code, c)
+	}
+	if code := e.subEvent("customer.subscription.updated", sub); code != http.StatusOK {
+		t.Fatal(code)
+	}
+	if n := e.foundingCounts(); n.Ended != 1 || n.Consumed != 0 || n.Left != 1 {
+		t.Fatalf("after the upgrade: %+v", n)
+	}
+
+	// Back to Business (or a new subscription later): the normal price.
+	e.f.setSub(sub, func(s *fakeSub) { s.Status = "canceled" })
+	if code := e.subEvent("customer.subscription.deleted", sub); code != http.StatusOK {
+		t.Fatal(code)
+	}
+	s2 := e.buy(e.c, "business", "month")
+	if got := s2.Form.Get("line_items[0][price]"); got != e.bizMonth || s2.Form.Get("expires_at") != "" {
+		t.Fatalf("second checkout of a former founding customer: price %s expires %q", got, s2.Form.Get("expires_at"))
+	}
+	if n := e.foundingCounts(); n.Ended != 1 || n.Reserved != 0 {
+		t.Fatalf("a former founding customer took a place again: %+v", n)
+	}
+}
+
+// TestFoundingReservationExpiry: a reservation whose session expired is
+// released only once Stripe says so; one that completed late keeps its
+// place; no place is handed out while Stripe cannot be asked.
+func TestFoundingReservationExpiry(t *testing.T) {
+	defer billing.SetFoundingLimit(1)()
+	e := start(t)
+	fm, _ := e.withFounding()
+	s := e.buy(e.c, "business", "month")
+	if s.Form.Get("line_items[0][price]") != fm {
+		t.Fatal("no founding price")
+	}
+	e.User("bob@uplance.test", pw)
+	cb := e.Login("bob@uplance.test", pw)
+	// Full: Bob pays the normal price.
+	sb := e.buy(cb, "business", "month")
+	if sb.Form.Get("line_items[0][price]") != e.bizMonth {
+		t.Fatalf("over the limit: price %s", sb.Form.Get("line_items[0][price]"))
+	}
+	// The clock passes the session's expiry, but Stripe cannot be reached:
+	// the place stays reserved.
+	billing.Advance(e.App, 2*time.Hour)
+	e.f.fail("GET /v1/checkout/sessions/", 500)
+	billing.ProcessFoundingReservations(e.App)
+	if n := e.foundingCounts(); n.Reserved != 1 || n.Left != 0 {
+		t.Fatalf("released without asking Stripe: %+v", n)
+	}
+	e.f.fail("GET /v1/checkout/sessions/", 0)
+	// Stripe says it expired: released.
+	e.f.setSession(s.ID, func(fs *fakeSession) { fs.Status = "expired" })
+	billing.ProcessFoundingReservations(e.App)
+	if n := e.foundingCounts(); n.Reserved != 0 || n.Left != 1 {
+		t.Fatalf("after expiry: %+v", n)
+	}
+
+	// A new reservation whose checkout completed but whose webhook never
+	// came: the worker holds the place for the subscription.
+	s3 := e.buy(e.c, "business", "month")
+	if s3.Form.Get("line_items[0][price]") != fm {
+		t.Fatal("the released place was not offered again")
+	}
+	e.f.complete(s3.ID, "paid", "active", prodBiz, "month")
+	billing.Advance(e.App, 2*time.Hour)
+	billing.ProcessFoundingReservations(e.App)
+	if n := e.foundingCounts(); n.Consumed != 1 || n.Reserved != 0 || n.Left != 0 {
+		t.Fatalf("late completion: %+v", n)
+	}
+
+	// checkout.session.expired releases at once.
+	e.f.setSession(sb.ID, func(fs *fakeSession) { fs.Status = "expired" })
+	if code := e.sessionEvent("checkout.session.expired", sb); code != http.StatusOK {
+		t.Fatal(code)
+	}
+}
+
+// TestFoundingReservationRace: many checkouts at once never take more
+// places than there are.
+func TestFoundingReservationRace(t *testing.T) {
+	defer billing.SetFoundingLimit(5)()
+	e := start(t)
+	e.withFounding()
+	var users []int64
+	for i := 0; i < 20; i++ {
+		u := e.User(fmt.Sprintf("racer%d@uplance.test", i), pw)
+		users = append(users, u.ID)
+	}
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	got := 0
+	for i, uid := range users {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ok, err := billing.ReserveFounding(e.App, uid, fmt.Sprintf("tok%d", i))
+			if err != nil {
+				t.Error(err)
+			}
+			if ok {
+				mu.Lock()
+				got++
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+	if n := e.foundingCounts(); got != 5 || n.Reserved != 5 || n.Left != 0 {
+		t.Fatalf("%d reservations succeeded, counts %+v", got, n)
+	}
+
+	// The same through the whole checkout, concurrently: at most the
+	// places left get the founding price.
+	defer billing.SetFoundingLimit(8)()
+	var prices []string
+	for i := 0; i < 6; i++ {
+		c := e.Login(fmt.Sprintf("racer%d@uplance.test", 10+i), pw)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			tok := e.payLink(c, map[string]string{"purpose": "checkout", "plan": "business", "interval": "month"})
+			if code, _, errCode := e.paySession(tok); code != http.StatusOK {
+				t.Errorf("pay session: %d %s", code, errCode)
+			}
+		}()
+	}
+	wg.Wait()
+	e.f.mu.Lock()
+	for _, s := range e.f.sessions {
+		prices = append(prices, s.Form.Get("line_items[0][price]"))
+	}
+	e.f.mu.Unlock()
+	founding := 0
+	for _, p := range prices {
+		if p != e.bizMonth {
+			founding++
+		}
+	}
+	if n := e.foundingCounts(); founding != 3 || n.Reserved != 8 || n.Left != 0 {
+		t.Fatalf("%d founding checkouts of %d, counts %+v", founding, len(prices), n)
+	}
+}

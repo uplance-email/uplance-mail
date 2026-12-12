@@ -30,13 +30,16 @@ const (
 var Events = []string{
 	"checkout.session.completed",
 	"checkout.session.async_payment_succeeded",
+	"checkout.session.expired",
 	"customer.subscription.created",
 	"customer.subscription.updated",
 	"customer.subscription.deleted",
 	"invoice.paid",
 	"invoice.payment_failed",
 	"charge.dispute.created",
+	"charge.dispute.closed",
 	"charge.refunded",
+	"credit_note.created",
 	"radar.early_fraud_warning.created",
 }
 
@@ -158,16 +161,55 @@ func (s *service) handle(ctx context.Context, ev *stripe.Event) error {
 	switch string(ev.Type) {
 	case "checkout.session.completed", "checkout.session.async_payment_succeeded":
 		return s.onCheckout(ctx, ref.ID)
+	case "checkout.session.expired":
+		// Expired: it can never complete, so a founding place it held is
+		// free again (the worker would find out too, a bit later).
+		return s.releaseFounding(ctx, "session_id", ref.ID, "expired")
 	case "customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted",
 		"customer.subscription.paused", "customer.subscription.resumed",
-		"invoice.paid", "invoice.payment_failed":
+		"invoice.payment_failed":
 		return s.syncCustomer(ctx, idOf(ref.Customer))
+	case "invoice.paid":
+		if err := s.syncCustomer(ctx, idOf(ref.Customer)); err != nil {
+			return err
+		}
+		// A paying invited account: the paid referral rewards (refreward.go).
+		return s.onInvoicePaid(ctx, ref.ID)
 	case "charge.refunded":
 		var ch stripe.Charge
 		if err := json.Unmarshal(ev.Data.Raw, &ch); err != nil {
 			return nil
 		}
-		return s.onRisk(ctx, riskRefund, ch.ID, &ch, ch.AmountRefunded, "")
+		if err := s.onRisk(ctx, riskRefund, ch.ID, &ch, ch.AmountRefunded, ""); err != nil {
+			return err
+		}
+		// Any refund of an invoice that earned referral rewards takes them back.
+		if inv := s.invoiceOfCharge(ctx, &ch); ch.AmountRefunded > 0 && s.rewardedInvoice(ctx, inv) {
+			return s.revokeRewards(ctx, inv, "refund")
+		}
+		return nil
+	case "credit_note.created":
+		var cn stripe.CreditNote
+		if err := json.Unmarshal(ev.Data.Raw, &cn); err != nil || cn.Invoice == nil || cn.Amount <= 0 {
+			return nil
+		}
+		if s.rewardedInvoice(ctx, cn.Invoice.ID) {
+			return s.revokeRewards(ctx, cn.Invoice.ID, "credit_note")
+		}
+		return nil
+	case "charge.dispute.closed":
+		var d stripe.Dispute
+		if err := json.Unmarshal(ev.Data.Raw, &d); err != nil || d.Charge == nil || d.Status != stripe.DisputeStatusLost {
+			return nil
+		}
+		ch, err := s.charge(ctx, d.Charge.ID)
+		if err != nil {
+			return err
+		}
+		if inv := s.invoiceOfCharge(ctx, ch); s.rewardedInvoice(ctx, inv) {
+			return s.revokeRewards(ctx, inv, "dispute_lost")
+		}
+		return nil
 	case "charge.dispute.created":
 		var d stripe.Dispute
 		if err := json.Unmarshal(ev.Data.Raw, &d); err != nil || d.Charge == nil {
@@ -262,6 +304,10 @@ func (s *service) onCheckout(ctx context.Context, sessionID string) error {
 			args = []any{cs.ID, subID, tx.Now(), cs.ClientReferenceID}
 		}
 		if _, err := tx.ExecContext(ctx, q, args...); err != nil {
+			return err
+		}
+		// A founding checkout's place now belongs to its subscription.
+		if err := holdFounding(ctx, tx, cs.ClientReferenceID, cs.ID, subID); err != nil {
 			return err
 		}
 		return tx.QueryRowContext(ctx, `SELECT consent_at FROM billing_checkouts WHERE token = ?`, cs.ClientReferenceID).Scan(&consentAt)

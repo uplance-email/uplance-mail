@@ -157,6 +157,9 @@ type User struct {
 	QuotaBytes   int64 // 0 = unlimited; effective: the base quota + QuotaBonusBytes
 	// QuotaBonusBytes is the bonus storage inside QuotaBytes (quotabonus.go).
 	QuotaBonusBytes int64
+	// QuotaGrantBytes is the storage a plan grant adds inside QuotaBytes
+	// (grants.go); the base quota is QuotaBytes - QuotaBonusBytes - QuotaGrantBytes.
+	QuotaGrantBytes int64
 	UsedBytes       int64
 	RecoveryEmail   string
 	TierID          int64
@@ -205,7 +208,7 @@ func (u *User) SetupPending() bool {
 
 const userCols = `id, email, display_name, password_hash, is_admin, status, quota_bytes, used_bytes,
 	recovery_email, tier_id, send_per_hour, send_per_day, created_at, updated_at, last_login_at, auth_epoch,
-	account_number, account_number_confirmed_at, auth_version, auth_salt, auth_kdf, auth_verifier, password_change_required_at, staff_role, quota_bonus_bytes`
+	account_number, account_number_confirmed_at, auth_version, auth_salt, auth_kdf, auth_verifier, password_change_required_at, staff_role, quota_bonus_bytes, quota_grant_bytes`
 
 func scanUser(row interface{ Scan(...any) error }) (*User, error) {
 	var u User
@@ -213,7 +216,7 @@ func scanUser(row interface{ Scan(...any) error }) (*User, error) {
 	var perHour, perDay sql.NullInt64
 	err := row.Scan(&u.ID, &u.Email, &u.DisplayName, &u.PasswordHash, &u.IsAdmin, &u.Status, &u.QuotaBytes,
 		&u.UsedBytes, &u.RecoveryEmail, &u.TierID, &perHour, &perDay, &created, &updated, &login, &u.AuthEpoch,
-		&u.AccountNumber, &confirmed, &u.AuthVersion, &u.AuthSalt, &u.AuthKDF, &u.AuthVerifier, &required, &u.StaffRole, &u.QuotaBonusBytes)
+		&u.AccountNumber, &confirmed, &u.AuthVersion, &u.AuthSalt, &u.AuthKDF, &u.AuthVerifier, &required, &u.StaffRole, &u.QuotaBonusBytes, &u.QuotaGrantBytes)
 	if err != nil {
 		return nil, notFound(err)
 	}
@@ -695,8 +698,11 @@ func (s *Store) UpdateUser(ctx context.Context, userID int64, up UserUpdate) err
 		set, args = append(set, "quota_bytes = ?"), append(args, *up.QuotaBytes)
 	}
 	if up.QuotaBaseBytes != nil {
-		set = append(set, "quota_bytes = CASE WHEN ? > 0 THEN ? + quota_bonus_bytes ELSE 0 END")
-		args = append(args, *up.QuotaBaseBytes, *up.QuotaBaseBytes)
+		// The bonus and a plan grant's storage (grants.go) stay on top of the
+		// typed base; unlimited needs neither.
+		set = append(set, "quota_bytes = CASE WHEN ? > 0 THEN ? + quota_bonus_bytes + quota_grant_bytes ELSE 0 END",
+			"quota_grant_bytes = CASE WHEN ? > 0 THEN quota_grant_bytes ELSE 0 END")
+		args = append(args, *up.QuotaBaseBytes, *up.QuotaBaseBytes, *up.QuotaBaseBytes)
 	}
 	if up.RecoveryEmail != nil {
 		set, args = append(set, "recovery_email = ?", "recovery_email_at = ?"), append(args, *up.RecoveryEmail, s.now().UnixMilli())

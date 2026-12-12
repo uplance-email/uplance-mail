@@ -470,7 +470,12 @@ func SetMaxActive(ctx context.Context, st *store.Store, tierID, n int64) error {
 // MaxActive is the cap of one user (by their tier).
 func MaxActive(ctx context.Context, st *store.Store, u *store.User) (int64, error) {
 	var n int64
-	err := st.Reader().QueryRowContext(ctx, `SELECT max_active FROM aliases_tier_limits WHERE tier_id = ?`, u.TierID).Scan(&n)
+	// The effective tier: a plan grant raises the cap (store/grants.go).
+	tierID, err := st.EffectiveTierID(ctx, u.ID)
+	if err != nil {
+		return 0, err
+	}
+	err = st.Reader().QueryRowContext(ctx, `SELECT max_active FROM aliases_tier_limits WHERE tier_id = ?`, tierID).Scan(&n)
 	if errors.Is(err, sql.ErrNoRows) {
 		return settingInt(ctx, st, SettingMaxActive, DefaultMaxActive), nil
 	}

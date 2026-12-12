@@ -118,7 +118,8 @@ func (s *service) quotaFor(ctx context.Context, acc *access, owner *store.User, 
 	switch {
 	case acc.u.IsAdmin:
 	case owner != nil:
-		tier, err = s.st.TierByID(ctx, owner.TierID)
+		// The owner's effective tier: a plan grant (store/grants.go) counts.
+		tier, err = s.st.EffectiveTier(ctx, owner.ID)
 	case acc.delegated():
 		tier, err = s.platformTier(ctx)
 	}
@@ -161,7 +162,9 @@ func (s *service) poolOf(ctx context.Context, owner *store.User, exempt bool) (i
 	if owner == nil || exempt || owner.IsAdmin || owner.QuotaBytes == 0 {
 		return 0, nil
 	}
-	tier, err := s.st.TierByID(ctx, owner.TierID)
+	// The effective tier: while a plan grant applies, its storage is in the
+	// owner's quota (quota_grant_bytes) and in the pool (store/grants.go).
+	tier, err := s.st.EffectiveTier(ctx, owner.ID)
 	if err != nil || tier.QuotaBytes == 0 {
 		return 0, err
 	}
@@ -317,7 +320,11 @@ func (s *service) createMailbox(w http.ResponseWriter, r *http.Request) error {
 		} else if sub {
 			return errMailboxAccount
 		}
-		max, err := MaxMailboxes(ctx, s.st, owner.TierID)
+		effTier, err := s.st.EffectiveTierID(ctx, owner.ID)
+		if err != nil {
+			return err
+		}
+		max, err := MaxMailboxes(ctx, s.st, effTier)
 		if err != nil {
 			return err
 		}
@@ -334,6 +341,8 @@ func (s *service) createMailbox(w http.ResponseWriter, r *http.Request) error {
 	p := store.CreateUserParams{Email: local + "@" + d.Name, DisplayName: strings.TrimSpace(in.DisplayName),
 		PendingSetup: true, AuthKDF: s.a.Keys.KDF().String()}
 	if owner != nil {
+		// The owner's base tier, never a plan grant's (store/grants.go): a
+		// grant must not outlive itself in the accounts made under it.
 		p.TierID = owner.TierID
 		if !owner.IsAdmin {
 			// Own restricted tier: no domains, mailboxes or aliases of its own.

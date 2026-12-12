@@ -183,7 +183,9 @@ func (tx *Tx) SetUserTier(ctx context.Context, userID, tierID int64, applyQuota 
 	q := `UPDATE users SET tier_id = ?, updated_at = ? WHERE id = ?`
 	args := []any{t.ID, tx.Now(), userID}
 	if applyQuota {
-		q = `UPDATE users SET tier_id = ?, updated_at = ?,
+		// The tier's quota plus the bonus; a plan grant's storage is added
+		// again below, measured against the new base tier.
+		q = `UPDATE users SET tier_id = ?, updated_at = ?, quota_grant_bytes = 0,
 			quota_bytes = CASE WHEN ? > 0 THEN ? + quota_bonus_bytes ELSE 0 END WHERE id = ?`
 		args = []any{t.ID, tx.Now(), t.QuotaBytes, t.QuotaBytes, userID}
 	}
@@ -194,7 +196,9 @@ func (tx *Tx) SetUserTier(ctx context.Context, userID, tierID int64, applyQuota 
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
 	}
-	return nil
+	// A grant applies only over the default tier (grants.go): moving to a
+	// paid or team-set tier ends its storage, moving back brings it back.
+	return tx.RefreshGrantQuota(ctx, userID, tx.s.now())
 }
 
 // SetUserSendLimits sets or clears (nil = use the tier's) the per-user
@@ -218,6 +222,11 @@ func nullInt(p *int64) any {
 
 // Limits are a user's effective limits: the tier's values with the per-user
 // overrides applied. Every field is Unlimited (-1) or >= 0.
+//
+// The sending limits (SendPerHour, SendPerDay, MaxRcpts) always come from
+// the base tier (users.tier_id) and its per-user overrides; MaxDomains and
+// MaxAliases from the effective tier, which a plan grant may raise
+// (grants.go). A grant never raises sending.
 type Limits struct {
 	SendPerHour int64 // recipients per rolling hour
 	SendPerDay  int64 // recipients per rolling 24 hours
@@ -230,8 +239,10 @@ type Limits struct {
 // enforces the sending limits; domains/accounts enforce the others.
 func (s *Store) UserLimits(ctx context.Context, userID int64) (Limits, error) {
 	var l Limits
+	ms := s.now().UnixMilli()
 	err := s.r.QueryRowContext(ctx, `SELECT COALESCE(u.send_per_hour, t.send_per_hour), COALESCE(u.send_per_day, t.send_per_day),
-		t.max_rcpts, t.max_domains, t.max_aliases FROM users u JOIN tiers t ON t.id = u.tier_id WHERE u.id = ?`, userID).
+		t.max_rcpts, et.max_domains, et.max_aliases FROM users u JOIN tiers t ON t.id = u.tier_id
+		JOIN tiers et ON et.id = (`+effectiveTierExpr+`) WHERE u.id = ?`, ms, ms, userID).
 		Scan(&l.SendPerHour, &l.SendPerDay, &l.MaxRcpts, &l.MaxDomains, &l.MaxAliases)
 	return l, notFound(err)
 }

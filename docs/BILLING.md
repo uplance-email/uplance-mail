@@ -40,9 +40,11 @@ to keep the amounts as gross prices) should Stripe Tax ever be switched on
 the same ids with `billing setup-catalog`): products `uplance_business` and
 `uplance_business_pro` (type service, metadata `tier=<plan>`, statement
 descriptor "UPLANCE MAIL"), each with a monthly and a yearly EUR price
-under the lookup keys `uplance_business_monthly` (19.00),
-`uplance_business_yearly` (190.00), `uplance_business_pro_monthly` (49.00),
-`uplance_business_pro_yearly` (490.00). The server finds the prices by
+under the lookup keys `uplance_business_monthly` (25.00),
+`uplance_business_yearly` (250.00), `uplance_business_pro_monthly` (69.00),
+`uplance_business_pro_yearly` (690.00), plus the two founding prices of
+Business, `uplance_business_founding_monthly` (15.00) and
+`uplance_business_founding_yearly` (150.00), see "Founding price". The server finds the prices by
 lookup key (one call, cached 10 minutes; a product without our lookup keys
 is listed by product instead), so no price id is configured anywhere. The
 products' marketing features are not shown: the pricing page builds its
@@ -362,7 +364,8 @@ UPLANCEMAIL_STRIPE_SETUP_KEY=rk_test_… uplancemail billing setup-catalog
 It creates, if missing, the products `uplance_business` ("Uplance Mail
 Business") and `uplance_business_pro` ("Uplance Mail Business Pro"; type
 service, metadata `tier`, statement descriptor "UPLANCE MAIL") and the four
-EUR prices with the lookup keys above, and prints the plans line (the same
+EUR prices with the lookup keys above plus the two founding prices of
+Business, and prints the plans line (the same
 as the default, so setting it is optional):
 
 ```sh
@@ -370,8 +373,11 @@ UPLANCEMAIL_BILLING_PLANS='business=uplance_business;business_pro=uplance_busine
 ```
 
 It is idempotent (products by id, prices by lookup key, matched by product,
-amount, currency and interval): against the sandbox catalog it reports six
-times "exists" and writes nothing, so the owner runs it once in live mode.
+amount, currency and interval): against a complete catalog it reports nine
+times "exists" (the two plan products, six prices and the support
+product) and writes nothing; against a
+catalog from before v1.14.0 it creates only the two founding prices. The
+owner runs it once in live mode after deploying v1.14.0.
 The products' marketing features are not set by it (add them in the
 Dashboard if wanted). If a price with our lookup key has another amount, it stops;
 `-replace-prices` makes a new price and moves the lookup key to it (existing
@@ -413,7 +419,14 @@ invoice.payment_failed
 charge.dispute.created
 charge.refunded
 radar.early_fraud_warning.created
+checkout.session.expired
+credit_note.created
+charge.dispute.closed
 ```
+
+The last three are new in v1.14.0 (founding places, paid referrals): add
+them to an existing endpoint under Workbench → Webhooks → the endpoint →
+"Update details" → events.
 
 Copy the **signing secret** (`whsec_…`).
 
@@ -438,7 +451,7 @@ sandbox with `stripe login`):
 
 ```sh
 stripe listen --forward-to http://127.0.0.1:8025/api/stripe/webhook \
-  --events checkout.session.completed,checkout.session.async_payment_succeeded,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted,invoice.paid,invoice.payment_failed,charge.dispute.created,charge.refunded,radar.early_fraud_warning.created
+  --events checkout.session.completed,checkout.session.async_payment_succeeded,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted,invoice.paid,invoice.payment_failed,charge.dispute.created,charge.refunded,radar.early_fraud_warning.created,checkout.session.expired,credit_note.created,charge.dispute.closed
 ```
 
 `stripe listen` prints its own `whsec_…` (start it first, then the server).
@@ -757,6 +770,170 @@ one-off payment invites card testing on the shared Stripe account).
   overview lists it as a problem and support answers
   `support_unavailable`; the plans keep working. The overview shows the
   count and sum of the last 30 days.
+
+## Plan grants (v1.14.0)
+
+A plan grant gives an account a tier for a limited time, on top of its base
+tier (`users.tier_id`). Grants come from the Business trial, paid referrals
+or an administrator (`tier_grants`, core migration 0018; source `trial`,
+`referral` or `admin`).
+
+- **Effective tier.** It is the higher of the base tier and an active grant
+  (`starts_at <= now < ends_at`, not revoked). A grant only applies while
+  the base tier is the default (free) tier. It never applies over a paid
+  plan or a tier the team set by hand. If several grants run, the one with
+  the largest storage quota wins, so grants never add up.
+- **One function.** Every reader of tier limits goes through
+  `store.EffectiveTier` / `EffectiveTierID` / `EffectiveTierAt` (Store and Tx):
+  domains, aliases, booking pages, mailbox quotas and pools of a domain, and
+  `UserLimits`. Tests are in `internal/store/grants_test.go`.
+- **Sending never follows a grant.** `UserLimits` takes the sending limits
+  (per hour, per day, recipients) and the send pool from the base tier only.
+  A trial or a referral month raises storage, domains, aliases, mailboxes
+  and booking pages, never sending.
+- **Quota.** The grant's extra storage sits in `users.quota_grant_bytes`.
+  It is kept apart from the base quota and the referral storage bonus, so
+  ending a grant takes back exactly that amount. The "plan-grants" worker
+  (`processGrants`, every minute, also with billing off) calls
+  `SyncGrantQuotas`. That is all that happens at expiry: the grant ends, and
+  nothing else is changed or deleted. Over the limit after the end, the
+  account behaves as after a downgrade.
+- **Chains.** A new referral month starts when the last running grant of
+  the same tier ends (`LatestGrantEnd`), so months queue up instead of
+  overlapping.
+- **Reminder.** Three days before a chain of grants ends, the account gets
+  one notice (`plan_ending`, "Hinweise" page, DE/EN). `reminded_at` makes
+  sure it is sent only once.
+- **What the account sees.** `GET /api/billing` has `grant` (plan, source,
+  end) and the plan page shows it with the days left.
+
+## Founding price (v1.14.0)
+
+The first 50 Business subscriptions pay **15 € a month or 150 € a year**
+instead of 25/250 €. The lookup keys are `uplance_business_founding_monthly`
+(1500) and `uplance_business_founding_yearly` (15000), on the product
+`uplance_business`. `billing setup-catalog` creates them if they are
+missing. Without these prices nothing changes: Business is sold at the
+normal price.
+
+- **Places** (`billing_founding_slots`, billing migration 0006). A Business
+  checkout reserves a place in the same write transaction that counts the
+  places in use. Every row that is not `released` counts, so
+  `reserved + held + consumed + ended <= 50` always holds. Store writes are
+  serialized, so two checkouts cannot both take the last place
+  (`TestFoundingReservationRace`: 20 concurrent reservations with a limit of
+  5, plus concurrent HTTP checkouts). The states are:
+  - `reserved`: a checkout session is open. The session expires after an
+    hour (`expires_at`), the same as the reservation.
+  - `held`: the checkout finished and the subscription is not active yet.
+  - `consumed`: the subscription runs at the founding price.
+  - `ended`: the subscription ended, or moved to another plan or price. An
+    ended place is not given back, and the account cannot get another one.
+  - `released`: the checkout never completed. The place is free again.
+- **When a place is released.** A reservation is freed only when its
+  session can no longer be paid:
+  - the `checkout.session.expired` webhook;
+  - the worker asked Stripe and the session has expired (if Stripe says it
+    is complete, the place moves to held);
+  - the server expired an older session of the same account itself;
+  - creating the session failed.
+
+  If Stripe cannot be reached, the place stays reserved, so the count never
+  goes over 50.
+- **Monthly and yearly.** A founding subscription keeps the founding price
+  when it switches between monthly and yearly (`priceFor`). After a yearly
+  period it continues at the founding monthly price (§ 309 Nr. 9 BGB tail,
+  `ensureYearlyTail`). A cancellation at the period end followed by a resume
+  keeps the place. A move to Business Pro ends it.
+- **Pricing page.** It shows the founding price, the normal price struck
+  through, and "noch N von 50 Plätzen". The data comes from the public
+  `GET /api/billing/plans` (`founding`: prices, left, limit; cached 30
+  seconds). The plan page and the payment page's order summary show the founding
+  amount too.
+- **Admin.** The Stripe box on `/admin/tiers` shows the places (paying, in
+  checkout, ended, left) and the founding prices, or a hint to run
+  setup-catalog if they are missing.
+- **Terms.** Section 12, paragraph 11.
+
+## Paid referrals (v1.14.0)
+
+This adds to the storage bonus of the invitation programme
+(`internal/referral`). When an invited account pays its **first invoice**
+for a plan, both sides get one month of Business.
+
+- **Trigger.** `invoice.paid` → `onInvoicePaid`. The invoice must be paid,
+  `amount_paid > 0`, belong to a subscription we know with a plan, and be
+  the customer's first paid invoice of that kind (Stripe's invoice list).
+  This way, accounts that already paid before v1.14.0 are not rewarded
+  later. The referral must be in a state that still counts (pending or
+  qualified, `referral.PaidReferral`), and the programme must be on
+  (`referral.enabled`). Domain mailboxes take no part.
+- **What each side gets** (`billing_referral_rewards`, unique per referral
+  and side, so a webhook arriving twice gives nothing extra):
+  - on the free tier: a plan grant (`source=referral`) of one month,
+    queued after any running grant;
+  - on a subscription that entitles: a **Stripe balance credit** worth the
+    monthly Business price the account actually pays (the founding monthly
+    price for a founding subscription, otherwise the Business monthly price,
+    also for Business Pro). Stripe sets it off against the next invoices.
+    The idempotency key is `uplance-referral-credit-<id>`. If Stripe fails,
+    the row stays `pending` and the worker retries;
+  - on a tier the team set: nothing (`team_set`).
+- **Yearly cap.** An inviter gets at most 12 paid rewards within 365 days
+  (`referral.PaidRewardsPerYear`). Above that, the inviter's row is `none`
+  with reason `yearly_cap`, and the invited account still gets its month.
+- **Revocation.** The rewards of an invoice are taken back on any of:
+  - `charge.refunded` with an amount;
+  - `credit_note.created` with an amount;
+  - `charge.dispute.closed` with status `lost`.
+
+  For both sides, a grant is revoked (ended now) and a credit is reversed
+  with a balance transaction of the opposite sign (idempotent). Every grant,
+  credit and revocation is audited (`billing.referral_reward`).
+- **Terms.** Section 12, paragraph 13.
+
+## Business trial (v1.14.0)
+
+An account can try Business for **14 days**, with no card and no Stripe
+involved: `POST /api/billing/trial` (own account, CSRF like every user
+route, rate-limited). It starts a plan grant with `source=trial`.
+
+- **Who.** Accounts on the free tier that are at least 3 days old and
+  never had a subscription (ever paid). Not for administrators, team-set
+  tiers, accounts with a running grant, or a domain owner's mailboxes.
+- **Once.** It is allowed once per account (unique index
+  `tier_grants_one_trial`) and once per address (`tier_trials_used`: an HMAC
+  of the canonical address, kept 3 years, so a deleted and re-registered
+  address gets no second trial). The checks are repeated inside the write
+  transaction that inserts the grant, so two parallel requests cannot both
+  pass.
+- **Switch.** It is **off by default**. An administrator turns it on in the
+  Stripe box on `/admin/tiers` (`PUT /api/admin/billing/trial
+  {"enabled":true}`, admins only, audited). The setting is
+  `billing.trial.enabled`. Turning it off stops new trials; running ones
+  continue.
+- **What the account sees.** "14 Tage Business testen" on the plan page
+  (`/settings/plan#trial`) while it is eligible, then the grant with the days
+  left. There is a reminder notice three days before the end, and the
+  pricing page mentions the trial. Refusals answer 409 `trial_<reason>`.
+- **Terms.** Section 12, paragraph 12.
+
+## v1.14.0 deploy steps
+
+1. Deploy the release as usual. The migrations run on start (core 0018,
+   billing 0006).
+2. Run `UPLANCEMAIL_STRIPE_SETUP_KEY=rk_live_… uplancemail billing setup-catalog`
+   once with the live key. It creates the two founding prices and reports
+   the rest as "exists".
+3. In the live webhook endpoint, add the events `checkout.session.expired`,
+   `credit_note.created` and `charge.dispute.closed`.
+4. Turn the Business trial on in the Stripe box on `/admin/tiers` if
+   wanted.
+5. Check that the invitation programme is on (`referral.enabled`) for paid
+   referrals.
+6. The terms are at version 2026-12-12.1 (section 12, paragraphs 11–13).
+   The changes are only in the users' favour, so the existing one-time
+   terms notice informs and no new consent is needed.
 
 ## Legal drafts (proposals – need legal review)
 

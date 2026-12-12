@@ -257,11 +257,12 @@ func (s *service) limitsOf(ctx context.Context, u *store.User) (LimitsDTO, error
 	if err != nil {
 		return LimitsDTO{}, err
 	}
-	tier, err := s.st.TierByID(ctx, u.TierID)
+	// The effective tier: a plan grant raises these (store/grants.go).
+	tier, err := s.st.EffectiveTier(ctx, u.ID)
 	if err != nil {
 		return LimitsDTO{}, err
 	}
-	mm, err := MaxMailboxes(ctx, s.st, u.TierID)
+	mm, err := MaxMailboxes(ctx, s.st, tier.ID)
 	if err != nil {
 		return LimitsDTO{}, err
 	}

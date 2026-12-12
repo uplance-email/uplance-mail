@@ -310,6 +310,9 @@ type service struct {
 
 	// Recent /api/pay/status answers (pay.go).
 	statuses statusCache
+
+	// The public count of founding places left (founding.go).
+	foundLeft foundingLeftCache
 }
 
 func newService(a *app.App) *service {
@@ -351,6 +354,19 @@ func (s *service) enabled() bool { return s.sc != nil }
 func (s *service) now() time.Time { return time.Now().Add(time.Duration(s.skew.Load())) }
 
 func (s *service) start(ctx context.Context) {
+	// Plan grants run on the clock, with or without Stripe (trial.go).
+	s.a.Go("plan-grants", func() error {
+		t := time.NewTicker(tickEvery)
+		defer t.Stop()
+		for {
+			s.processGrants(ctx)
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-t.C:
+			}
+		}
+	})
 	if !s.enabled() {
 		return
 	}
@@ -366,6 +382,10 @@ func (s *service) worker(ctx context.Context) {
 		s.processOrphans(ctx)
 		s.processOrphanSessions(ctx)
 		s.processDeclarations(ctx)
+		s.processFoundingReservations(ctx)
+		if err := s.finishRewards(ctx, ""); err != nil && ctx.Err() == nil {
+			s.log.Info("billing: pending referral credits", "err", stripeErr(err))
+		}
 		if s.now().Sub(lastPrune) > 12*time.Hour {
 			if err := s.prune(ctx); err != nil && ctx.Err() == nil {
 				s.log.Warn("billing: prune", "err", err)
@@ -411,6 +431,6 @@ func (s *service) prune(ctx context.Context) error {
 				return err
 			}
 		}
-		return nil
+		return pruneTrials(ctx, tx, now)
 	})
 }

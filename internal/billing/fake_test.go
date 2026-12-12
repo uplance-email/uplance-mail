@@ -37,8 +37,25 @@ type fakeStripe struct {
 	refunds       []string // payment intents refunded
 	refundAmounts []string // their amounts ("" = all)
 	calls         []fakeCall
+	balance       []fakeBalance  // customer balance transactions
 	failPaths     map[string]int // path prefix → status to answer (until removed)
 	seq           int
+}
+
+type fakeBalance struct {
+	ID, Customer, Currency, Key string
+	Amount                      int64
+}
+
+// addInvoice adds a paid subscription invoice (and its payment intent).
+func (f *fakeStripe) addInvoice(id, customer, sub string, amount int64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.seq++
+	f.invoices[id] = map[string]any{"id": id, "object": "invoice", "customer": customer, "status": "paid", "amount_paid": amount,
+		"currency": "eur", "created": time.Now().Unix() + int64(f.seq), "subscription": sub, "x_pi": "pi_" + id,
+		"parent": map[string]any{"type": "subscription_details", "subscription_details": map[string]any{"subscription": sub}}}
+	f.invPays["pi_"+id] = id
 }
 
 type fakeCall struct {
@@ -482,6 +499,13 @@ func (f *fakeStripe) serve(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		writeJSON(w, f.customerJSON(c, expand))
+	case len(parts) == 4 && r.Method == http.MethodPost && parts[1] == "customers" && parts[3] == "balance_transactions":
+		amount, _ := strconv.ParseInt(r.Form.Get("amount"), 10, 64)
+		id := f.next("cbtxn")
+		f.balance = append(f.balance, fakeBalance{ID: id, Customer: parts[2], Amount: amount, Currency: r.Form.Get("currency"),
+			Key: r.Header.Get("Idempotency-Key")})
+		writeJSON(w, map[string]any{"id": id, "object": "customer_balance_transaction", "customer": parts[2], "amount": amount,
+			"currency": r.Form.Get("currency"), "description": r.Form.Get("description")})
 	case len(parts) == 4 && parts[1] == "customers" && parts[3] == "tax_ids":
 		c, ok := f.customers[parts[2]]
 		if !ok {

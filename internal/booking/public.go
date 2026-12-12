@@ -76,7 +76,7 @@ func (s *service) open(ctx context.Context, q queryer, p *page, u *store.User) (
 	if paused, err := bouncePaused(ctx, q, u.ID); err != nil || paused {
 		return false, err
 	}
-	over, err := overLimit(ctx, s.st, q, p, u.TierID)
+	over, err := overLimit(ctx, s.st, q, p)
 	return !over, err
 }
 

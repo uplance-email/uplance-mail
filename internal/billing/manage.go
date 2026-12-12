@@ -171,7 +171,7 @@ func (s *service) preview(w http.ResponseWriter, r *http.Request) error {
 	if in.Plan == cur.Plan && in.Interval == cur.Interval {
 		return errSamePlan
 	}
-	price, ok, err := s.cat.price(ctx, in.Plan, in.Interval)
+	price, ok, err := s.priceFor(ctx, cur, in.Plan, in.Interval)
 	if err != nil {
 		return errUnavailable
 	} else if !ok {
@@ -214,7 +214,7 @@ func (s *service) change(w http.ResponseWriter, r *http.Request) error {
 	if same && cur.ScheduleID == "" {
 		return errSamePlan
 	}
-	price, ok, err := s.cat.price(ctx, in.Plan, in.Interval)
+	price, ok, err := s.priceFor(ctx, cur, in.Plan, in.Interval)
 	if err != nil {
 		return errUnavailable
 	} else if !ok {
@@ -257,6 +257,9 @@ func (s *service) applyChange(ctx context.Context, cur *subRow, price planPrice,
 	var after []string
 	if price.Interval == IntervalYear {
 		m, ok, err := s.cat.price(ctx, price.Plan, IntervalMonth)
+		if isFoundingKey(price.LookupKey) {
+			m, ok, err = s.cat.foundingPrice(ctx, IntervalMonth)
+		}
 		if err != nil || !ok {
 			return errUnavailable
 		}

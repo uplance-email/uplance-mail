@@ -155,6 +155,10 @@ func domainMailboxOf(u string) string {
 
 var domainMailbox = domainMailboxOf("u")
 
+// DomainMailboxExpr is the SQL test "the account aliased u is a domain
+// owner's mailbox", for other modules (the Business trial).
+func DomainMailboxExpr(u string) string { return domainMailboxOf(u) }
+
 // isDomainMailbox reports whether the account is a domain owner's mailbox.
 func isDomainMailbox(ctx context.Context, st *store.Store, userID int64) (bool, error) {
 	var is bool

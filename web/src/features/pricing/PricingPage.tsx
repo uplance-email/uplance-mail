@@ -12,13 +12,14 @@ import { BRAND } from "@/lib/brand";
 import { cx } from "@/lib/cx";
 import { isOnion } from "@/lib/env";
 import {
-  billingError, money, percent, planName, planText, priceFor, startCheckout, termText, useBillingPlans, useResetOnReturn, yearlySaving,
+  billingError, foundingPriceFor, money, percent, planName, planText, priceFor, startCheckout, termText, useBillingPlans, useResetOnReturn,
+  yearlySaving,
 } from "./billing";
 import { guidePath } from "@/features/guides/paths";
 import { CustomPlanBlock } from "./CustomPlan";
 import { useT } from "./i18n";
 import { pricingPath } from "./paths";
-import type { BillingState, Interval, Plan } from "./types";
+import type { BillingPlans, BillingState, Interval, Plan } from "./types";
 // The black page of the homepage and /status (stars, grid, centred column).
 import "@/features/home/home.css";
 import "./pricing.css";
@@ -153,13 +154,21 @@ export function PricingPage() {
               </div>
             )}
 
+            {showPrices && <FoundingBanner data={data} />}
             <div className={cx("pr-grid", `pr-grid-${Math.min(Math.max(list.length, 1), 3)}`)}>
               {list.map(p => (
                 <PlanCard key={p.id} plan={p} period={shown} showPrices={showPrices} currency={data.currency}
-                  current={current(p)} actions={actionsFor(p)} />
+                  current={current(p)} actions={actionsFor(p)} data={data} />
               ))}
             </div>
             {data.enabled && <p className="pr-note">{t("page.perAccount")}</p>}
+            {data.enabled && data.trial?.enabled && !onion && (
+              // The 14-day Business trial starts under Plan & billing (signed in).
+              <p className="pr-note pr-trial">
+                {t("trial.pricing", { days: data.trial.days })}{" "}
+                <Link to={signedIn ? "/settings/plan#trial" : `/signup?next=${encodeURIComponent("/settings/plan#trial")}`}>{t("trial.pricingLink")}</Link>
+              </p>
+            )}
             {!onion && <CustomPlanBlock sales={data.sales} signedIn={signedIn} />}
             {onion && data.enabled && <OnionBuy href={legalHref(here)} />}
 
@@ -173,6 +182,13 @@ export function PricingPage() {
                   <li>{t("terms.month")}</li>
                   <li>{t("terms.year")}</li>
                   <li>{t("terms.withdrawal")}</li>
+                  {data.founding && data.founding.prices.length === 2 && (
+                    <li>{t("terms.founding", {
+                      limit: data.founding.limit,
+                      month: money(t, data.founding.prices[0].amount, data.founding.prices[0].currency),
+                      year: money(t, data.founding.prices[1].amount, data.founding.prices[1].currency),
+                    })}</li>
+                  )}
                 </ul>
                 <p className="pr-terms-links">
                   <ClearnetLink to={withdrawalInfoPath(locale)}>{t("legal.withdrawalInfo")}</ClearnetLink>
@@ -227,8 +243,23 @@ export function PricingPage() {
   );
 }
 
-function PlanCard({ plan, period, showPrices, currency, current, actions }: {
-  plan: Plan; period: Interval; showPrices: boolean; currency: string; current: boolean; actions: ReactNode;
+/** The founding offer above the cards while places are left (GET /api/billing/plans founding). */
+function FoundingBanner({ data }: { data: BillingPlans }) {
+  const t = useT();
+  const f = data.founding;
+  if (!f || f.prices.length < 2) return null;
+  const [m, y] = f.prices;
+  return (
+    <section className="home-card pr-founding" aria-labelledby="pr-founding-title">
+      <h2 id="pr-founding-title"><Icon name="star" /> {t("founding.title")}</h2>
+      <p>{t("founding.banner", { limit: f.limit, month: money(t, m.amount, m.currency), year: money(t, y.amount, y.currency) })}</p>
+      <p className="pr-founding-left"><b>{f.left > 0 ? t("founding.left", { left: f.left, limit: f.limit }) : t("founding.none")}</b></p>
+    </section>
+  );
+}
+
+function PlanCard({ plan, period, showPrices, currency, current, actions, data }: {
+  plan: Plan; period: Interval; showPrices: boolean; currency: string; current: boolean; actions: ReactNode; data: BillingPlans;
 }) {
   const t = useT();
   const id = `pr-plan-${plan.id}`;
@@ -241,7 +272,7 @@ function PlanCard({ plan, period, showPrices, currency, current, actions }: {
       </div>
       {/* Always five parts: on wide screens they line up across the cards (pricing.css). */}
       <p className="pr-tagline">{text}</p>
-      <PriceBlock plan={plan} period={period} showPrices={showPrices} currency={currency} />
+      <PriceBlock plan={plan} period={period} showPrices={showPrices} currency={currency} data={data} />
       <ul className="pr-features">
         {features(t, plan).map((f, i) => (
           <li key={i} className={f.pro ? "pr-feature-pro" : undefined}><Icon name={f.pro ? "zap" : "check"} />{f.text}</li>
@@ -252,8 +283,29 @@ function PlanCard({ plan, period, showPrices, currency, current, actions }: {
   );
 }
 
-function PriceBlock({ plan, period, showPrices, currency }: { plan: Plan; period: Interval; showPrices: boolean; currency: string }) {
+function PriceBlock({ plan, period, showPrices, currency, data }: {
+  plan: Plan; period: Interval; showPrices: boolean; currency: string; data: BillingPlans;
+}) {
   const t = useT();
+  const founding = showPrices && plan.paid ? foundingPriceFor(data, plan.id, period) : undefined;
+  if (founding && data.founding) {
+    // The founding price while places are left: the normal price struck through.
+    const normal = priceFor(plan, period);
+    return (
+      <div className="pr-price-wrap">
+        <p className="pr-price">
+          <span className="pr-amount">{money(t, founding.amount, founding.currency)}</span>
+          <span className="pr-per">{founding.interval === "year" ? t("price.perYear") : t("price.perMonth")}</span>
+        </p>
+        <p className="pr-price-sub">
+          {normal && <s className="pr-regular">{t("founding.regular", { amount: money(t, normal.amount, normal.currency) })}</s>}{" "}
+          {t("founding.card", { left: data.founding.left, limit: data.founding.limit })}
+        </p>
+        {/* A founding year continues monthly at the founding monthly price. */}
+        <p className="pr-price-term">{termText(t, { ...plan, prices: data.founding.prices }, founding.interval)}</p>
+      </div>
+    );
+  }
   let amount: string;
   let per = "";
   let sub: string;

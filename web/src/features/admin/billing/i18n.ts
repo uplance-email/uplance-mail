@@ -62,6 +62,12 @@ const en = {
   "stripe.supportValue": "Voluntary support, last 30 days: {count} payments · {sum}",
   "stripe.supportOff": "Voluntary support is off (see above).",
   "stripe.problems": "Needs attention",
+  "stripe.founding": "Founding price: {used} of {limit} places taken ({consumed} paying, {pending} in checkout, {ended} ended) · {left} left",
+  "stripe.foundingPrices": "Founding prices: {prices}",
+  "stripe.foundingNoPrices": "Founding prices missing: run \"uplancemail billing setup-catalog\".",
+  "stripe.trial": "14-day Business trial",
+  "stripe.trialText": "Free accounts at least three days old can try Business once, without a card. {active} running, {total} so far.",
+  "stripe.trialFailed": "Could not change the trial switch.",
 } as const;
 
 const de: Translation<typeof en> = {
@@ -120,6 +126,12 @@ const de: Translation<typeof en> = {
   "stripe.supportValue": "Freiwillige Unterstützung, letzte 30 Tage: {count} Zahlungen · {sum}",
   "stripe.supportOff": "Freiwillige Unterstützung ist aus (siehe oben).",
   "stripe.problems": "Braucht Aufmerksamkeit",
+  "stripe.founding": "Gründerpreis: {used} von {limit} Plätzen vergeben ({consumed} zahlend, {pending} im Bezahlvorgang, {ended} beendet) · {left} frei",
+  "stripe.foundingPrices": "Gründerpreise: {prices}",
+  "stripe.foundingNoPrices": "Gründerpreise fehlen: \"uplancemail billing setup-catalog\" ausführen.",
+  "stripe.trial": "14 Tage Business testen",
+  "stripe.trialText": "Free-Konten, die mindestens drei Tage alt sind, können Business einmal ohne Karte testen. {active} laufen, {total} bisher.",
+  "stripe.trialFailed": "Der Schalter für die Testphase ließ sich nicht ändern.",
 };
 
 export const { useT, t } = defineMessages(en, de);
