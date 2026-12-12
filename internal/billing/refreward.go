@@ -1,0 +1,417 @@
+package billing
+
+// Paid referrals (docs/BILLING.md "Paid referrals"). When an account invited
+// through the referral program (internal/referral) pays its first invoice
+// (invoice.paid: the first invoice of the customer with an amount paid, for
+// one of our plans), the invited account and the inviter each get one month
+// of Business, once per referral:
+//
+//   - an account on the free plan: a plan grant of the Business tier for one
+//     month (store/grants.go, source "referral"), added after a grant of the
+//     same tier that still runs (a trial) instead of overlapping;
+//   - an account that pays: a credit on its Stripe customer balance worth one
+//     month of the monthly Business price it actually pays (the founding
+//     price for a founding subscription; Business Pro gets the Business
+//     monthly amount), used by Stripe on the next invoices;
+//   - an account on a tier the team set: nothing (recorded as "none").
+//
+// The program's rules decide who takes part (referral.PaidReferral: not a
+// refused or revoked referral, not a blocked inviter, …); an inviter gets at
+// most referral.PaidRewardsPerYear rewards in any 365 days (the invited
+// account still gets its own). A refund, a credit note or a lost dispute of
+// the qualifying invoice takes both back: the grant is revoked and a credit
+// reversed with an opposite balance transaction. Every Stripe write has an
+// idempotency key of our own row, and the rows (one per side and referral,
+// unique) make the webhook idempotent: a retried or repeated event changes
+// nothing, a failed Stripe call is retried by the next delivery or the
+// worker.
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"strconv"
+	"time"
+
+	"github.com/stripe/stripe-go/v87"
+
+	"uplancemail/internal/referral"
+	"uplancemail/internal/store"
+)
+
+// Reward kinds and states (billing_referral_rewards).
+const (
+	rewardGrant  = "grant"
+	rewardCredit = "credit"
+	rewardNone   = "none"
+
+	rewardPending = "pending"
+	rewardGranted = "granted"
+	rewardRevoked = "revoked"
+)
+
+const rewardDescription = "Uplance Mail: referral reward (one month of Business)"
+const reversalDescription = "Uplance Mail: referral reward taken back (refund)"
+
+// onInvoicePaid gives the paid referral rewards of a paid invoice (after the
+// subscription sync recorded it).
+func (s *service) onInvoicePaid(ctx context.Context, invoiceID string) error {
+	if invoiceID == "" {
+		return nil
+	}
+	// Already decided for this invoice: only finish what is pending.
+	var n int
+	if err := s.st.Reader().QueryRowContext(ctx, `SELECT count(*) FROM billing_referral_rewards WHERE invoice_id = ?`, invoiceID).Scan(&n); err != nil {
+		return err
+	}
+	if n == 0 {
+		if err := s.decideRewards(ctx, invoiceID); err != nil {
+			return err
+		}
+	}
+	return s.finishRewards(ctx, invoiceID)
+}
+
+// decideRewards checks the invoice and the referral and stores both sides.
+func (s *service) decideRewards(ctx context.Context, invoiceID string) error {
+	inv, err := s.sc.V1Invoices.Retrieve(ctx, invoiceID, nil)
+	if isMissing(err) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	if inv.Status != stripe.InvoiceStatusPaid || inv.AmountPaid <= 0 || inv.Customer == nil || inv.Parent == nil ||
+		inv.Parent.SubscriptionDetails == nil || inv.Parent.SubscriptionDetails.Subscription == nil {
+		return nil
+	}
+	cust, err := customerBy(ctx, s.st.Reader(), "customer_id", inv.Customer.ID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	uid := cust.UserID
+	// One of our plans (the sync recorded it for this account).
+	var plan string
+	err = s.st.Reader().QueryRowContext(ctx, `SELECT plan FROM billing_subscriptions WHERE subscription_id = ? AND user_id = ?`,
+		inv.Parent.SubscriptionDetails.Subscription.ID, uid).Scan(&plan)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && plan == "" {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	paid, ok, err := referral.PaidReferral(ctx, s.st, uid)
+	if err != nil || !ok {
+		return err
+	}
+	// The customer's first paid invoice only.
+	first, err := s.firstPaidInvoice(ctx, inv)
+	if err != nil || !first {
+		return err
+	}
+	type side struct {
+		role   string
+		uid    int64
+		reason string
+	}
+	sides := []side{{role: "referred", uid: uid}}
+	if paid.ReferrerID != 0 || paid.ReferrerReason != "" {
+		sides = append(sides, side{role: "referrer", uid: paid.ReferrerID, reason: paid.ReferrerReason})
+	}
+	// What each side gets, decided before the transaction (Stripe prices).
+	type plan2 struct {
+		kind, reason, customer, currency string
+		amount                           int64
+	}
+	plans := make([]plan2, len(sides))
+	for i, sd := range sides {
+		p := plan2{kind: rewardNone, reason: sd.reason}
+		if sd.uid != 0 && sd.reason == "" {
+			kind, custID, amount, currency, reason, err := s.rewardFor(ctx, sd.uid)
+			if err != nil {
+				return err
+			}
+			p = plan2{kind: kind, reason: reason, customer: custID, amount: amount, currency: currency}
+		}
+		plans[i] = p
+	}
+	biz, err := s.st.TierByName(ctx, TrialPlan)
+	if err != nil {
+		return err
+	}
+	return s.st.Write(ctx, func(tx *store.Tx) error {
+		now := s.now()
+		for i, sd := range sides {
+			p := plans[i]
+			var user any
+			if sd.uid != 0 {
+				user = sd.uid
+			}
+			if sd.role == "referrer" && p.kind != rewardNone {
+				var got int
+				if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM billing_referral_rewards WHERE user_id = ? AND role = 'referrer'
+					AND kind <> 'none' AND created_at > ?`, sd.uid, now.Add(-365*24*time.Hour).UnixMilli()).Scan(&got); err != nil {
+					return err
+				}
+				if got >= referral.PaidRewardsPerYear {
+					p = plan2{kind: rewardNone, reason: "yearly_cap"}
+				}
+			}
+			state := rewardGranted
+			if p.kind == rewardCredit {
+				state = rewardPending // the Stripe call follows (finishRewards)
+			}
+			res, err := tx.ExecContext(ctx, `INSERT INTO billing_referral_rewards (referral_id, role, user_id, invoice_id, kind, state, reason,
+				customer_id, amount, currency, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (referral_id, role) DO NOTHING`,
+				paid.ReferralID, sd.role, user, invoiceID, p.kind, state, p.reason, p.customer, p.amount, p.currency, now.UnixMilli())
+			if err != nil {
+				return err
+			}
+			if n, _ := res.RowsAffected(); n == 0 {
+				continue // this side was rewarded before (another invoice)
+			}
+			id, _ := res.LastInsertId()
+			if p.kind == rewardGrant {
+				start := now
+				if end, err := tx.LatestGrantEnd(ctx, sd.uid, biz.ID, now); err != nil {
+					return err
+				} else if end.After(start) {
+					start = end
+				}
+				gid, err := tx.AddTierGrant(ctx, store.TierGrant{UserID: sd.uid, TierID: biz.ID, Source: store.GrantReferral,
+					StartsAt: start, EndsAt: start.AddDate(0, 1, 0), Reference: "invoice:" + invoiceID}, now)
+				if err != nil {
+					return err
+				}
+				if _, err := tx.ExecContext(ctx, `UPDATE billing_referral_rewards SET grant_id = ? WHERE id = ?`, gid, id); err != nil {
+					return err
+				}
+			}
+			if sd.uid != 0 {
+				// Each entry names only its own account (the inviter must not
+				// learn who paid).
+				if err := tx.Audit(ctx, store.AuditEntry{UserID: sd.uid, Actor: "stripe", Action: "billing.referral_reward",
+					Detail: map[string]any{"as": sd.role, "kind": p.kind, "reason": p.reason, "amount": p.amount}}); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+}
+
+// firstPaidInvoice: no other invoice of the customer was paid with an amount.
+func (s *service) firstPaidInvoice(ctx context.Context, inv *stripe.Invoice) (bool, error) {
+	params := &stripe.InvoiceListParams{Customer: stripe.String(inv.Customer.ID), Status: stripe.String(string(stripe.InvoiceStatusPaid))}
+	params.Limit = stripe.Int64(20)
+	params.Single = true
+	for other, err := range s.sc.V1Invoices.List(ctx, params).All(ctx) {
+		if err != nil {
+			return false, err
+		}
+		if other != nil && other.ID != inv.ID && other.AmountPaid > 0 && other.Created <= inv.Created {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// rewardFor decides what an account gets: a credit worth one month of the
+// Business price it pays, a grant on the free plan, nothing on a tier the
+// team set.
+func (s *service) rewardFor(ctx context.Context, uid int64) (kind, customer string, amount int64, currency, reason string, err error) {
+	subs, err := s.subscriptions(ctx, uid)
+	if err != nil {
+		return "", "", 0, "", "", err
+	}
+	if len(subs) > 0 && entitles(subs[0].Status) {
+		cust, err := s.customerOfUser(ctx, uid)
+		if err != nil {
+			return "", "", 0, "", "", err
+		}
+		price, ok, err := s.cat.price(ctx, TrialPlan, IntervalMonth)
+		if subs[0].Plan == FoundingPlan {
+			if f, ferr := isFoundingSub(ctx, s.st.Reader(), subs[0].ID); ferr != nil {
+				return "", "", 0, "", "", ferr
+			} else if f {
+				if fp, fok, ferr := s.cat.foundingPrice(ctx, IntervalMonth); ferr == nil && fok {
+					price, ok, err = fp, fok, ferr
+				}
+			}
+		}
+		if err != nil {
+			return "", "", 0, "", "", err // Stripe unavailable: the event is retried
+		}
+		if !ok {
+			return rewardNone, "", 0, "", "no_price", nil
+		}
+		return rewardCredit, cust.CustomerID, price.Amount, price.Currency, "", nil
+	}
+	u, err := s.st.UserByID(ctx, uid)
+	if err != nil {
+		return "", "", 0, "", "", err
+	}
+	base, err := s.st.TierByID(ctx, u.TierID)
+	if err != nil {
+		return "", "", 0, "", "", err
+	}
+	if !base.IsDefault {
+		return rewardNone, "", 0, "", "team_set", nil
+	}
+	return rewardGrant, "", 0, "", "", nil
+}
+
+// finishRewards makes the Stripe credits still pending for an invoice ("" =
+// every pending one: the worker).
+func (s *service) finishRewards(ctx context.Context, invoiceID string) error {
+	q := `SELECT id, customer_id, amount, currency FROM billing_referral_rewards WHERE state = 'pending' AND kind = 'credit'`
+	args := []any{}
+	if invoiceID != "" {
+		q += ` AND invoice_id = ?`
+		args = append(args, invoiceID)
+	}
+	rows, err := s.st.Reader().QueryContext(ctx, q+` LIMIT 50`, args...)
+	if err != nil {
+		return err
+	}
+	type pend struct {
+		id            int64
+		customer, cur string
+		amount        int64
+	}
+	var list []pend
+	for rows.Next() {
+		var p pend
+		if err := rows.Scan(&p.id, &p.customer, &p.amount, &p.cur); err != nil {
+			rows.Close()
+			return err
+		}
+		list = append(list, p)
+	}
+	rows.Close()
+	for _, p := range list {
+		txn, err := s.credit(ctx, p.id, p.customer, -p.amount, p.cur, rewardDescription, "credit")
+		if err != nil {
+			return err
+		}
+		if err := s.st.Write(ctx, func(tx *store.Tx) error {
+			_, err := tx.ExecContext(ctx, `UPDATE billing_referral_rewards SET state = 'granted', balance_txn = ? WHERE id = ? AND state = 'pending'`, txn, p.id)
+			return err
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// credit is one balance transaction (negative = a credit for the customer),
+// idempotent per reward row and purpose.
+func (s *service) credit(ctx context.Context, rewardID int64, customer string, amount int64, currency, desc, purpose string) (string, error) {
+	if currency == "" {
+		currency = "eur"
+	}
+	params := &stripe.CustomerBalanceTransactionCreateParams{Customer: stripe.String(customer), Amount: stripe.Int64(amount),
+		Currency: stripe.String(currency), Description: stripe.String(desc)}
+	params.SetIdempotencyKey("uplance-referral-" + purpose + "-" + strconv.FormatInt(rewardID, 10))
+	t, err := s.sc.V1CustomerBalanceTransactions.Create(ctx, params)
+	if err != nil {
+		s.log.Warn("billing: referral credit", "purpose", purpose, "err", stripeErr(err))
+		return "", err
+	}
+	return t.ID, nil
+}
+
+// revokeRewards takes back the rewards of a refunded or disputed invoice.
+func (s *service) revokeRewards(ctx context.Context, invoiceID, reason string) error {
+	if invoiceID == "" {
+		return nil
+	}
+	rows, err := s.st.Reader().QueryContext(ctx, `SELECT id, user_id, kind, state, grant_id, customer_id, amount, currency, balance_txn
+		FROM billing_referral_rewards WHERE invoice_id = ? AND state <> 'revoked'`, invoiceID)
+	if err != nil {
+		return err
+	}
+	type rw struct {
+		id                     int64
+		uid                    sql.NullInt64
+		kind, state            string
+		grantID                int64
+		customer, cur, balance string
+		amount                 int64
+	}
+	var list []rw
+	for rows.Next() {
+		var r rw
+		if err := rows.Scan(&r.id, &r.uid, &r.kind, &r.state, &r.grantID, &r.customer, &r.amount, &r.cur, &r.balance); err != nil {
+			rows.Close()
+			return err
+		}
+		list = append(list, r)
+	}
+	rows.Close()
+	for _, r := range list {
+		reversal := ""
+		if r.kind == rewardCredit && r.amount > 0 {
+			// A pending credit may have reached Stripe already (an answer
+			// lost on the way): make it (idempotent), then take it back.
+			if r.balance == "" {
+				if r.balance, err = s.credit(ctx, r.id, r.customer, -r.amount, r.cur, rewardDescription, "credit"); err != nil {
+					return err
+				}
+			}
+			if reversal, err = s.credit(ctx, r.id, r.customer, r.amount, r.cur, reversalDescription, "reverse"); err != nil {
+				return err
+			}
+		}
+		if err := s.st.Write(ctx, func(tx *store.Tx) error {
+			if r.kind == rewardGrant && r.grantID > 0 {
+				if _, err := tx.RevokeTierGrant(ctx, r.grantID, s.now()); err != nil {
+					return err
+				}
+			}
+			res, err := tx.ExecContext(ctx, `UPDATE billing_referral_rewards SET state = 'revoked', reason = ?, balance_txn = ?, reversal_txn = ?,
+				revoked_at = ? WHERE id = ? AND state <> 'revoked'`, reason, r.balance, reversal, tx.Now(), r.id)
+			if err != nil {
+				return err
+			}
+			if n, _ := res.RowsAffected(); n == 0 || !r.uid.Valid {
+				return nil
+			}
+			return tx.Audit(ctx, store.AuditEntry{UserID: r.uid.Int64, Actor: "stripe", Action: "billing.referral_reward_revoked",
+				Detail: map[string]any{"kind": r.kind, "reason": reason, "amount": r.amount}})
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// invoiceOfCharge finds the invoice a charge paid (charge → payment intent
+// → invoice payment → invoice); "" if none.
+func (s *service) invoiceOfCharge(ctx context.Context, ch *stripe.Charge) string {
+	if ch == nil || ch.PaymentIntent == nil || ch.PaymentIntent.ID == "" {
+		return ""
+	}
+	params := &stripe.InvoicePaymentListParams{Payment: &stripe.InvoicePaymentListPaymentParams{
+		Type: stripe.String("payment_intent"), PaymentIntent: stripe.String(ch.PaymentIntent.ID)}}
+	params.Limit = stripe.Int64(1)
+	params.Single = true
+	for ip, err := range s.sc.V1InvoicePayments.List(ctx, params).All(ctx) {
+		if err != nil || ip == nil || ip.Invoice == nil {
+			return ""
+		}
+		return ip.Invoice.ID
+	}
+	return ""
+}
+
+// rewardedInvoice reports whether an invoice qualified for paid referral
+// rewards (cheap: the refund paths ask before calling Stripe).
+func (s *service) rewardedInvoice(ctx context.Context, invoiceID string) bool {
+	if invoiceID == "" {
+		return false
+	}
+	var n int
+	err := s.st.Reader().QueryRowContext(ctx, `SELECT count(*) FROM billing_referral_rewards WHERE invoice_id = ? AND state <> 'revoked'`, invoiceID).Scan(&n)
+	return err == nil && n > 0
+}

@@ -383,6 +383,9 @@ func (s *service) worker(ctx context.Context) {
 		s.processOrphanSessions(ctx)
 		s.processDeclarations(ctx)
 		s.processFoundingReservations(ctx)
+		if err := s.finishRewards(ctx, ""); err != nil && ctx.Err() == nil {
+			s.log.Info("billing: pending referral credits", "err", stripeErr(err))
+		}
 		if s.now().Sub(lastPrune) > 12*time.Hour {
 			if err := s.prune(ctx); err != nil && ctx.Err() == nil {
 				s.log.Warn("billing: prune", "err", err)
