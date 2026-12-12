@@ -545,6 +545,14 @@ func (f *fakeStripe) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, c)
+	case route == "GET v1/charges":
+		out := []any{}
+		for _, c := range f.charges {
+			if pi := r.Form.Get("payment_intent"); pi == "" || c["payment_intent"] == pi {
+				out = append(out, c)
+			}
+		}
+		writeList(w, "/v1/charges", out)
 	case route == "GET v1/invoice_payments":
 		out := []any{}
 		if inv, ok := f.invPays[r.Form.Get("payment[payment_intent]")]; ok && r.Form.Get("payment[type]") == "payment_intent" {

@@ -111,6 +111,18 @@ func (s *service) decideRewards(ctx context.Context, invoiceID string) error {
 	if err != nil || !first {
 		return err
 	}
+	// Not one whose payment was taken back already: Stripe keeps a refunded,
+	// credited or charged-back invoice "paid". A refund recorded before (the
+	// webhook arrived first) or one Stripe shows now earns nothing.
+	if inv.PostPaymentCreditNotesAmount > 0 {
+		return s.markReversed(ctx, inv.ID, "credit_note")
+	}
+	if why, err := s.paymentReversed(ctx, inv.ID); err != nil || why != "" {
+		if err != nil {
+			return err
+		}
+		return s.markReversed(ctx, inv.ID, why)
+	}
 	type side struct {
 		role   string
 		uid    int64
@@ -143,6 +155,9 @@ func (s *service) decideRewards(ctx context.Context, invoiceID string) error {
 	}
 	return s.st.Write(ctx, func(tx *store.Tx) error {
 		now := s.now()
+		if gone, err := reversedInvoice(ctx, tx, invoiceID); err != nil || gone {
+			return err
+		}
 		for i, sd := range sides {
 			p := plans[i]
 			var user any
@@ -200,6 +215,57 @@ func (s *service) decideRewards(ctx context.Context, invoiceID string) error {
 		}
 		return nil
 	})
+}
+
+// paymentReversed reports why an invoice's payment no longer counts ("" =
+// it does): a charge of it was refunded (in part) or disputed.
+func (s *service) paymentReversed(ctx context.Context, invoiceID string) (string, error) {
+	params := &stripe.InvoicePaymentListParams{Invoice: stripe.String(invoiceID)}
+	params.Limit = stripe.Int64(10)
+	params.Single = true
+	for ip, err := range s.sc.V1InvoicePayments.List(ctx, params).All(ctx) {
+		if err != nil {
+			return "", err
+		}
+		if ip == nil || ip.Payment == nil || ip.Payment.PaymentIntent == nil || ip.Payment.PaymentIntent.ID == "" {
+			continue
+		}
+		cp := &stripe.ChargeListParams{PaymentIntent: stripe.String(ip.Payment.PaymentIntent.ID)}
+		cp.Limit = stripe.Int64(10)
+		cp.Single = true
+		for ch, err := range s.sc.V1Charges.List(ctx, cp).All(ctx) {
+			if err != nil {
+				return "", err
+			}
+			switch {
+			case ch == nil:
+			case ch.Disputed:
+				return "dispute", nil
+			case ch.AmountRefunded > 0:
+				return "refund", nil
+			}
+		}
+	}
+	return "", nil
+}
+
+// markReversed records that an invoice's payment was taken back
+// (billing_reversed_invoices), so it never earns paid referral rewards.
+func (s *service) markReversed(ctx context.Context, invoiceID, reason string) error {
+	if invoiceID == "" {
+		return nil
+	}
+	return s.st.Write(ctx, func(tx *store.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO billing_reversed_invoices (invoice_id, reason, created_at) VALUES (?, ?, ?)
+			ON CONFLICT (invoice_id) DO NOTHING`, invoiceID, reason, tx.Now())
+		return err
+	})
+}
+
+func reversedInvoice(ctx context.Context, tx *store.Tx, invoiceID string) (bool, error) {
+	var n int
+	err := tx.QueryRowContext(ctx, `SELECT count(*) FROM billing_reversed_invoices WHERE invoice_id = ?`, invoiceID).Scan(&n)
+	return n > 0, err
 }
 
 // firstPaidInvoice: no other invoice of the customer was paid with an amount.
@@ -467,6 +533,10 @@ func (s *service) revokeForCharge(ctx context.Context, ch *stripe.Charge, reason
 	inv, err := s.invoiceOfCharge(ctx, ch)
 	if err != nil {
 		s.log.Warn("billing: invoice of a charge", "err", stripeErr(err))
+		return err
+	}
+	// Recorded even without rewards yet: a later invoice.paid grants none.
+	if err := s.markReversed(ctx, inv, reason); err != nil {
 		return err
 	}
 	if s.rewardedInvoice(ctx, inv) {

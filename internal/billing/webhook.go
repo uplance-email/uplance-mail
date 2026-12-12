@@ -193,6 +193,17 @@ func (s *service) handle(ctx context.Context, ev *stripe.Event) error {
 		if err := json.Unmarshal(ev.Data.Raw, &cn); err != nil || cn.Invoice == nil || cn.Amount <= 0 {
 			return nil
 		}
+		// Recorded for our customers even without rewards yet (refreward.go):
+		// a later invoice.paid grants none for this invoice.
+		if cn.Customer != nil {
+			if _, err := customerBy(ctx, s.st.Reader(), "customer_id", cn.Customer.ID); err == nil {
+				if err := s.markReversed(ctx, cn.Invoice.ID, "credit_note"); err != nil {
+					return err
+				}
+			} else if !errors.Is(err, store.ErrNotFound) {
+				return err
+			}
+		}
 		if s.rewardedInvoice(ctx, cn.Invoice.ID) {
 			return s.revokeRewards(ctx, cn.Invoice.ID, "credit_note")
 		}

@@ -906,6 +906,14 @@ for a plan, both sides get one month of Business.
   charge's invoice. If Stripe cannot answer, the event fails and Stripe
   delivers it again (it is not recorded in `billing_events`); the retry is
   idempotent.
+- **Refund before the decision.** Stripe keeps a refunded, credited or
+  charged-back invoice `paid`, so the decision checks the payment itself:
+  no rewards when the invoice has a credit note after payment, a charge of
+  it is refunded (in part) or disputed, or the invoice is in
+  `billing_reversed_invoices` (billing migration 0008). The refund, credit
+  note and lost-dispute webhooks record every invoice of our customers
+  there, rewarded or not, so an `invoice.paid` handled later (a retry after
+  an outage) grants nothing for it.
 
   For both sides, a grant is revoked (ended now) and a credit is reversed
   with a balance transaction of the opposite sign (idempotent), but only

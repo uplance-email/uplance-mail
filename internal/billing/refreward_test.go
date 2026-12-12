@@ -333,3 +333,45 @@ func TestPaidReferralRefundRetriedOnStripeError(t *testing.T) {
 		t.Fatalf("credit not reversed once: %v", b)
 	}
 }
+
+// TestPaidReferralNoRewardOnReversedPayment: an invoice whose payment was
+// refunded before the rewards were decided earns nothing, whether the
+// refund webhook came first (recorded) or only Stripe shows it.
+func TestPaidReferralNoRewardOnReversedPayment(t *testing.T) {
+	e := start(t)
+	bob := e.User("bob@uplance.test", pw)
+	cb := e.Login("bob@uplance.test", pw)
+	e.invite(e.ann.ID, bob.ID, "qualified")
+	cust, sub := e.subscribe(cb, "business", prodBiz)
+	e.f.addInvoice("in_first", cust, sub, 1900)
+	// The refund webhook arrives before invoice.paid is handled.
+	if code := e.event("", "charge.refunded", map[string]any{"id": "ch_first", "object": "charge", "customer": cust,
+		"payment_intent": "pi_in_first", "amount": 1900, "amount_refunded": 1900, "currency": "eur", "refunded": true}); code != http.StatusOK {
+		t.Fatalf("charge.refunded: %d", code)
+	}
+	e.invoicePaid("in_first", cust)
+	if n := e.count(`SELECT count(*) FROM billing_referral_rewards`); n != 0 {
+		t.Fatalf("a refunded invoice earned %d rewards", n)
+	}
+	if got := e.effTier(e.ann.ID); got == "business" {
+		t.Fatal("the inviter got a grant for a refunded invoice")
+	}
+
+	// Carl's refund is only visible in Stripe (its webhook not handled yet).
+	carl := e.User("carl@uplance.test", pw)
+	cc := e.Login("carl@uplance.test", pw)
+	e.invite(e.ann.ID, carl.ID, "qualified")
+	ccust, csub := e.subscribe(cc, "business", prodBiz)
+	e.f.addInvoice("in_carl", ccust, csub, 1900)
+	e.f.mu.Lock()
+	e.f.charges["ch_carl"] = map[string]any{"id": "ch_carl", "object": "charge", "customer": ccust, "payment_intent": "pi_in_carl",
+		"amount": 1900, "amount_refunded": 1900, "currency": "eur", "refunded": true}
+	e.f.mu.Unlock()
+	e.invoicePaid("in_carl", ccust)
+	if n := e.count(`SELECT count(*) FROM billing_referral_rewards`); n != 0 {
+		t.Fatalf("an invoice refunded in Stripe earned %d rewards", n)
+	}
+	if n := e.count(`SELECT count(*) FROM billing_reversed_invoices WHERE invoice_id IN ('in_first', 'in_carl')`); n != 2 {
+		t.Fatalf("%d reversed invoices recorded", n)
+	}
+}
