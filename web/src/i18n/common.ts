@@ -172,7 +172,7 @@ export const en = {
 
   // The account number reminder on every signed-in page
   "termsNotice.title": "Updated terms and privacy policy",
-  "termsNotice.text": "We have updated the terms of use (2 December 2026): new prices for the Business (25 €) and Business Pro (69 €) plans. The free plan and existing contracts are unaffected.",
+  "termsNotice.text": "We have updated the terms of use (12 December 2026): a founding price for the first 50 Business subscriptions, a 14-day Business trial and a month of Business for invitations. They only add advantages; the free plan and existing contracts are unaffected.",
   "termsNotice.terms": "Terms of use",
   "termsNotice.privacy": "Privacy policy",
   "termsNotice.ok": "Got it",
@@ -483,7 +483,7 @@ export const de: Translation<typeof en> = {
   "nav.notBuilt": "Noch nicht fertig",
 
   "termsNotice.title": "Aktualisierte Nutzungsbedingungen und Datenschutzhinweise",
-  "termsNotice.text": "Wir haben die Nutzungsbedingungen aktualisiert (2. Dezember 2026): neue Preise für die Pläne Business (25 €) und Business Pro (69 €). Der kostenlose Plan und bestehende Verträge sind nicht betroffen.",
+  "termsNotice.text": "Wir haben die Nutzungsbedingungen aktualisiert (12. Dezember 2026): Gründerpreis für die ersten 50 Business-Abonnements, Business 14 Tage testen und ein Monat Business für Einladungen. Sie bringen nur Vorteile; der kostenlose Plan und bestehende Verträge sind nicht betroffen.",
   "termsNotice.terms": "Nutzungsbedingungen",
   "termsNotice.privacy": "Datenschutz",
   "termsNotice.ok": "Verstanden",

@@ -881,6 +881,20 @@ await check("terms: version, sections, TKG notice and minimum age match the serv
   assert.equal(Number(go.match(/const MinimumAge = (\d+)/)?.[1]), MINIMUM_AGE);
 });
 
+await check("terms: the one-time terms notice names the date of the current version", () => {
+  // Found in QA of v1.14.0: the terms moved to 2026-12-12.1, but the notice
+  // existing accounts see still announced the 2 December prices.
+  const page = readFileSync(new URL("../src/features/legal/TermsPage.tsx", import.meta.url), "utf8");
+  const common = readFileSync(new URL("../src/i18n/common.ts", import.meta.url), "utf8");
+  const de = page.match(/Stand: ([^·]+?) ·/)?.[1];
+  const en = page.match(/Last updated: ([^·]+?) ·/)?.[1];
+  assert.ok(de && en, "TermsPage.tsx: no date in STAND");
+  const notices = [...common.matchAll(/"termsNotice\.text": "([^"]*)"/g)].map(m => m[1]);
+  assert.equal(notices.length, 2, "termsNotice.text in en and de");
+  assert.ok(notices[0].includes(`(${en})`), `en notice does not name ${en}`);
+  assert.ok(notices[1].includes(`(${de})`), `de notice does not name ${de}`);
+});
+
 // ── auth/SignupPage.tsx: starting Turnstile must not eat the first key ──────
 
 await check("signup: the human check starts in the bubble phase (a capture-phase state change swallows the first character)", () => {
