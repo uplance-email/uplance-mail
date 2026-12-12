@@ -118,8 +118,9 @@ func (s *service) quotaFor(ctx context.Context, acc *access, owner *store.User, 
 	switch {
 	case acc.u.IsAdmin:
 	case owner != nil:
-		// The owner's effective tier: a plan grant (store/grants.go) counts.
-		tier, err = s.st.EffectiveTier(ctx, owner.ID)
+		// The owner's base tier, never a plan grant's (store/grants.go):
+		// mailbox storage comes from the base storage only (poolOf).
+		tier, err = s.st.TierByID(ctx, owner.TierID)
 	case acc.delegated():
 		tier, err = s.platformTier(ctx)
 	}
@@ -153,18 +154,20 @@ func (s *service) quotaFor(ctx context.Context, acc *access, owner *store.User, 
 const defaultMailboxQuota int64 = 1 << 30
 
 // poolOf returns the storage a domain owner shares with the mailboxes on their
-// domains: the owner's tier quota plus the owner's bonus storage (referral
-// program; store/quotabonus.go), which sits in the owner's own quota. 0 =
-// nothing to account (platform domain, exempt caller, admin owner, unlimited
-// tier or owner quota). Domain mailboxes take no part in the referral
-// program, so the quotas under the owner carry no bonus.
+// domains: the owner's base tier quota plus the owner's bonus storage
+// (referral program; store/quotabonus.go), which sits in the owner's own
+// quota. 0 = nothing to account (platform domain, exempt caller, admin owner,
+// unlimited tier or owner quota). Domain mailboxes take no part in the
+// referral program, so the quotas under the owner carry no bonus.
+//
+// A plan grant's storage (trial, referral month: quota_grant_bytes,
+// store/grants.go) is not in the pool: it stays with the owner's own
+// mailbox, so it ends with the grant and never lives on in a mailbox.
 func (s *service) poolOf(ctx context.Context, owner *store.User, exempt bool) (int64, error) {
 	if owner == nil || exempt || owner.IsAdmin || owner.QuotaBytes == 0 {
 		return 0, nil
 	}
-	// The effective tier: while a plan grant applies, its storage is in the
-	// owner's quota (quota_grant_bytes) and in the pool (store/grants.go).
-	tier, err := s.st.EffectiveTier(ctx, owner.ID)
+	tier, err := s.st.TierByID(ctx, owner.TierID)
 	if err != nil || tier.QuotaBytes == 0 {
 		return 0, err
 	}
@@ -173,10 +176,12 @@ func (s *service) poolOf(ctx context.Context, owner *store.User, exempt bool) (i
 
 // allocate checks a requested quota for a new (mu == nil) or existing domain
 // mailbox. Domain mailboxes draw storage from the owner's pool: the quota is
-// taken from the owner's own quota, and the owner's quota plus all quotas of
-// the accounts under the owner never exceed the owner's tier quota. It
-// returns the mailbox quota and the owner's new quota (0 = unchanged).
-// Callers hold s.poolMu.
+// taken from the owner's base storage (own quota less grant storage), and
+// that plus all quotas of the accounts under the owner never exceed the
+// pool. It returns the mailbox quota and the change of the owner's quota
+// (0 = unchanged), which callers apply relatively (store.MovePoolQuota), so
+// a plan grant that starts or ends meanwhile is kept. Callers hold
+// s.poolMu.
 func (s *service) allocate(ctx context.Context, owner *store.User, acc *access, mu *store.User, q int64) (int64, int64, error) {
 	quota, err := s.quotaFor(ctx, acc, owner, q)
 	if err != nil {
@@ -186,9 +191,14 @@ func (s *service) allocate(ctx context.Context, owner *store.User, acc *access, 
 	if err != nil || pool == 0 {
 		return quota, 0, err
 	}
-	free := owner.QuotaBytes - owner.UsedBytes
-	noRoom := httpapi.Invalid(map[string]string{"quotaBytes": "Not enough free storage. Mailboxes on your domains share your plan's " +
-		humanBytes(pool) + " with your own mailbox, which has " + humanBytes(max(free, 0)) + " left to give."})
+	base := owner.QuotaBytes - owner.QuotaGrantBytes
+	free := min(owner.QuotaBytes-owner.UsedBytes, base)
+	msg := "Not enough free storage. Mailboxes on your domains share your plan's " +
+		humanBytes(pool) + " with your own mailbox, which has " + humanBytes(max(free, 0)) + " left to give."
+	if owner.QuotaGrantBytes > 0 {
+		msg += " Storage from a trial or a free month stays with your own mailbox."
+	}
+	noRoom := httpapi.Invalid(map[string]string{"quotaBytes": msg})
 	if q == 0 {
 		if mu != nil {
 			return 0, 0, httpapi.Invalid(map[string]string{"quotaBytes": "Choose a size: the storage comes from your own plan."})
@@ -207,26 +217,39 @@ func (s *service) allocate(ctx context.Context, owner *store.User, acc *access, 
 		return 0, 0, err
 	}
 	if delta := quota - old; delta >= 0 {
-		newOwner := owner.QuotaBytes - delta
-		if newOwner < owner.UsedBytes || newOwner <= 0 {
+		newBase := base - delta
+		if owner.QuotaBytes-delta < owner.UsedBytes || newBase <= 0 {
 			return 0, 0, noRoom
 		}
-		if unlimited || newOwner+others+quota > pool {
+		if unlimited || newBase+others+quota > pool {
 			return 0, 0, httpapi.Invalid(map[string]string{"quotaBytes": "Your plan's " + humanBytes(pool) +
 				" of storage are fully given out. Make other mailboxes smaller first."})
 		}
-		if delta == 0 {
-			return quota, 0, nil
-		}
-		return quota, newOwner, nil
+		return quota, -delta, nil
 	} else {
 		// Shrinking gives the storage back to the owner, within the pool.
-		newOwner := min(owner.QuotaBytes-delta, pool-others-quota)
-		if unlimited || newOwner <= owner.QuotaBytes {
+		newBase := min(base-delta, pool-others-quota)
+		if unlimited || newBase <= base {
 			return quota, 0, nil
 		}
-		return quota, newOwner, nil
+		return quota, newBase - base, nil
 	}
+}
+
+// errPoolChanged: the owner's storage changed while a mailbox quota was
+// being set (store.MovePoolQuota refused); trying again works.
+var errPoolChanged = httpapi.Conflict("pool_changed", "Your storage changed meanwhile. Try again.")
+
+// movePool applies an allocation (store.MovePoolQuota).
+func (s *service) movePool(ctx context.Context, ownerID, delta, mailboxID, quota int64) error {
+	if s.beforePoolWrite != nil {
+		s.beforePoolWrite()
+	}
+	err := s.st.MovePoolQuota(ctx, ownerID, delta, mailboxID, quota)
+	if errors.Is(err, store.ErrQuotaExceeded) {
+		return errPoolChanged
+	}
+	return err
 }
 
 // release gives the quota of a deleted domain mailbox back to the owner.
@@ -240,8 +263,9 @@ func (s *service) release(ctx context.Context, owner, mu *store.User) {
 	if err != nil || unlimited {
 		return
 	}
-	if n := min(owner.QuotaBytes+mu.QuotaBytes, pool-others); n > owner.QuotaBytes {
-		if err := s.st.UpdateUser(ctx, owner.ID, store.UserUpdate{QuotaBytes: &n}); err != nil {
+	base := owner.QuotaBytes - owner.QuotaGrantBytes
+	if n := min(base+mu.QuotaBytes, pool-others); n > base {
+		if err := s.movePool(ctx, owner.ID, n-base, 0, 0); err != nil {
 			s.a.Log.Warn("domains: give back quota", "owner", owner.ID, "err", err)
 		}
 	}
@@ -378,21 +402,29 @@ func (s *service) createMailbox(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
-	quota, ownerQuota, err := s.allocate(ctx, owner, acc, nil, in.QuotaBytes)
+	quota, ownerDelta, err := s.allocate(ctx, owner, acc, nil, in.QuotaBytes)
 	if err != nil {
 		return err
 	}
 	p.QuotaBytes = quota
-	if ownerQuota != 0 {
-		if err := s.st.UpdateUser(ctx, owner.ID, store.UserUpdate{QuotaBytes: &ownerQuota}); err != nil {
+	// Relative changes only (store.MovePoolQuota): taking the storage and,
+	// on failure, giving it back never overwrites a grant change made
+	// meanwhile.
+	giveBack := func() {
+		if ownerDelta != 0 {
+			if err := s.st.MovePoolQuota(ctx, owner.ID, -ownerDelta, 0, 0); err != nil {
+				s.a.Log.Warn("domains: give back quota", "owner", owner.ID, "err", err)
+			}
+		}
+	}
+	if ownerDelta != 0 {
+		if err := s.movePool(ctx, owner.ID, ownerDelta, 0, 0); err != nil {
 			return err
 		}
 	}
 	nu, err := s.st.CreateUser(ctx, p)
 	if err != nil {
-		if ownerQuota != 0 {
-			_ = s.st.UpdateUser(ctx, owner.ID, store.UserUpdate{QuotaBytes: &owner.QuotaBytes})
-		}
+		giveBack()
 		if errors.Is(err, store.ErrExists) {
 			return httpapi.Invalid(map[string]string{"localPart": "This address is already taken."})
 		}
@@ -401,9 +433,7 @@ func (s *service) createMailbox(w http.ResponseWriter, r *http.Request) error {
 	link, err := s.firstCredential(ctx, nu, byPassword, in.Password)
 	if err != nil {
 		// The account is gone again: so is the storage it took.
-		if ownerQuota != 0 {
-			_ = s.st.UpdateUser(ctx, owner.ID, store.UserUpdate{QuotaBytes: &owner.QuotaBytes})
-		}
+		giveBack()
 		if errors.Is(err, store.ErrSetupDone) {
 			return errAlreadySetUp
 		}
@@ -580,7 +610,7 @@ func (s *service) updateMailbox(w http.ResponseWriter, r *http.Request) error {
 		up.DisplayName = &n
 	}
 	var owner *store.User
-	var ownerQuota int64
+	var ownerDelta, newQuota int64
 	if in.QuotaBytes != nil {
 		if mu.ID == d.OwnerUserID && !u.IsAdmin {
 			return httpapi.BadRequest("self", "Your own storage comes with your plan.")
@@ -590,14 +620,17 @@ func (s *service) updateMailbox(w http.ResponseWriter, r *http.Request) error {
 		if owner, err = s.owner(ctx, d); err != nil {
 			return err
 		}
-		q, oq, err := s.allocate(ctx, owner, acc, mu, *in.QuotaBytes)
+		q, od, err := s.allocate(ctx, owner, acc, mu, *in.QuotaBytes)
 		if err != nil {
 			return err
 		}
 		if q == store.QuotaUnlimited {
 			q = 0
 		}
-		up.QuotaBytes, ownerQuota = &q, oq
+		newQuota, ownerDelta = q, od
+		if od == 0 {
+			up.QuotaBytes = &q
+		}
 	}
 	if in.Suspended != nil {
 		if mu.ID == u.ID {
@@ -609,26 +642,22 @@ func (s *service) updateMailbox(w http.ResponseWriter, r *http.Request) error {
 		}
 		up.Status = &st
 	}
-	// Storage moves between owner and mailbox: shrink the giver first.
-	if ownerQuota != 0 && ownerQuota < owner.QuotaBytes {
-		if err := s.st.UpdateUser(ctx, owner.ID, store.UserUpdate{QuotaBytes: &ownerQuota}); err != nil {
+	// Storage moves between owner and mailbox in one transaction, the
+	// owner's side relative to the stored quota (store.MovePoolQuota).
+	if ownerDelta != 0 {
+		if err := s.movePool(ctx, owner.ID, ownerDelta, mu.ID, newQuota); err != nil {
 			return err
 		}
 	}
 	if err := s.st.UpdateUser(ctx, mu.ID, up); err != nil {
 		return err
 	}
-	if ownerQuota != 0 && ownerQuota > owner.QuotaBytes {
-		if err := s.st.UpdateUser(ctx, owner.ID, store.UserUpdate{QuotaBytes: &ownerQuota}); err != nil {
-			return err
-		}
-	}
 	if in.Suspended != nil && *in.Suspended {
 		_ = s.st.DeleteUserSessions(ctx, mu.ID, "")
 	}
 	detail := map[string]any{}
-	if up.QuotaBytes != nil {
-		detail["quotaBytes"] = *up.QuotaBytes
+	if in.QuotaBytes != nil {
+		detail["quotaBytes"] = newQuota
 	}
 	if in.Suspended != nil {
 		detail["suspended"] = *in.Suspended

@@ -162,7 +162,10 @@ type service struct {
 
 	verifyMu sync.Mutex // serializes "who verified a name first" (domains row vs. claims)
 	poolMu   sync.Mutex // serializes storage pool changes (owner quota vs. domain mailboxes)
-	dkimMu   sync.Mutex // serializes DKIM rotation steps (dkimrotate.go)
+	// beforePoolWrite runs just before a pool change is written (tests:
+	// a grant that starts or ends between the read and the write).
+	beforePoolWrite func()
+	dkimMu          sync.Mutex // serializes DKIM rotation steps (dkimrotate.go)
 
 	certNames tlsprov.ExtraNames // native HTTPS: gets the mta-sts hosts (mtasts.go); nil behind a proxy
 }

@@ -23,3 +23,7 @@ func SetNow(f func() time.Time) { current.now = f }
 // DKIMMaintainNow runs one pass of the DKIM housekeeping (retire keys whose
 // grace period ended, remind about old keys).
 func DKIMMaintainNow(ctx context.Context) { current.dkimMaintain(ctx) }
+
+// SetBeforePoolWrite makes the running app's domains service call f just
+// before it writes a storage pool change (nil = nothing).
+func SetBeforePoolWrite(f func()) { current.beforePoolWrite = f }

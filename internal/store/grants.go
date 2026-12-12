@@ -202,7 +202,9 @@ func (tx *Tx) LatestGrantEnd(ctx context.Context, userID, tierID int64, now time
 // has no quota), else 0, and quota_bytes moves by the change. Taking grant
 // storage back never leaves quota_bytes at 0 (which means unlimited): an
 // account whose storage was handed to its team mailboxes keeps 1 byte, i.e.
-// is over quota like any account after a downgrade.
+// is over quota like any account after a downgrade. Grant storage is never
+// given to the mailboxes on the account's domains (MovePoolQuota); what was
+// given before that rule is taken back from them (takeBackGivenGrant).
 func (tx *Tx) RefreshGrantQuota(ctx context.Context, userID int64, now time.Time) error {
 	var quota, gb, baseID, baseQuota int64
 	if err := tx.QueryRowContext(ctx, `SELECT u.quota_bytes, u.quota_grant_bytes, u.tier_id, t.quota_bytes
@@ -228,10 +230,84 @@ func (tx *Tx) RefreshGrantQuota(ctx context.Context, userID int64, now time.Time
 	next := quota
 	if quota > 0 {
 		next = max(quota+d, 1)
+		if short := 1 - (quota + d); short > 0 {
+			if err := tx.takeBackGivenGrant(ctx, userID, short); err != nil {
+				return err
+			}
+		}
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE users SET quota_grant_bytes = ?, quota_bytes = ?, updated_at = ? WHERE id = ?`,
 		want, next, tx.Now(), userID)
 	return err
+}
+
+// MovePoolQuota moves storage between a domain owner and one of the
+// mailboxes on the owner's domains (the domains storage pool), in one
+// transaction: the owner's quota_bytes changes by ownerDelta, relative to
+// the stored value, so a plan grant that starts or ends meanwhile
+// (RefreshGrantQuota, which moves quota_bytes and quota_grant_bytes
+// together) is never overwritten; and when mailboxID is not 0, that
+// mailbox's quota becomes mailboxQuota. Storage is only ever given out of
+// the owner's base storage (quota_bytes - quota_grant_bytes: the base
+// tier's quota plus the bonus, less what was given out already), never out
+// of a grant's: taking it must leave that above 0, else ErrQuotaExceeded
+// and nothing changes. An owner without a quota (unlimited) has no pool.
+func (s *Store) MovePoolQuota(ctx context.Context, ownerID, ownerDelta, mailboxID, mailboxQuota int64) error {
+	return s.Write(ctx, func(tx *Tx) error {
+		if ownerDelta != 0 {
+			res, err := tx.ExecContext(ctx, `UPDATE users SET quota_bytes = quota_bytes + ?1, updated_at = ?2
+				WHERE id = ?3 AND quota_bytes > 0 AND (?1 >= 0 OR quota_bytes - quota_grant_bytes + ?1 > 0)`,
+				ownerDelta, tx.Now(), ownerID)
+			if err != nil {
+				return err
+			}
+			if n, _ := res.RowsAffected(); n == 0 {
+				return ErrQuotaExceeded
+			}
+		}
+		if mailboxID != 0 {
+			res, err := tx.ExecContext(ctx, `UPDATE users SET quota_bytes = ?, updated_at = ? WHERE id = ?`, mailboxQuota, tx.Now(), mailboxID)
+			if err != nil {
+				return err
+			}
+			if n, _ := res.RowsAffected(); n == 0 {
+				return ErrNotFound
+			}
+		}
+		return nil
+	})
+}
+
+// takeBackGivenGrant handles grant storage that was handed to the mailboxes
+// on the owner's domains (possible in v1.14.0, where the pool counted
+// the grant): when the grant's storage is taken back, short bytes more than
+// the owner's own quota holds. They are taken from those mailboxes'
+// quotas, the largest first, never below 1 byte (0 would mean unlimited):
+// nothing is deleted, a mailbox may be over its quota, as after a
+// downgrade. So no grant storage outlives the grant in a mailbox.
+func (tx *Tx) takeBackGivenGrant(ctx context.Context, ownerID, short int64) error {
+	type mb struct{ id, quota int64 }
+	list, err := queryAll(ctx, tx, func(row interface{ Scan(...any) error }) (*mb, error) {
+		var m mb
+		return &m, row.Scan(&m.id, &m.quota)
+	}, `SELECT u.id, u.quota_bytes FROM users u WHERE u.id <> ?1 AND u.quota_bytes > 1 AND u.id IN (
+		SELECT a.user_id FROM addresses a JOIN domains d ON d.id = a.domain_id
+		 WHERE d.kind = 'user' AND d.owner_user_id = ?1 AND a.kind = 'mailbox' AND a.user_id IS NOT NULL)
+		ORDER BY u.quota_bytes DESC, u.id`, ownerID)
+	if err != nil {
+		return err
+	}
+	for _, m := range list {
+		if short <= 0 {
+			break
+		}
+		take := min(short, m.quota-1)
+		if _, err := tx.ExecContext(ctx, `UPDATE users SET quota_bytes = quota_bytes - ?, updated_at = ? WHERE id = ?`, take, tx.Now(), m.id); err != nil {
+			return err
+		}
+		short -= take
+	}
+	return nil
 }
 
 // SyncGrantQuotas runs RefreshGrantQuota for every account whose grant

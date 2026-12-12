@@ -785,7 +785,7 @@ or an administrator (`tier_grants`, core migration 0018; source `trial`,
   the largest storage quota wins, so grants never add up.
 - **One function.** Every reader of tier limits goes through
   `store.EffectiveTier` / `EffectiveTierID` / `EffectiveTierAt` (Store and Tx):
-  domains, aliases, booking pages, mailbox quotas and pools of a domain, and
+  domains, aliases, booking pages, the mailbox count of a domain, and
   `UserLimits`. Tests are in `internal/store/grants_test.go`.
 - **Sending never follows a grant.** `UserLimits` takes the sending limits
   (per hour, per day, recipients) and the send pool from the base tier only.
@@ -798,6 +798,20 @@ or an administrator (`tier_grants`, core migration 0018; source `trial`,
   `SyncGrantQuotas`. That is all that happens at expiry: the grant ends, and
   nothing else is changed or deleted. Over the limit after the end, the
   account behaves as after a downgrade.
+- **Domain mailboxes get no grant storage.** The storage an owner shares
+  with the mailboxes on their domains (the pool) is the base tier's quota
+  plus the bonus, never the grant's: a mailbox quota is taken only from the
+  owner's base storage (`quota_bytes - quota_grant_bytes`), so the grant's
+  storage stays with the owner and ends with the grant. Grant storage that
+  v1.14.0 let an owner hand to a mailbox is taken back from those mailbox
+  quotas when the grant ends (largest first, never below 1 byte; nothing
+  deleted, a mailbox may be over quota as after a downgrade). The counts
+  (domains, mailboxes) still follow the grant; what exists stays.
+- **Pool writes are relative.** The domains code changes the owner's quota
+  only by a difference (`store.MovePoolQuota`, one transaction together
+  with the mailbox's quota), never by writing back a value it read, so a
+  grant that starts or ends at the same moment is never overwritten
+  (`TestDomainPoolGrantRace`).
 - **Chains.** A new referral month starts when the last running grant of
   the same tier ends (`LatestGrantEnd`), so months queue up instead of
   overlapping.
