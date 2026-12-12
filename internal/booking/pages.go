@@ -379,7 +379,7 @@ func (s *service) pageDTO(p *page, overLimit bool, upcoming int) PageDTO {
 
 // userPages lists the user's pages (oldest first) with their DTOs.
 func (s *service) userPages(ctx context.Context, u *store.User) ([]PageDTO, int64, error) {
-	max, err := MaxPages(ctx, s.st, u.TierID)
+	max, err := UserMaxPages(ctx, s.st, u.ID)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -432,8 +432,8 @@ func (s *service) upcomingCounts(ctx context.Context, userID int64) (map[int64]i
 
 // overLimit reports whether the page is beyond its owner's plan limit: the
 // oldest pages count first.
-func overLimit(ctx context.Context, st *store.Store, q queryer, p *page, tierID int64) (bool, error) {
-	max, err := MaxPages(ctx, st, tierID)
+func overLimit(ctx context.Context, st *store.Store, q queryer, p *page) (bool, error) {
+	max, err := UserMaxPages(ctx, st, p.UserID)
 	if err != nil || max < 0 {
 		return false, err
 	}
@@ -534,7 +534,7 @@ func (s *service) addPage(ctx context.Context, u *store.User, in *PageInput) (in
 	} else if err != nil {
 		return 0, err
 	}
-	max, err := MaxPages(ctx, s.st, u.TierID)
+	max, err := UserMaxPages(ctx, s.st, u.ID)
 	if err != nil {
 		return 0, err
 	}

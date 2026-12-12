@@ -38,7 +38,10 @@ type UserDTO struct {
 	QuotaBytes             int64  `json:"quotaBytes"`
 	// QuotaBonusBytes: bonus storage inside quotaBytes (referral program);
 	// PATCH quotaBytes sets the base, the bonus comes on top.
-	QuotaBonusBytes int64      `json:"quotaBonusBytes"`
+	QuotaBonusBytes int64 `json:"quotaBonusBytes"`
+	// QuotaGrantBytes: storage a plan grant (trial, referral month) adds
+	// inside quotaBytes while it applies (store/grants.go); not part of the base.
+	QuotaGrantBytes int64      `json:"quotaGrantBytes"`
 	UsedBytes       int64      `json:"usedBytes"`
 	TierID          int64      `json:"tierId"`
 	TierName        string     `json:"tierName"`
@@ -72,7 +75,7 @@ func ms(v int64) time.Time {
 	return time.UnixMilli(v).UTC()
 }
 
-const userSelect = `SELECT u.id, u.email, u.display_name, u.is_admin, u.status, u.quota_bytes, u.quota_bonus_bytes, u.used_bytes, u.tier_id,
+const userSelect = `SELECT u.id, u.email, u.display_name, u.is_admin, u.status, u.quota_bytes, u.quota_bonus_bytes, u.quota_grant_bytes, u.used_bytes, u.tier_id,
 	COALESCE(t.name, ''), u.send_per_hour, u.send_per_day, u.created_at, u.last_login_at,
 	u.account_number, u.account_number_confirmed_at, u.staff_role,
 	EXISTS(SELECT 1 FROM user_keys k WHERE k.user_id = u.id AND k.active = 1),
@@ -83,7 +86,7 @@ func scanUser(row interface{ Scan(...any) error }) (*UserDTO, error) {
 	var u UserDTO
 	var ph, pd sql.NullInt64
 	var created, login, confirmed int64
-	if err := row.Scan(&u.ID, &u.Email, &u.DisplayName, &u.IsAdmin, &u.Status, &u.QuotaBytes, &u.QuotaBonusBytes, &u.UsedBytes, &u.TierID,
+	if err := row.Scan(&u.ID, &u.Email, &u.DisplayName, &u.IsAdmin, &u.Status, &u.QuotaBytes, &u.QuotaBonusBytes, &u.QuotaGrantBytes, &u.UsedBytes, &u.TierID,
 		&u.TierName, &ph, &pd, &created, &login, &u.AccountNumber, &confirmed, &u.StaffRole, &u.Encrypted, &u.SetupPending); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, store.ErrNotFound

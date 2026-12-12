@@ -21,14 +21,15 @@ import (
 // 0, which would mean unlimited): the part that cannot be taken back stays
 // with the account. Returns the bytes actually added (negative: taken back).
 func (tx *Tx) AddQuotaBonus(ctx context.Context, userID, delta int64) (int64, error) {
-	var quota, bonus, used int64
-	if err := tx.QueryRowContext(ctx, `SELECT quota_bytes, quota_bonus_bytes, used_bytes FROM users WHERE id = ?`, userID).
-		Scan(&quota, &bonus, &used); err != nil {
+	var quota, bonus, grant, used int64
+	if err := tx.QueryRowContext(ctx, `SELECT quota_bytes, quota_bonus_bytes, quota_grant_bytes, used_bytes FROM users WHERE id = ?`, userID).
+		Scan(&quota, &bonus, &grant, &used); err != nil {
 		return 0, notFound(err)
 	}
 	next := max(bonus+delta, 0)
 	if delta < 0 && quota > 0 {
-		base := quota - bonus
+		// A plan grant's storage (grants.go) is not the base: it can end.
+		base := quota - bonus - grant
 		// The least bonus that keeps the quota at or above the usage (and
 		// above 0), never more than the bonus there is.
 		keep := min(bonus, max(max(used, 1)-base, 0))

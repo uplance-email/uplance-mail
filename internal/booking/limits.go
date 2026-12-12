@@ -65,3 +65,14 @@ func MaxPages(ctx context.Context, st *store.Store, tierID int64) (int64, error)
 	}
 	return n, err
 }
+
+// UserMaxPages is the booking-page limit of a user: that of their effective
+// tier, which a plan grant may raise (store/grants.go). After the grant ends
+// the pages beyond the limit stay but take no bookings (overLimit).
+func UserMaxPages(ctx context.Context, st *store.Store, userID int64) (int64, error) {
+	tierID, err := st.EffectiveTierID(ctx, userID)
+	if err != nil {
+		return 0, err
+	}
+	return MaxPages(ctx, st, tierID)
+}
