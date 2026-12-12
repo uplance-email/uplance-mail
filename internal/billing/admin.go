@@ -195,8 +195,12 @@ type OverviewDTO struct {
 		Canceled int64 `json:"canceled"`
 	} `json:"subscriptions"`
 	// Voluntary support payments of the last 30 days (support.go).
-	Support  SupportOverviewDTO `json:"support"`
-	Problems []string           `json:"problems"`
+	Support SupportOverviewDTO `json:"support"`
+	// Founding places (founding.go): the counts, and the founding prices
+	// (empty while setup-catalog has not made them: no founding offer).
+	Founding       FoundingCounts `json:"founding"`
+	FoundingPrices []PriceDTO     `json:"foundingPrices"`
+	Problems       []string       `json:"problems"`
 }
 
 // OverviewPlanDTO is one configured plan.
@@ -217,9 +221,19 @@ func (s *service) adminOverview(w http.ResponseWriter, r *http.Request) error {
 	if r.URL.Query().Get("refresh") == "1" {
 		s.cat.forget()
 	}
-	prices, ok := s.cat.get(ctx)
+	prices, founding, ok := s.cat.getAll(ctx)
 	if !ok {
 		out.Problems = append(out.Problems, "Prices cannot be read from Stripe right now (API key, permissions or network).")
+	}
+	var err error
+	if out.Founding, err = foundingCounts(ctx, s.st.Reader()); err != nil {
+		return err
+	}
+	out.FoundingPrices = []PriceDTO{}
+	for _, iv := range []string{IntervalMonth, IntervalYear} {
+		if p, found := founding[iv]; found {
+			out.FoundingPrices = append(out.FoundingPrices, PriceDTO{Interval: iv, Amount: p.Amount, Currency: p.Currency})
+		}
 	}
 	for _, p := range s.cfg.plans {
 		dto := OverviewPlanDTO{Plan: p.Key, ProductID: p.ProductID, Prices: []PriceDTO{}}

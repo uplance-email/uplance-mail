@@ -38,10 +38,13 @@ type planPrice struct {
 type catalog struct {
 	s *service
 
-	mu      sync.Mutex
-	prices  map[string][]planPrice // plan key → one price per interval
-	fetched time.Time              // last successful refresh
-	failed  time.Time              // last failed refresh
+	mu     sync.Mutex
+	prices map[string][]planPrice // plan key → one price per interval
+	// founding are the founding prices of FoundingPlan by interval
+	// (founding.go); empty while setup-catalog has not made them.
+	founding map[string]planPrice
+	fetched  time.Time // last successful refresh
+	failed   time.Time // last failed refresh
 
 	// The support product (support.go): whether it exists and is active.
 	supportOK      bool
@@ -56,54 +59,71 @@ func LookupKey(plan, interval string) string { return "uplance_" + plan + "_" + 
 // false when Stripe could not be reached and nothing recent enough is
 // cached.
 func (c *catalog) get(ctx context.Context) (map[string][]planPrice, bool) {
+	prices, _, ok := c.getAll(ctx)
+	return prices, ok
+}
+
+// getAll is get with the founding prices.
+func (c *catalog) getAll(ctx context.Context) (map[string][]planPrice, map[string]planPrice, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	now := c.s.now()
 	fresh := !c.fetched.IsZero() && now.Sub(c.fetched) < catalogTTL
 	if !fresh && now.Sub(c.failed) >= catalogRetry {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
-		prices, err := c.load(ctx)
+		prices, founding, err := c.load(ctx)
 		cancel()
 		if err != nil {
 			c.failed = now
 			c.s.log.Warn("billing: cannot read prices from Stripe", "err", stripeErr(err))
 		} else {
-			c.prices, c.fetched = prices, now
+			c.prices, c.founding, c.fetched = prices, founding, now
 		}
 	}
 	if c.fetched.IsZero() || now.Sub(c.fetched) > catalogStale {
-		return nil, false
+		return nil, nil, false
 	}
-	return c.prices, true
+	return c.prices, c.founding, true
 }
 
 // forget drops the cache (the admin view's "refresh" and tests).
 func (c *catalog) forget() {
 	c.mu.Lock()
-	c.prices, c.fetched, c.failed = nil, time.Time{}, time.Time{}
+	c.prices, c.founding, c.fetched, c.failed = nil, nil, time.Time{}, time.Time{}
 	c.supportOK, c.supportFetched, c.supportFailed = false, time.Time{}, time.Time{}
 	c.mu.Unlock()
 }
 
-func (c *catalog) load(ctx context.Context) (map[string][]planPrice, error) {
+func (c *catalog) load(ctx context.Context) (map[string][]planPrice, map[string]planPrice, error) {
 	// First by lookup key (uplance_<plan>_monthly|yearly, one call for all
-	// plans); a plan whose product has prices without our keys (made by
-	// hand in the Dashboard) is listed by product instead.
+	// plans, with the founding prices); a plan whose product has prices
+	// without our keys (made by hand in the Dashboard) is listed by product
+	// instead.
 	byKey := map[string][]planPrice{}
+	founding := map[string]planPrice{}
 	params := &stripe.PriceListParams{Active: stripe.Bool(true)}
 	for _, p := range c.s.cfg.plans {
 		for _, iv := range []string{IntervalMonth, IntervalYear} {
 			params.LookupKeys = append(params.LookupKeys, stripe.String(LookupKey(p.Key, iv)))
 		}
 	}
+	for _, iv := range []string{IntervalMonth, IntervalYear} {
+		params.LookupKeys = append(params.LookupKeys, stripe.String(FoundingLookupKey(iv)))
+	}
 	params.Limit = stripe.Int64(100)
 	for pr, err := range c.s.sc.V1Prices.List(ctx, params).All(ctx) {
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if pp, ok := usablePrice(pr); ok && pr.Product != nil {
-			if plan := c.s.cfg.planOfProduct(pr.Product.ID); plan != "" && pp.LookupKey == LookupKey(plan, pp.Interval) {
+			plan := c.s.cfg.planOfProduct(pr.Product.ID)
+			switch {
+			case plan == "":
+			case pp.LookupKey == LookupKey(plan, pp.Interval):
 				byKey[plan] = append(byKey[plan], pp)
+			case plan == FoundingPlan && pp.LookupKey == FoundingLookupKey(pp.Interval):
+				pp.Plan = plan
+				founding[pp.Interval] = pp
 			}
 		}
 	}
@@ -119,15 +139,16 @@ func (c *catalog) load(ctx context.Context) (map[string][]planPrice, error) {
 		var all []planPrice
 		for pr, err := range c.s.sc.V1Prices.List(ctx, params).All(ctx) {
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
-			if pp, ok := usablePrice(pr); ok {
+			// The founding prices are never a plan's normal price.
+			if pp, ok := usablePrice(pr); ok && !isFoundingKey(pp.LookupKey) {
 				all = append(all, pp)
 			}
 		}
 		out[p.Key] = pickPrices(p.Key, all)
 	}
-	return out, nil
+	return out, founding, nil
 }
 
 // usablePrice keeps active monthly and yearly prices of a fixed amount.
@@ -252,6 +273,9 @@ type PlansDTO struct {
 	PayOrigin string `json:"payOrigin"`
 	// Sales is the contact for a custom plan (sales.go), also while billing is off.
 	Sales SalesDTO `json:"sales"`
+	// Founding is the founding offer for Business (founding.go): the
+	// prices and the places left; nil while there are no founding prices.
+	Founding *FoundingDTO `json:"founding"`
 }
 
 func (s *service) plans(w http.ResponseWriter, r *http.Request) error {
@@ -274,8 +298,11 @@ func (s *service) plans(w http.ResponseWriter, r *http.Request) error {
 		return nil
 	}
 	out.PayOrigin = s.cfg.payOrigin
-	prices, ok := s.cat.get(ctx)
+	prices, founding, ok := s.cat.getAll(ctx)
 	out.PricesAvailable = ok
+	if out.Founding, err = s.foundingOffer(ctx, founding); err != nil {
+		return err
+	}
 	for _, p := range s.cfg.plans {
 		t, err := s.st.TierByName(ctx, p.Key)
 		if errors.Is(err, store.ErrNotFound) {

@@ -23,11 +23,17 @@ type CatalogPlan struct {
 	Name      string // shown on Checkout, invoices and the portal
 	Monthly   int64  // cents
 	Yearly    int64
+	// FoundingMonthly and FoundingYearly (cents, 0 = none) are the founding
+	// prices (founding.go) on the same product, lookup keys
+	// uplance_<plan>_founding_monthly|yearly. Only FoundingPlan has them.
+	FoundingMonthly int64
+	FoundingYearly  int64
 }
 
 // DefaultCatalog is the owner's price list (docs/BILLING.md).
 var DefaultCatalog = []CatalogPlan{
-	{Key: "business", ProductID: "uplance_business", Name: "Uplance Mail Business", Monthly: 2500, Yearly: 25000},
+	{Key: "business", ProductID: "uplance_business", Name: "Uplance Mail Business", Monthly: 2500, Yearly: 25000,
+		FoundingMonthly: 1500, FoundingYearly: 15000},
 	{Key: "business_pro", ProductID: "uplance_business_pro", Name: "Uplance Mail Business Pro", Monthly: 6900, Yearly: 69000},
 }
 
@@ -70,7 +76,19 @@ func SetupCatalog(ctx context.Context, sc *stripe.Client, plans []CatalogPlan, o
 			interval string
 			amount   int64
 		}{{IntervalMonth, p.Monthly}, {IntervalYear, p.Yearly}} {
-			if err := setupPrice(ctx, sc, p, iv.interval, iv.amount, opt, out); err != nil {
+			if err := setupPrice(ctx, sc, p, LookupKey(p.Key, iv.interval), p.Name, iv.interval, iv.amount, opt, out); err != nil {
+				return "", err
+			}
+		}
+		// The founding prices: a key of their own, never a plan's normal price.
+		for _, iv := range []struct {
+			interval string
+			amount   int64
+		}{{IntervalMonth, p.FoundingMonthly}, {IntervalYear, p.FoundingYearly}} {
+			if iv.amount <= 0 || p.Key != FoundingPlan {
+				continue
+			}
+			if err := setupPrice(ctx, sc, p, FoundingLookupKey(iv.interval), p.Name+" Founding", iv.interval, iv.amount, opt, out); err != nil {
 				return "", err
 			}
 		}
@@ -79,8 +97,7 @@ func SetupCatalog(ctx context.Context, sc *stripe.Client, plans []CatalogPlan, o
 	return EnvPlans + "=" + strings.Join(pairs, ";"), nil
 }
 
-func setupPrice(ctx context.Context, sc *stripe.Client, p CatalogPlan, interval string, amount int64, opt SetupOptions, out io.Writer) error {
-	lk := LookupKey(p.Key, interval)
+func setupPrice(ctx context.Context, sc *stripe.Client, p CatalogPlan, lk, name, interval string, amount int64, opt SetupOptions, out io.Writer) error {
 	params := &stripe.PriceListParams{LookupKeys: []*string{stripe.String(lk)}, Active: stripe.Bool(true)}
 	params.Limit = stripe.Int64(10)
 	params.Single = true
@@ -114,7 +131,7 @@ func setupPrice(ctx context.Context, sc *stripe.Client, p CatalogPlan, interval 
 		Product: stripe.String(p.ProductID), Currency: stripe.String("eur"), UnitAmount: stripe.Int64(amount),
 		Recurring: &stripe.PriceCreateRecurringParams{Interval: stripe.String(interval)},
 		LookupKey: stripe.String(lk),
-		Nickname:  stripe.String(p.Name + " (" + interval + "ly)"),
+		Nickname:  stripe.String(name + " (" + interval + "ly)"),
 		// tax_behavior stays unspecified, as in the sandbox: no tax is
 		// collected (§ 19 UStG). Stripe lets it be set once later, should
 		// Stripe Tax ever be switched on.

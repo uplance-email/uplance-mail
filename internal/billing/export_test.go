@@ -46,3 +46,26 @@ func SetGlobalDeclarationLimit(max int) func() {
 	declarationGlobalLimit.Max = max
 	return func() { declarationGlobalLimit = old }
 }
+
+// SetFoundingLimit lowers the number of founding places; it returns the restore.
+func SetFoundingLimit(n int) func() {
+	old := foundingLimit
+	foundingLimit = n
+	return func() { foundingLimit = old }
+}
+
+// ProcessFoundingReservations runs the worker's settling of expired founding reservations now.
+func ProcessFoundingReservations(a *app.App) {
+	svc(a).processFoundingReservations(context.Background())
+}
+
+// ReserveFounding reserves a founding place for a checkout token (the race test).
+func ReserveFounding(a *app.App, uid int64, token string) (bool, error) {
+	s := svc(a)
+	return s.reserveFounding(context.Background(), uid, token, IntervalMonth, s.now().Add(time.Hour))
+}
+
+// FoundingCountsOf are the founding places by state.
+func FoundingCountsOf(a *app.App) (FoundingCounts, error) {
+	return foundingCounts(context.Background(), svc(a).st.Reader())
+}

@@ -29,7 +29,8 @@ func (s *service) needsYearlyTail(r *subRow) bool {
 // Failures are logged and told to the admins, never fatal for the sync: the
 // tier must still follow the subscription; the next event tries again.
 func (s *service) ensureYearlyTail(ctx context.Context, uid int64, r *subRow) {
-	monthly, ok, err := s.cat.price(ctx, r.Plan, IntervalMonth)
+	// A founding subscription continues at the founding monthly price.
+	monthly, ok, err := s.priceFor(ctx, r, r.Plan, IntervalMonth)
 	if err != nil || !ok {
 		s.log.Warn("billing: no monthly price for the yearly plan's continuation", "plan", r.Plan)
 		s.attention(ctx, uid, "A yearly subscription ("+r.ID+") could not be set to continue monthly after its first year: the plan \""+

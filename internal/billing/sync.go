@@ -312,6 +312,9 @@ func (s *service) apply(ctx context.Context, uid int64, subs []subRow) error {
 	if desired == "" && len(subs) > 0 {
 		status = subs[0].Status
 	}
+	// The founding prices, to notice a founding subscription moved to
+	// another price (nil while Stripe cannot be read: nothing ends then).
+	_, founding, _ := s.cat.getAll(ctx)
 	var notice string
 	err := s.st.Write(ctx, func(tx *store.Tx) error {
 		notice = ""
@@ -331,6 +334,9 @@ func (s *service) apply(ctx context.Context, uid int64, subs []subRow) error {
 				r.ItemID, r.Amount, r.Currency, r.PendingUpdate, r.ScheduleID, r.ScheduledPlan, r.ScheduledInterval, r.ScheduledAt, r.StartedAt, r.PeriodStart); err != nil {
 				return err
 			}
+		}
+		if err := s.settleFounding(ctx, tx, subs, founding); err != nil {
+			return err
 		}
 		var err error
 		// The contract confirmation comes first (§ 312f Abs. 2 BGB: before

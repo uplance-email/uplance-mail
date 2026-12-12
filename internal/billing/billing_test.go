@@ -1323,7 +1323,7 @@ func TestSetupCatalog(t *testing.T) {
 	if line != billing.EnvPlans+"=business=uplance_business;business_pro=uplance_business_pro" {
 		t.Errorf("line %q", line)
 	}
-	if f.count("POST /v1/products") != 2 || f.count("POST /v1/prices") != 4 {
+	if f.count("POST /v1/products") != 2 || f.count("POST /v1/prices") != 6 {
 		t.Fatalf("created %d products %d prices\n%s", f.count("POST /v1/products"), f.count("POST /v1/prices"), out.String())
 	}
 	for _, c := range f.callsTo("POST /v1/products") {
@@ -1340,7 +1340,7 @@ func TestSetupCatalog(t *testing.T) {
 	for _, c := range f.callsTo("POST /v1/prices") {
 		amounts[c.Form.Get("lookup_key")] = c.Form.Get("unit_amount") + "/" + c.Form.Get("recurring[interval]")
 	}
-	if fmt.Sprint(amounts) != "map[uplance_business_monthly:2500/month uplance_business_pro_monthly:6900/month uplance_business_pro_yearly:69000/year uplance_business_yearly:25000/year]" {
+	if fmt.Sprint(amounts) != "map[uplance_business_founding_monthly:1500/month uplance_business_founding_yearly:15000/year uplance_business_monthly:2500/month uplance_business_pro_monthly:6900/month uplance_business_pro_yearly:69000/year uplance_business_yearly:25000/year]" {
 		t.Errorf("amounts %v", amounts)
 	}
 	// Idempotent.
@@ -1348,7 +1348,7 @@ func TestSetupCatalog(t *testing.T) {
 	if _, err := billing.SetupCatalog(context.Background(), sc, billing.DefaultCatalog, billing.SetupOptions{}, &out); err != nil {
 		t.Fatal(err)
 	}
-	if f.count("POST /v1/products") != 2 || f.count("POST /v1/prices") != 4 {
+	if f.count("POST /v1/products") != 2 || f.count("POST /v1/prices") != 6 {
 		t.Errorf("second run created more:\n%s", out.String())
 	}
 	// A changed price is refused unless replacing is asked for.
@@ -1476,10 +1476,28 @@ func TestSetupCatalogFindsExistingCatalog(t *testing.T) {
 	if _, err := billing.SetupCatalog(context.Background(), billing.NewCLIClient(testKey), billing.DefaultCatalog, billing.SetupOptions{}, &out); err != nil {
 		t.Fatal(err)
 	}
-	if n := f.count("POST "); n != 0 {
-		t.Errorf("%d writes against an existing catalog:\n%s", n, out.String())
+	// The live catalog of v1.13 has no founding prices yet: exactly those
+	// two are made, on the Business product, with their own lookup keys.
+	posts := f.callsTo("POST ")
+	if len(posts) != 2 {
+		t.Fatalf("%d writes against an existing catalog:\n%s", len(posts), out.String())
 	}
-	if !strings.Contains(out.String(), "product uplance_business_pro: exists") || strings.Count(out.String(), ": exists") != 6 {
+	for i, iv := range []string{"month", "year"} {
+		c := posts[i]
+		if c.Path != "/v1/prices" || c.Form.Get("product") != "uplance_business" || c.Form.Get("lookup_key") != billing.FoundingLookupKey(iv) ||
+			c.Form.Get("recurring[interval]") != iv || c.Form.Get("unit_amount") != map[string]string{"month": "1500", "year": "15000"}[iv] {
+			t.Errorf("founding price %s: %v", iv, c.Form)
+		}
+	}
+	// Idempotent: a second run finds everything.
+	out.Reset()
+	if _, err := billing.SetupCatalog(context.Background(), billing.NewCLIClient(testKey), billing.DefaultCatalog, billing.SetupOptions{}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if n := f.count("POST "); n != 2 {
+		t.Errorf("second run wrote again:\n%s", out.String())
+	}
+	if !strings.Contains(out.String(), "product uplance_business_pro: exists") || strings.Count(out.String(), ": exists") != 8 {
 		t.Errorf("output:\n%s", out.String())
 	}
 }

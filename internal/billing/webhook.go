@@ -30,6 +30,7 @@ const (
 var Events = []string{
 	"checkout.session.completed",
 	"checkout.session.async_payment_succeeded",
+	"checkout.session.expired",
 	"customer.subscription.created",
 	"customer.subscription.updated",
 	"customer.subscription.deleted",
@@ -158,6 +159,10 @@ func (s *service) handle(ctx context.Context, ev *stripe.Event) error {
 	switch string(ev.Type) {
 	case "checkout.session.completed", "checkout.session.async_payment_succeeded":
 		return s.onCheckout(ctx, ref.ID)
+	case "checkout.session.expired":
+		// Expired: it can never complete, so a founding place it held is
+		// free again (the worker would find out too, a bit later).
+		return s.releaseFounding(ctx, "session_id", ref.ID, "expired")
 	case "customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted",
 		"customer.subscription.paused", "customer.subscription.resumed",
 		"invoice.paid", "invoice.payment_failed":
@@ -262,6 +267,10 @@ func (s *service) onCheckout(ctx context.Context, sessionID string) error {
 			args = []any{cs.ID, subID, tx.Now(), cs.ClientReferenceID}
 		}
 		if _, err := tx.ExecContext(ctx, q, args...); err != nil {
+			return err
+		}
+		// A founding checkout's place now belongs to its subscription.
+		if err := holdFounding(ctx, tx, cs.ClientReferenceID, cs.ID, subID); err != nil {
 			return err
 		}
 		return tx.QueryRowContext(ctx, `SELECT consent_at FROM billing_checkouts WHERE token = ?`, cs.ClientReferenceID).Scan(&consentAt)

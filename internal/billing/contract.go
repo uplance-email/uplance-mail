@@ -232,7 +232,14 @@ func (s *service) confirmContract(ctx context.Context, tx *store.Tx, u *store.Us
 	}
 	var monthly *planPrice
 	if r.Interval == IntervalYear {
-		if m, ok, err := s.cat.price(ctx, r.Plan, IntervalMonth); err == nil && ok {
+		m, ok, err := s.cat.price(ctx, r.Plan, IntervalMonth)
+		if f, ferr := isFoundingSub(ctx, tx, r.ID); ferr == nil && f && r.Plan == FoundingPlan {
+			// A founding year continues at the founding monthly price.
+			if fm, fok, ferr := s.cat.foundingPrice(ctx, IntervalMonth); ferr == nil && fok {
+				m, ok, err = fm, fok, ferr
+			}
+		}
+		if err == nil && ok {
 			monthly = &m
 		}
 	}

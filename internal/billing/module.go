@@ -310,6 +310,9 @@ type service struct {
 
 	// Recent /api/pay/status answers (pay.go).
 	statuses statusCache
+
+	// The public count of founding places left (founding.go).
+	foundLeft foundingLeftCache
 }
 
 func newService(a *app.App) *service {
@@ -366,6 +369,7 @@ func (s *service) worker(ctx context.Context) {
 		s.processOrphans(ctx)
 		s.processOrphanSessions(ctx)
 		s.processDeclarations(ctx)
+		s.processFoundingReservations(ctx)
 		if s.now().Sub(lastPrune) > 12*time.Hour {
 			if err := s.prune(ctx); err != nil && ctx.Err() == nil {
 				s.log.Warn("billing: prune", "err", err)

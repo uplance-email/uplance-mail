@@ -504,7 +504,7 @@ func (s *service) paySession(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	lang := langOf(in.Lang)
-	sess, ref, err := s.createSession(ctx, u, tok, price, cust, lang)
+	sess, ref, price, err := s.createSession(ctx, u, tok, price, cust, lang)
 	if err != nil {
 		return err
 	}
@@ -522,7 +522,7 @@ func (s *service) paySession(w http.ResponseWriter, r *http.Request) error {
 	}
 	if tok.Purpose == PurposeCheckout {
 		out.UIMode, out.Checkout = string(stripe.CheckoutSessionUIModeElements), ref
-		out.Summary, err = s.orderSummary(ctx, tok.Plan, price)
+		out.Summary, err = s.orderSummary(ctx, tok.Plan, price, isFoundingKey(price.LookupKey))
 		if err != nil {
 			return err
 		}
@@ -559,6 +559,9 @@ type OrderSummary struct {
 	Amount       int64     `json:"amount"`
 	Currency     string    `json:"currency"`
 	MonthlyAfter *PriceDTO `json:"monthlyAfter"` // yearly: then monthly at this price, cancellable monthly
+	// Founding: the founding price (founding.go), kept while the
+	// subscription stays on Business.
+	Founding     bool      `json:"founding"`
 	BulkEligible bool      `json:"bulkEligible"`
 	Limits       LimitsDTO `json:"limits"`
 }
@@ -577,8 +580,9 @@ type ConsentDTO struct {
 	EN      string `json:"en"`
 }
 
-func (s *service) orderSummary(ctx context.Context, plan string, price planPrice) (*OrderSummary, error) {
-	out := &OrderSummary{Plan: plan, Interval: price.Interval, Amount: price.Amount, Currency: price.Currency, BulkEligible: BulkPlans[plan]}
+func (s *service) orderSummary(ctx context.Context, plan string, price planPrice, founding bool) (*OrderSummary, error) {
+	out := &OrderSummary{Plan: plan, Interval: price.Interval, Amount: price.Amount, Currency: price.Currency, BulkEligible: BulkPlans[plan],
+		Founding: founding}
 	if t, err := s.st.TierByName(ctx, plan); err == nil {
 		if out.Limits, err = s.limitsOf(ctx, t); err != nil {
 			return nil, err
@@ -587,7 +591,12 @@ func (s *service) orderSummary(ctx context.Context, plan string, price planPrice
 		return nil, err
 	}
 	if price.Interval == IntervalYear {
-		if m, ok, err := s.cat.price(ctx, plan, IntervalMonth); err == nil && ok {
+		m, ok, err := s.cat.price(ctx, plan, IntervalMonth)
+		if founding {
+			// A founding year continues at the founding monthly price.
+			m, ok, err = s.cat.foundingPrice(ctx, IntervalMonth)
+		}
+		if err == nil && ok {
 			out.MonthlyAfter = &PriceDTO{Interval: IntervalMonth, Amount: m.Amount, Currency: m.Currency}
 		}
 	}
@@ -605,14 +614,32 @@ func (s *service) legalLinks(lang string) *LegalLinksDTO {
 // createSession makes the embedded Checkout Session of a consumed pay link:
 // a subscription purchase, a voluntary support payment (payment mode), or
 // (setup mode) a new payment method.
-func (s *service) createSession(ctx context.Context, u *store.User, tok *payToken, price planPrice, cust *customerRow, lang string) (*stripe.CheckoutSession, string, error) {
+//
+// A Business purchase gets the founding price while places are left
+// (founding.go): a slot is reserved for this checkout first, and the
+// session then expires with the reservation. The price used is returned.
+func (s *service) createSession(ctx context.Context, u *store.User, tok *payToken, price planPrice, cust *customerRow,
+	lang string) (*stripe.CheckoutSession, string, planPrice, error) {
 	ref := newToken()
 	if err := s.st.Write(ctx, func(tx *store.Tx) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO billing_checkouts (token, user_id, plan, interval, purpose, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
 			ref, u.ID, tok.Plan, tok.Interval, tok.Purpose, s.now().UnixMilli())
 		return err
 	}); err != nil {
-		return nil, "", err
+		return nil, "", price, err
+	}
+	var foundingUntil time.Time
+	if tok.Purpose == PurposeCheckout && tok.Plan == FoundingPlan {
+		if fp, ok, err := s.cat.foundingPrice(ctx, tok.Interval); err == nil && ok {
+			until := s.now().Add(foundingCheckoutTTL)
+			reserved, err := s.reserveFounding(ctx, u.ID, ref, tok.Interval, until)
+			if err != nil {
+				return nil, "", price, err
+			}
+			if reserved {
+				price, foundingUntil = fp, until
+			}
+		}
 	}
 	// A purchase uses Checkout Elements (ui_mode "elements"): Stripe's
 	// fields in OUR page, confirmed by OUR button "Zahlungspflichtig
@@ -641,6 +668,10 @@ func (s *service) createSession(ctx context.Context, u *store.User, tok *payToke
 	}
 	if cust != nil {
 		params.Customer = stripe.String(cust.CustomerID)
+	}
+	if !foundingUntil.IsZero() {
+		// The session lives exactly as long as its founding reservation.
+		params.ExpiresAt = stripe.Int64(foundingUntil.Unix())
 	}
 	switch tok.Purpose {
 	case PurposePaymentMethod:
@@ -696,7 +727,12 @@ func (s *service) createSession(ctx context.Context, u *store.User, tok *payToke
 	sess, err := s.sc.V1CheckoutSessions.Create(ctx, params)
 	if err != nil {
 		s.log.Warn("billing: cannot create a checkout session", "err", stripeErr(err))
-		return nil, "", errUnavailable
+		if !foundingUntil.IsZero() {
+			if err := s.releaseFounding(ctx, "checkout_token", ref, "no_session"); err != nil {
+				s.log.Warn("billing: release founding slot", "err", err)
+			}
+		}
+		return nil, "", price, errUnavailable
 	}
 	var older []string
 	if err := s.st.Write(ctx, func(tx *store.Tx) error {
@@ -716,19 +752,35 @@ func (s *service) createSession(ctx context.Context, u *store.User, tok *payToke
 		if _, err := tx.ExecContext(ctx, `UPDATE billing_checkouts SET session_id = ? WHERE token = ?`, sess.ID, ref); err != nil {
 			return err
 		}
+		if _, err := tx.ExecContext(ctx, `UPDATE billing_founding_slots SET session_id = ?, updated_at = ? WHERE checkout_token = ? AND state = 'reserved'`,
+			sess.ID, tx.Now(), ref); err != nil {
+			return err
+		}
 		detail := map[string]any{"purpose": tok.Purpose, "plan": tok.Plan, "interval": tok.Interval}
+		if !foundingUntil.IsZero() {
+			detail["founding"] = true
+		}
 		if tok.Purpose == PurposeSupport {
 			detail["amount"] = tok.Amount
 		}
 		return tx.Audit(ctx, store.AuditEntry{UserID: u.ID, Actor: "web", Action: "billing.checkout", Target: u.Email, Detail: detail})
 	}); err != nil {
-		return nil, "", err
+		return nil, "", price, err
 	}
 	// One open checkout at a time, so two tabs cannot buy two subscriptions.
 	for _, id := range older {
-		if _, err := s.sc.V1CheckoutSessions.Expire(ctx, id, nil); err != nil && !isMissing(err) && !alreadyEnded(err) {
+		_, err := s.sc.V1CheckoutSessions.Expire(ctx, id, nil)
+		if err != nil && !isMissing(err) && !alreadyEnded(err) {
 			s.log.Info("billing: cannot expire an older checkout session", "err", stripeErr(err))
 			continue
+		}
+		if err == nil {
+			// Expired now, so it can never complete: its founding place is
+			// free again. (Already ended: it may have completed; the worker
+			// asks Stripe once its reservation runs out.)
+			if err := s.releaseFounding(ctx, "session_id", id, "replaced"); err != nil {
+				s.log.Warn("billing: release founding slot", "err", err)
+			}
 		}
 		// Expired (now or before) or completed: done, not tried again by the
 		// next checkout. A completed one is handled by its webhook, which
@@ -740,7 +792,7 @@ func (s *service) createSession(ctx context.Context, u *store.User, tok *payToke
 			s.log.Warn("billing: cannot mark a checkout session as ended", "err", err)
 		}
 	}
-	return sess, ref, nil
+	return sess, ref, price, nil
 }
 
 // payStatus is GET /api/pay/status on the payment origin: the outcome of
