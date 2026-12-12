@@ -206,3 +206,46 @@ func TestPaidReferralRules(t *testing.T) {
 		t.Fatalf("cap not recorded: %d", n)
 	}
 }
+
+// TestPaidReferralDisputeLost: a dispute that is won changes nothing; a lost
+// one takes both rewards back.
+func TestPaidReferralDisputeLost(t *testing.T) {
+	e := start(t)
+	bob := e.User("bob@uplance.test", pw)
+	cb := e.Login("bob@uplance.test", pw)
+	e.invite(e.ann.ID, bob.ID, "pending")
+	cust, sub := e.subscribe(cb, "business", prodBiz)
+	e.f.addInvoice("in_first", cust, sub, 1900)
+	e.invoicePaid("in_first", cust)
+	if got := e.effTier(e.ann.ID); got != "business" {
+		t.Fatalf("inviter's effective tier %s", got)
+	}
+	e.f.mu.Lock()
+	e.f.charges["ch_d"] = map[string]any{"id": "ch_d", "object": "charge", "customer": cust, "payment_intent": "pi_in_first",
+		"amount": 1900, "currency": "eur"}
+	e.f.mu.Unlock()
+	dispute := func(status string) {
+		t.Helper()
+		if code := e.event("", "charge.dispute.closed", map[string]any{"id": "du_" + status, "object": "dispute", "charge": "ch_d",
+			"amount": 1900, "currency": "eur", "status": status}); code != http.StatusOK {
+			t.Fatalf("charge.dispute.closed %s: %d", status, code)
+		}
+	}
+	dispute("won")
+	if got := e.effTier(e.ann.ID); got != "business" {
+		t.Fatal("a won dispute took the grant")
+	}
+	if b := e.balances(cust); len(b) != 1 {
+		t.Fatalf("a won dispute moved the balance: %v", b)
+	}
+	dispute("lost")
+	if got := e.effTier(e.ann.ID); got == "business" {
+		t.Fatal("the grant survived the lost dispute")
+	}
+	if b := e.balances(cust); len(b) != 2 || b[1] != 1900 {
+		t.Fatalf("credit not reversed: %v", b)
+	}
+	if n := e.count(`SELECT count(*) FROM billing_referral_rewards WHERE state = 'revoked' AND reason = 'dispute_lost'`); n != 2 {
+		t.Fatalf("%d rewards revoked for the dispute", n)
+	}
+}
