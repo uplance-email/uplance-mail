@@ -250,3 +250,51 @@ func TestFoundingReservationRace(t *testing.T) {
 		t.Fatalf("%d founding checkouts of %d, counts %+v", founding, len(prices), n)
 	}
 }
+
+// TestFoundingSurvivesNewFoundingPrice: re-running setup-catalog with a new
+// founding amount (the lookup key moves to a new Price, the old one is
+// archived) does not end existing founding subscriptions: they are known by
+// their slot, which records their price.
+func TestFoundingSurvivesNewFoundingPrice(t *testing.T) {
+	e := start(t)
+	fm, _ := e.withFounding()
+	s := e.buy(e.c, "business", "month")
+	if got := s.Form.Get("line_items[0][price]"); got != fm {
+		t.Fatalf("checkout price %s, want the founding price %s", got, fm)
+	}
+	_, sub := e.f.complete(s.ID, "paid", "active", prodBiz, "month")
+	if code := e.sessionEvent("checkout.session.completed", s); code != http.StatusOK {
+		t.Fatalf("completed: %d", code)
+	}
+	if n := e.foundingCounts(); n.Consumed != 1 {
+		t.Fatalf("after the subscription is active: %+v", n)
+	}
+	// setup-catalog again with other amounts: new Prices take the lookup
+	// keys, the old ones are archived.
+	e.f.mu.Lock()
+	for _, p := range e.f.prices {
+		if lk, _ := p["lookup_key"].(string); lk == billing.FoundingLookupKey("month") || lk == billing.FoundingLookupKey("year") {
+			p["lookup_key"], p["active"] = nil, false
+		}
+	}
+	e.f.mu.Unlock()
+	e.f.addPrice(prodBiz, "month", 1700, billing.FoundingLookupKey("month"))
+	e.f.addPrice(prodBiz, "year", 17000, billing.FoundingLookupKey("year"))
+	billing.Advance(e.App, 11*time.Minute) // the catalog is read again
+	for range 2 {
+		if code := e.subEvent("customer.subscription.updated", sub); code != http.StatusOK {
+			t.Fatal(code)
+		}
+	}
+	if n := e.foundingCounts(); n.Consumed != 1 || n.Ended != 0 {
+		t.Fatalf("a new founding price ended the founding subscription: %+v", n)
+	}
+	// A price changed by hand to the normal one still ends it.
+	e.f.setSub(sub, func(fs *fakeSub) { fs.Price = e.bizMonth })
+	if code := e.subEvent("customer.subscription.updated", sub); code != http.StatusOK {
+		t.Fatal(code)
+	}
+	if n := e.foundingCounts(); n.Consumed != 0 || n.Ended != 1 {
+		t.Fatalf("a normal price kept the founding place: %+v", n)
+	}
+}

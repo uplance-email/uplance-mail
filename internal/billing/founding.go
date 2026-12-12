@@ -22,7 +22,10 @@ package billing
 //     at the founding monthly price, yearly.go). An upgrade to Business Pro,
 //     a subscription that ends, or a price changed by hand to a normal one
 //     ends it for good: the slot stays consumed ("ended"), it is not given
-//     back, and the account cannot take another one. Cancelling at the
+//     back, and the account cannot take another one. The slot records the
+//     founding price its subscription runs on (price_id): a new founding
+//     price (setup-catalog run again with another amount) or an archived
+//     one never ends existing founding subscriptions. Cancelling at the
 //     period end ends it when the subscription ends; resuming before that
 //     keeps it (the subscription never ended).
 //   - Checkout picks the founding price by itself while places are left
@@ -260,12 +263,14 @@ func holdFounding(ctx context.Context, tx *store.Tx, token, sessionID, subID str
 // settleFounding moves the slots of the account's subscriptions along
 // (inside apply's transaction): held → consumed when active, held →
 // released when it never became active, consumed → ended when it left
-// Business, ended, or no longer has a founding price.
+// Business, ended, or moved to a price that is neither its own founding
+// price (recorded on the slot) nor a current founding price.
 func (s *service) settleFounding(ctx context.Context, tx *store.Tx, subs []subRow, founding map[string]planPrice) error {
 	for _, r := range subs {
 		var id int64
-		var state string
-		err := tx.QueryRowContext(ctx, `SELECT id, state FROM billing_founding_slots WHERE subscription_id = ?`, r.ID).Scan(&id, &state)
+		var state, slotPrice string
+		err := tx.QueryRowContext(ctx, `SELECT id, state, price_id FROM billing_founding_slots WHERE subscription_id = ?`, r.ID).
+			Scan(&id, &state, &slotPrice)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue
 		} else if err != nil {
@@ -296,6 +301,14 @@ func (s *service) settleFounding(ctx context.Context, tx *store.Tx, subs []subRo
 				if err := set(slotConsumed, ""); err != nil {
 					return err
 				}
+				// The founding checkout's price: the subscription's own
+				// founding price from now on.
+				if slotPrice == "" && r.PriceID != "" && r.Plan == FoundingPlan {
+					if err := setSlotPrice(ctx, tx, id, r.PriceID); err != nil {
+						return err
+					}
+					slotPrice = r.PriceID
+				}
 			case gone:
 				if err := set(slotReleased, "not_active"); err != nil {
 					return err
@@ -310,7 +323,13 @@ func (s *service) settleFounding(ctx context.Context, tx *store.Tx, subs []subRo
 			err = set(slotEnded, "ended")
 		case r.Plan != FoundingPlan:
 			err = set(slotEnded, "plan_change")
-		case len(founding) > 0 && r.PriceID != "" && !foundingPriceID(founding, r.PriceID):
+		case r.PriceID == "" || r.PriceID == slotPrice:
+			// Its own founding price, even if no longer the active one.
+		case foundingPriceID(founding, r.PriceID):
+			// Moved to a current founding price (interval switch, the
+			// yearly term's monthly tail): that is its price now.
+			err = setSlotPrice(ctx, tx, id, r.PriceID)
+		case len(founding) > 0:
 			err = set(slotEnded, "price_change")
 		}
 		if err != nil {
@@ -318,6 +337,11 @@ func (s *service) settleFounding(ctx context.Context, tx *store.Tx, subs []subRo
 		}
 	}
 	return nil
+}
+
+func setSlotPrice(ctx context.Context, tx *store.Tx, id int64, priceID string) error {
+	_, err := tx.ExecContext(ctx, `UPDATE billing_founding_slots SET price_id = ?, updated_at = ? WHERE id = ?`, priceID, tx.Now(), id)
+	return err
 }
 
 func foundingPriceID(founding map[string]planPrice, id string) bool {

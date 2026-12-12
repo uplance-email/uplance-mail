@@ -841,8 +841,16 @@ normal price.
     hour (`expires_at`), the same as the reservation.
   - `held`: the checkout finished and the subscription is not active yet.
   - `consumed`: the subscription runs at the founding price.
-  - `ended`: the subscription ended, or moved to another plan or price. An
-    ended place is not given back, and the account cannot get another one.
+  - `ended`: the subscription ended, or moved to another plan or to a
+    normal price. An ended place is not given back, and the account cannot
+    get another one.
+
+  A founding subscription is known by its place, not by its price still
+  being the active founding price: the place records the founding price the
+  subscription runs on (`price_id`, billing migration 0010). Running
+  setup-catalog again with another amount (the lookup key moves to a new
+  Price) or archiving a founding price does not end existing places. A
+  later interval switch uses the current founding price.
   - `released`: the checkout never completed. The place is free again.
 - **When a place is released.** A reservation is freed only when its
   session can no longer be paid:
