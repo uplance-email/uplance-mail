@@ -29,6 +29,9 @@ const (
 // Paid is what the program says about a paying invited account.
 type Paid struct {
 	ReferralID int64
+	// Pending: the program has not confirmed the referral yet (it may still
+	// refuse it). Paid rewards wait until it is qualified.
+	Pending    bool
 	ReferrerID int64 // 0 = no inviter left
 	// ReferrerReason is why the inviter gets nothing ("" = they may).
 	ReferrerReason string
@@ -37,7 +40,8 @@ type Paid struct {
 // PaidReferral reports whether the account was invited through the program
 // and the referral still stands (pending or qualified: not refused, e.g. a
 // self-referral, and not revoked), with the program on. ok is false when no
-// paid reward is due at all.
+// paid reward is due at all. A pending referral is reported with Pending:
+// billing gives paid rewards only once the program qualified it.
 func PaidReferral(ctx context.Context, st *store.Store, referredID int64) (Paid, bool, error) {
 	if !LoadSettings(ctx, st).Enabled {
 		return Paid{}, false, nil
@@ -55,6 +59,7 @@ func PaidReferral(ctx context.Context, st *store.Store, referredID int64) (Paid,
 	if status != StatusPending && status != StatusQualified {
 		return Paid{}, false, nil
 	}
+	p.Pending = status == StatusPending
 	if mb, err := isDomainMailbox(ctx, st, referredID); err != nil || mb {
 		return Paid{}, false, err
 	}

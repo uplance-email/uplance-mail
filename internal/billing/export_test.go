@@ -54,6 +54,10 @@ func SetFoundingLimit(n int) func() {
 	return func() { foundingLimit = old }
 }
 
+// ReconcileReferrals runs the worker's pass over the referral program's
+// decisions (deferred and revoked paid referral rewards) now.
+func ReconcileReferrals(a *app.App) error { return svc(a).reconcileReferrals(context.Background()) }
+
 // ProcessFoundingReservations runs the worker's settling of expired founding reservations now.
 func ProcessFoundingReservations(a *app.App) {
 	svc(a).processFoundingReservations(context.Background())

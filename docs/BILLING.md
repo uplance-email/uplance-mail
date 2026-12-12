@@ -879,9 +879,15 @@ for a plan, both sides get one month of Business.
   `amount_paid > 0`, belong to a subscription we know with a plan, and be
   the customer's first paid invoice of that kind (Stripe's invoice list).
   This way, accounts that already paid before v1.14.0 are not rewarded
-  later. The referral must be in a state that still counts (pending or
-  qualified, `referral.PaidReferral`), and the programme must be on
-  (`referral.enabled`). Domain mailboxes take no part.
+  later. The referral must be confirmed (`qualified`, `referral.PaidReferral`),
+  and the programme must be on (`referral.enabled`). Domain mailboxes take
+  no part.
+- **Pending referrals wait.** If the referral is still `pending` when the
+  first invoice is paid, the decision is stored in
+  `billing_referral_deferred` (billing migration 0009). The billing worker
+  (`reconcileReferrals`, every minute) decides it once the programme
+  qualifies the referral, exactly as on `invoice.paid` (first invoice,
+  refund checks, yearly cap), and drops it once the programme refuses it.
 - **What each side gets** (`billing_referral_rewards`, unique per referral
   and side, so a webhook arriving twice gives nothing extra):
   - on the free tier: a plan grant (`source=referral`) of one month,
@@ -906,6 +912,12 @@ for a plan, both sides get one month of Business.
   charge's invoice. If Stripe cannot answer, the event fails and Stripe
   delivers it again (it is not recorded in `billing_events`); the retry is
   idempotent.
+- **Referral refused or revoked later.** If the programme refuses or
+  revokes a referral after its paid rewards were given (an administrator
+  revokes it for abuse, the inviter is blocked, the new account is
+  suspended), the same worker takes the rewards back as after a refund:
+  the grant ends, the unused part of a credit is reversed (reason
+  `referral_revoked`).
 - **Refund before the decision.** Stripe keeps a refunded, credited or
   charged-back invoice `paid`, so the decision checks the payment itself:
   no rewards when the invoice has a credit note after payment, a charge of

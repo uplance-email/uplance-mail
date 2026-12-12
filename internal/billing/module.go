@@ -386,6 +386,9 @@ func (s *service) worker(ctx context.Context) {
 		if err := s.finishRewards(ctx, ""); err != nil && ctx.Err() == nil {
 			s.log.Info("billing: pending referral credits", "err", stripeErr(err))
 		}
+		if err := s.reconcileReferrals(ctx); err != nil && ctx.Err() == nil {
+			s.log.Info("billing: referral decisions", "err", stripeErr(err))
+		}
 		if s.now().Sub(lastPrune) > 12*time.Hour {
 			if err := s.prune(ctx); err != nil && ctx.Err() == nil {
 				s.log.Warn("billing: prune", "err", err)

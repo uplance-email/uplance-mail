@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"uplancemail/internal/apptest"
+	"uplancemail/internal/billing"
 	"uplancemail/internal/store"
 )
 
@@ -32,6 +33,26 @@ func (e *tenv) subscribe(c *apptest.Client, plan, product string) (customer, sub
 		e.t.Fatalf("checkout.session.completed: HTTP %d", code)
 	}
 	return customer, sub
+}
+
+// setReferral changes the status of referred's referral (as the program's
+// worker or an administrator would).
+func (e *tenv) setReferral(referred int64, status string) {
+	e.t.Helper()
+	if err := e.App.Store.Write(context.Background(), func(tx *store.Tx) error {
+		_, err := tx.ExecContext(context.Background(), `UPDATE referral_referrals SET status = ?, decided_at = ? WHERE referred_id = ?`,
+			status, time.Now().UnixMilli(), referred)
+		return err
+	}); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func (e *tenv) reconcile() {
+	e.t.Helper()
+	if err := billing.ReconcileReferrals(e.App); err != nil {
+		e.t.Fatal(err)
+	}
 }
 
 func (e *tenv) invoicePaid(id, customer string) {
@@ -75,6 +96,20 @@ func TestPaidReferral(t *testing.T) {
 	cust, sub := e.subscribe(cb, "business", prodBiz)
 	e.f.addInvoice("in_first", cust, sub, 1900)
 	e.invoicePaid("in_first", cust)
+
+	// The referral is still pending: the rewards wait for the program.
+	if n := e.count(`SELECT count(*) FROM billing_referral_rewards`); n != 0 {
+		t.Fatalf("a pending referral earned %d rewards", n)
+	}
+	e.reconcile()
+	if n := e.count(`SELECT count(*) FROM billing_referral_deferred`); n != 1 {
+		t.Fatalf("%d deferred decisions", n)
+	}
+	e.setReferral(bob.ID, "qualified")
+	e.reconcile()
+	if n := e.count(`SELECT count(*) FROM billing_referral_deferred`); n != 0 {
+		t.Fatalf("%d deferred decisions after qualifying", n)
+	}
 
 	if got := e.effTier(e.ann.ID); got != "business" {
 		t.Fatalf("inviter's effective tier %s, want business (a month's grant)", got)
@@ -192,7 +227,7 @@ func TestPaidReferralRules(t *testing.T) {
 	}
 	dave := e.User("dave@uplance.test", pw)
 	cd := e.Login("dave@uplance.test", pw)
-	e.invite(e.ann.ID, dave.ID, "pending")
+	e.invite(e.ann.ID, dave.ID, "qualified")
 	dcust, dsub := e.subscribe(cd, "business", prodBiz)
 	e.f.addInvoice("in_dave", dcust, dsub, 1500)
 	e.invoicePaid("in_dave", dcust)
@@ -213,7 +248,7 @@ func TestPaidReferralDisputeLost(t *testing.T) {
 	e := start(t)
 	bob := e.User("bob@uplance.test", pw)
 	cb := e.Login("bob@uplance.test", pw)
-	e.invite(e.ann.ID, bob.ID, "pending")
+	e.invite(e.ann.ID, bob.ID, "qualified")
 	cust, sub := e.subscribe(cb, "business", prodBiz)
 	e.f.addInvoice("in_first", cust, sub, 1900)
 	e.invoicePaid("in_first", cust)
@@ -373,5 +408,49 @@ func TestPaidReferralNoRewardOnReversedPayment(t *testing.T) {
 	}
 	if n := e.count(`SELECT count(*) FROM billing_reversed_invoices WHERE invoice_id IN ('in_first', 'in_carl')`); n != 2 {
 		t.Fatalf("%d reversed invoices recorded", n)
+	}
+}
+
+// TestPaidReferralRevokedLater: a referral the program refuses before it
+// was confirmed earns nothing; one revoked after its rewards were given
+// (abuse found later) loses them like after a refund: the grant ends, the
+// unused credit is reversed.
+func TestPaidReferralRevokedLater(t *testing.T) {
+	e := start(t)
+	// Refused while pending: the deferred decision is dropped.
+	bob := e.User("bob@uplance.test", pw)
+	cb := e.Login("bob@uplance.test", pw)
+	e.invite(e.ann.ID, bob.ID, "pending")
+	bcust, bsub := e.subscribe(cb, "business", prodBiz)
+	e.f.addInvoice("in_bob", bcust, bsub, 1900)
+	e.invoicePaid("in_bob", bcust)
+	e.setReferral(bob.ID, "refused")
+	e.reconcile()
+	if n := e.count(`SELECT count(*) FROM billing_referral_rewards`) + e.count(`SELECT count(*) FROM billing_referral_deferred`); n != 0 {
+		t.Fatalf("a refused referral left %d rows", n)
+	}
+
+	// Revoked after the rewards were given.
+	carl := e.User("carl@uplance.test", pw)
+	cc := e.Login("carl@uplance.test", pw)
+	e.invite(e.ann.ID, carl.ID, "qualified")
+	ccust, csub := e.subscribe(cc, "business", prodBiz)
+	e.f.addInvoice("in_carl", ccust, csub, 1900)
+	e.invoicePaid("in_carl", ccust)
+	if got := e.effTier(e.ann.ID); got != "business" {
+		t.Fatalf("inviter's effective tier %s", got)
+	}
+	e.setReferral(carl.ID, "revoked")
+	for range 2 {
+		e.reconcile()
+	}
+	if got := e.effTier(e.ann.ID); got == "business" {
+		t.Fatal("the grant survived the revoked referral")
+	}
+	if b := e.balances(ccust); len(b) != 2 || b[1] != 1900 {
+		t.Fatalf("credit not reversed once: %v", b)
+	}
+	if n := e.count(`SELECT count(*) FROM billing_referral_rewards WHERE state = 'revoked' AND reason = 'referral_revoked'`); n != 2 {
+		t.Fatalf("%d rewards revoked for the referral", n)
 	}
 }

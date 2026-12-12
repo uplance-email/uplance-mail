@@ -106,6 +106,15 @@ func (s *service) decideRewards(ctx context.Context, invoiceID string) error {
 	if err != nil || !ok {
 		return err
 	}
+	if paid.Pending {
+		// Only a referral the program confirmed earns paid rewards: the
+		// decision waits until it is qualified (reconcileReferrals).
+		return s.st.Write(ctx, func(tx *store.Tx) error {
+			_, err := tx.ExecContext(ctx, `INSERT INTO billing_referral_deferred (referral_id, invoice_id, created_at) VALUES (?, ?, ?)
+				ON CONFLICT (referral_id) DO NOTHING`, paid.ReferralID, invoiceID, tx.Now())
+			return err
+		})
+	}
 	// The customer's first paid invoice only.
 	first, err := s.firstPaidInvoice(ctx, inv)
 	if err != nil || !first {
@@ -394,8 +403,14 @@ func (s *service) revokeRewards(ctx context.Context, invoiceID, reason string) e
 	if invoiceID == "" {
 		return nil
 	}
+	return s.revokeRewardsWhere(ctx, "invoice_id", invoiceID, reason)
+}
+
+// revokeRewardsWhere takes back the rewards whose col is v (col is one of
+// our constants: invoice_id or referral_id).
+func (s *service) revokeRewardsWhere(ctx context.Context, col string, v any, reason string) error {
 	rows, err := s.st.Reader().QueryContext(ctx, `SELECT id, user_id, kind, state, grant_id, customer_id, amount, currency, balance_txn,
-		reversed_amount FROM billing_referral_rewards WHERE invoice_id = ? AND state <> 'revoked'`, invoiceID)
+		reversed_amount FROM billing_referral_rewards WHERE `+col+` = ? AND state <> 'revoked'`, v)
 	if err != nil {
 		return err
 	}
@@ -457,6 +472,78 @@ func (s *service) revokeRewards(ctx context.Context, invoiceID, reason string) e
 		}
 	}
 	return nil
+}
+
+// reconcileReferrals follows the referral program's decisions (worker):
+//   - a decision deferred while the referral was pending is made once the
+//     program qualified it (as on invoice.paid), or dropped once it refused
+//     or revoked it (or the row is gone);
+//   - the rewards of a referral the program refused or revoked after they
+//     were given (an administrator found abuse, the inviter was blocked)
+//     are taken back like after a refund (revokeRewards).
+func (s *service) reconcileReferrals(ctx context.Context) error {
+	s.syncMu.Lock()
+	defer s.syncMu.Unlock()
+	type def struct {
+		referral int64
+		invoice  string
+		status   sql.NullString
+	}
+	defs, err := queryRows(ctx, s.st, func(r interface{ Scan(...any) error }) (def, error) {
+		var d def
+		return d, r.Scan(&d.referral, &d.invoice, &d.status)
+	}, `SELECT d.referral_id, d.invoice_id, r.status FROM billing_referral_deferred d
+		LEFT JOIN referral_referrals r ON r.id = d.referral_id WHERE r.status IS NULL OR r.status <> ? LIMIT 50`, referral.StatusPending)
+	if err != nil {
+		return err
+	}
+	for _, d := range defs {
+		if d.status.String == referral.StatusQualified {
+			if err := s.decideRewards(ctx, d.invoice); err != nil {
+				return err
+			}
+			if err := s.finishRewards(ctx, d.invoice); err != nil {
+				return err
+			}
+		}
+		if err := s.st.Write(ctx, func(tx *store.Tx) error {
+			_, err := tx.ExecContext(ctx, `DELETE FROM billing_referral_deferred WHERE referral_id = ?`, d.referral)
+			return err
+		}); err != nil {
+			return err
+		}
+	}
+	ids, err := queryRows(ctx, s.st, func(r interface{ Scan(...any) error }) (int64, error) {
+		var id int64
+		return id, r.Scan(&id)
+	}, `SELECT DISTINCT w.referral_id FROM billing_referral_rewards w JOIN referral_referrals r ON r.id = w.referral_id
+		WHERE w.state <> 'revoked' AND w.kind <> 'none' AND r.status IN (?, ?) LIMIT 50`, referral.StatusRefused, referral.StatusRevoked)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if err := s.revokeRewardsWhere(ctx, "referral_id", id, "referral_revoked"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func queryRows[T any](ctx context.Context, st *store.Store, scan func(interface{ Scan(...any) error }) (T, error), q string, args ...any) ([]T, error) {
+	rows, err := st.Reader().QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []T
+	for rows.Next() {
+		v, err := scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
 }
 
 // reversalAmount decides how much of a credit reward is taken back: only
