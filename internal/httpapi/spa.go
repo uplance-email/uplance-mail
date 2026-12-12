@@ -254,8 +254,9 @@ func (s *Server) spaHandler() http.Handler {
 // socialMarker in index.html is replaced, per request, with the Open Graph
 // and Twitter card tags of the route, for link previews in Discord, Slack,
 // iMessage, X and WhatsApp (their crawlers do not run the app's JavaScript).
-// The injected tags never contain a <script>, so the CSP hashes computed
-// from the file as built stay valid.
+// The injected tags never contain an executable <script>, so the CSP
+// hashes computed from the file as built stay valid (the guides' articles
+// get a JSON-LD data block, which browsers never run: seo.go ldJSON).
 const socialMarker = "<!--social-meta-->"
 
 // publicHosts are the names the web UI is served under in production; a
@@ -271,6 +272,8 @@ type pageMeta struct {
 	// URL and hreflang links ("de"/"en" -> path).
 	lang       string
 	alternates map[string]string
+	// ld: the guides index and its articles: their structured data (seo.go ldJSON).
+	ld *ldPage
 }
 
 var defaultMeta = pageMeta{
@@ -343,6 +346,7 @@ func (s *Server) socialMeta(r *http.Request) string {
 	origin := s.publicOrigin(r)
 	var b strings.Builder
 	langLinks(&b, origin, p, m)
+	ldJSON(&b, origin, p, m)
 	tag := func(attr, name, content string) {
 		b.WriteString(`<meta ` + attr + `="` + name + `" content="` + html.EscapeString(content) + "\">\n")
 	}

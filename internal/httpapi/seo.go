@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"html"
 	"regexp"
 	"strings"
@@ -20,6 +21,12 @@ type langPage struct {
 	de, en          string // the paths (paths.ts GUIDE_PATHS)
 	deTitle, deDesc string
 	enTitle, enDesc string
+	// article: a long-form article under the guides index (/ratgeber,
+	// /guides), published on this date (YYYY-MM-DD). It gets Article and
+	// BreadcrumbList structured data (ldJSON); the index gets a
+	// BreadcrumbList.
+	article string
+	index   bool
 }
 
 var langPages = []langPage{
@@ -58,6 +65,31 @@ var langPages = []langPage{
 		deDesc:  "E-Mail-Adressen auf deiner eigenen Domain, kostenlos in jedem Plan: mit DKIM, SPF, DMARC, MTA-STS und DANE, verschlüsselt mit deinem eigenen Schlüssel.",
 		enTitle: "Free email with your own domain · Uplance Mail",
 		enDesc:  "Email addresses on your own domain, free on every plan: with DKIM, SPF, DMARC, MTA-STS and DANE, encrypted with your own key."},
+	{de: "/ratgeber", en: "/guides", index: true,
+		deTitle: "E-Mail-Ratgeber · Uplance Mail",
+		deDesc:  "Ausführliche Ratgeber zu verschlüsselter Mail mit eigener Domain, dem Wechsel von Gmail, Team-Postfächern ohne Gebühr pro Nutzer und Quantencomputern.",
+		enTitle: "Email guides · Uplance Mail",
+		enDesc:  "In-depth guides on encrypted email with your own domain, leaving Gmail, team email without per-user fees and quantum computers."},
+	{de: "/ratgeber/verschluesselte-mail-eigene-domain", en: "/guides/encrypted-email-own-domain", article: "2026-12-12",
+		deTitle: "Verschlüsselte Mail mit eigener Domain: wie es funktioniert · Uplance Mail",
+		deDesc:  "Was Verschlüsselung bei E-Mail wirklich schützt, welche DNS-Einträge deine Domain braucht (MX, SPF, DKIM, DMARC) und wie du sie Schritt für Schritt einrichtest.",
+		enTitle: "Encrypted email with your own domain: how it works · Uplance Mail",
+		enDesc:  "What encryption really protects in email, which DNS records your domain needs (MX, SPF, DKIM, DMARC) and how to set it up step by step."},
+	{de: "/ratgeber/wechsel-von-gmail", en: "/guides/leaving-gmail", article: "2026-12-12",
+		deTitle: "Weg von Gmail: Umzug Schritt für Schritt · Uplance Mail",
+		deDesc:  "Gmail verlassen, ohne Mails zu verlieren: Daten sichern, Mails per IMAP kopieren, Weiterleitung einrichten, Kontakte und Kalender mitnehmen, Adresse umstellen.",
+		enTitle: "Leaving Gmail: a step-by-step move · Uplance Mail",
+		enDesc:  "Leave Gmail without losing mail: back up your data, copy mail over IMAP, set up forwarding, bring contacts and calendars, and switch your address."},
+	{de: "/ratgeber/team-postfach-ohne-nutzergebuehr", en: "/guides/team-email-no-per-user-fees", article: "2026-12-12",
+		deTitle: "E-Mail für kleine Teams ohne Gebühr pro Nutzer · Uplance Mail",
+		deDesc:  "Was Team-Mail bei Google Workspace, Microsoft 365, Proton und Tuta pro Nutzer kostet, und wie Postfächer, Aliasse und gemeinsame Adressen ohne Nutzergebühr gehen. Stand: Dezember 2026.",
+		enTitle: "Email for small teams without per-user fees · Uplance Mail",
+		enDesc:  "What team email costs per user at Google Workspace, Microsoft 365, Proton and Tuta, and how mailboxes, aliases and shared addresses work without per-user fees. As of December 2026."},
+	{de: "/ratgeber/quantensichere-mail", en: "/guides/quantum-safe-email", article: "2026-12-12",
+		deTitle: "Ist deine E-Mail sicher vor Quantencomputern? · Uplance Mail",
+		deDesc:  "Harvest now, decrypt later: was Quantencomputer für E-Mail bedeuten, was bei Uplance Mail schon post-quanten-sicher ist, was noch nicht, und was du heute tun kannst.",
+		enTitle: "Is your email safe from quantum computers? · Uplance Mail",
+		enDesc:  "Harvest now, decrypt later: what quantum computers mean for email, what is already post-quantum at Uplance Mail, what is not yet, and what you can do today."},
 }
 
 // deImageAlt is the preview image's description on German pages.
@@ -75,9 +107,66 @@ func init() {
 	}
 	for _, p := range langPages {
 		alt := map[string]string{"de": p.de, "en": p.en}
-		routeMeta[p.de] = pageMeta{title: p.deTitle, description: p.deDesc, image: defaultMeta.image, alt: deImageAlt, lang: "de", alternates: alt}
-		routeMeta[p.en] = pageMeta{title: p.enTitle, description: p.enDesc, image: defaultMeta.image, alt: defaultMeta.alt, lang: "en", alternates: alt}
+		routeMeta[p.de] = pageMeta{title: p.deTitle, description: p.deDesc, image: defaultMeta.image, alt: deImageAlt, lang: "de", alternates: alt,
+			ld: ldFor(p, "de")}
+		routeMeta[p.en] = pageMeta{title: p.enTitle, description: p.enDesc, image: defaultMeta.image, alt: defaultMeta.alt, lang: "en", alternates: alt,
+			ld: ldFor(p, "en")}
 	}
+}
+
+// ldPage is what a page's structured data needs besides the origin, which
+// is known only per request (publicOrigin).
+type ldPage struct {
+	published string      // an article's date; "" for the guides index
+	headline  string      // the title without " · Uplance Mail"
+	crumbs    [][2]string // name, path: Home, the guides index, the article
+}
+
+// ldFor is the structured data of the guides index and its articles, nil
+// for the other guides.
+func ldFor(p langPage, lang string) *ldPage {
+	if p.article == "" && !p.index {
+		return nil
+	}
+	title, path, home, guides, index := p.deTitle, p.de, "Startseite", "Ratgeber", "/ratgeber"
+	if lang == "en" {
+		title, path, home, guides, index = p.enTitle, p.en, "Home", "Guides", "/guides"
+	}
+	headline := strings.TrimSuffix(title, " · Uplance Mail")
+	crumbs := [][2]string{{home, "/"}, {guides, index}}
+	if p.article != "" {
+		crumbs = append(crumbs, [2]string{headline, path})
+	}
+	return &ldPage{published: p.article, headline: headline, crumbs: crumbs}
+}
+
+// ldJSON writes the page's schema.org data (Article and BreadcrumbList) as
+// a JSON-LD block. It is a data block, never run, so the CSP's script
+// hashes do not apply to it; encoding/json escapes <, > and &, so its text
+// cannot end the element.
+func ldJSON(b *strings.Builder, origin, p string, m pageMeta) {
+	if m.ld == nil {
+		return
+	}
+	type thing = map[string]any
+	items := make([]thing, len(m.ld.crumbs))
+	for i, c := range m.ld.crumbs {
+		items[i] = thing{"@type": "ListItem", "position": i + 1, "name": c[0], "item": origin + c[1]}
+	}
+	graph := []thing{{"@type": "BreadcrumbList", "itemListElement": items}}
+	if m.ld.published != "" {
+		org := thing{"@type": "Organization", "name": "Uplance Mail", "url": origin + "/"}
+		graph = append(graph, thing{
+			"@type": "Article", "headline": m.ld.headline, "description": m.description, "inLanguage": m.lang,
+			"datePublished": m.ld.published, "dateModified": m.ld.published, "image": origin + m.image,
+			"mainEntityOfPage": origin + p, "author": org, "publisher": org,
+		})
+	}
+	data, err := json.Marshal(thing{"@context": "https://schema.org", "@graph": graph})
+	if err != nil {
+		return
+	}
+	b.WriteString(`<script type="application/ld+json">` + string(data) + "</script>\n")
 }
 
 var (

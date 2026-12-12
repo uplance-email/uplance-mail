@@ -93,6 +93,7 @@ const en = {
   "end.ownDomain": "Own domain",
   "end.compare": "Compare providers",
   "end.move": "Move your email",
+  "end.articles": "Guides",
   "end.desktop": "Desktop app",
 } as const;
 
@@ -185,6 +186,7 @@ const de: Translation<typeof en> = {
   "end.ownDomain": "Eigene Domain",
   "end.compare": "Vergleich",
   "end.move": "Umzug",
+  "end.articles": "Ratgeber",
   "end.desktop": "Desktop-App",
 };
 

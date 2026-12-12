@@ -44,6 +44,7 @@ export function HelpPage() {
         <span className="faint">{t("guides")}</span>
         <Link to={guidePath("move", locale)}>{t("guides.move")}</Link>
         <Link to={guidePath("ownDomain", locale)}>{t("guides.ownDomain")}</Link>
+        <Link to={guidePath("articles", locale)}>{t("guides.articles")}</Link>
       </p>
     </>
   );

@@ -12,6 +12,7 @@ const en = {
   "guides": "Guides:",
   "guides.move": "Move your email",
   "guides.ownDomain": "Free email with your own domain",
+  "guides.articles": "All guides",
 
   "notE2ee": "Support requests are read by the Uplance team. They are not end-to-end encrypted, so never send passwords or recovery keys.",
 
@@ -69,6 +70,7 @@ const de: Translation<typeof en> = {
   "guides": "Anleitungen:",
   "guides.move": "E-Mail-Umzug",
   "guides.ownDomain": "Kostenlose E-Mail mit eigener Domain",
+  "guides.articles": "Alle Ratgeber",
 
   "notE2ee": "Support-Anfragen liest das Uplance-Team. Sie sind nicht Ende-zu-Ende-verschlüsselt, schick uns also nie Passwörter oder Wiederherstellungsschlüssel.",
 

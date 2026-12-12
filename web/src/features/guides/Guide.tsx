@@ -57,7 +57,7 @@ function Frame({ id, children }: { id: GuideId; children: ReactNode }) {
 }
 
 /** The guide's head: logo, a small kicker, the h1, the lead and the buttons. */
-export function GuideHead({ kicker, title, lead, children }: { kicker: string; title: string; lead: ReactNode; children?: ReactNode }) {
+export function GuideHead({ kicker, title, lead, children }: { kicker: ReactNode; title: string; lead: ReactNode; children?: ReactNode }) {
   return (
     <header className="st-head gd-head">
       <Brand />
@@ -140,10 +140,12 @@ export function GuideEnd({ domain }: { domain?: boolean }) {
   );
 }
 
-const RELATED: { id: GuideId; icon: IconName; title: "related.compare" | "related.move" | "related.ownDomain"; text: "related.compareText" | "related.moveText" | "related.ownDomainText" }[] = [
-  { id: "ownDomain", icon: "globe", title: "related.ownDomain", text: "related.ownDomainText" },
-  { id: "move", icon: "inbox", title: "related.move", text: "related.moveText" },
-  { id: "compare", icon: "filter", title: "related.compare", text: "related.compareText" },
+type RelatedId = "compare" | "move" | "ownDomain" | "articles";
+const RELATED: { id: RelatedId; icon: IconName }[] = [
+  { id: "ownDomain", icon: "globe" },
+  { id: "move", icon: "inbox" },
+  { id: "compare", icon: "filter" },
+  { id: "articles", icon: "file" },
 ];
 
 /** The other guides, as link cards. On a comparison page the hub stands in for "compare". */
@@ -158,7 +160,7 @@ function Related({ current }: { current: GuideId }) {
         {list.map(r => (
           <Link key={r.id} className="home-card gd-link" to={guidePath(r.id, locale)}>
             <Icon name={r.icon} />
-            <span><strong>{t(r.title)}</strong><small>{t(r.text)}</small></span>
+            <span><strong>{t(`related.${r.id}`)}</strong><small>{t(`related.${r.id}Text`)}</small></span>
             <Icon name="chevron-right" className="gd-link-go" />
           </Link>
         ))}

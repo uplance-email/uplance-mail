@@ -23,6 +23,11 @@ const en = {
   "meta.gmail": "Gmail alternative with a free custom domain · Uplance Mail",
   "meta.move": "Move your email from Gmail, Outlook or any IMAP provider · Uplance Mail",
   "meta.ownDomain": "Free email with your own domain · Uplance Mail",
+  "meta.articles": "Email guides · Uplance Mail",
+  "meta.encDomain": "Encrypted email with your own domain: how it works · Uplance Mail",
+  "meta.leavingGmail": "Leaving Gmail: a step-by-step move · Uplance Mail",
+  "meta.teamNoFees": "Email for small teams without per-user fees · Uplance Mail",
+  "meta.quantum": "Is your email safe from quantum computers? · Uplance Mail",
 
   // Frame
   "frame.home": "Homepage",
@@ -44,6 +49,8 @@ const en = {
   "related.moveText": "Copy your mail, set up forwarding, move your domain.",
   "related.ownDomain": "Free email with your own domain",
   "related.ownDomainText": "Custom domains on every plan, the free one too.",
+  "related.articles": "Email guides",
+  "related.articlesText": "In-depth reads on encryption, leaving Gmail, teams and quantum computers.",
   "related.proton": "Compared with Proton Mail",
   "related.tuta": "Compared with Tuta",
   "related.posteo": "Compared with Posteo",
@@ -197,6 +204,25 @@ const en = {
   "gmail.keep": "Not ready to leave Gmail completely? Forward it to Uplance Mail and keep the old address for a while.",
   "gmail.keepLink": "How to move",
   "gmail.hub": "Free Gmail has no custom domain; that needs Workspace per user.",
+
+  // ---------------------------------------------------------------- articles (Article.tsx; the texts: articles/*.ts)
+  "art.kicker": "Guides",
+  "art.hubTitle": "Email guides",
+  "art.hubLead": "Longer reads for anyone choosing a new mail provider: how encryption and your own domain fit together, how to leave Gmail without losing anything, what team email costs, and where email stands with quantum computers.",
+  "art.hubList": "All guides",
+  "art.read": "Read the guide",
+  "art.meta": { one: "{count} minute read · As of December 2026", other: "{count} minute read · As of December 2026" },
+  "art.toc": "Contents",
+  "art.faq": "Questions",
+  "art.more": "More guides",
+  "art.encDomain": "Encrypted email with your own domain",
+  "art.encDomainText": "What encryption protects in email, the DNS records your domain needs, and the setup step by step.",
+  "art.leavingGmail": "Leaving Gmail",
+  "art.leavingGmailText": "Back up, copy your mail, forward new mail, bring contacts and calendars, and switch your address.",
+  "art.teamNoFees": "Team email without per-user fees",
+  "art.teamNoFeesText": "What per-user pricing adds up to, and how mailboxes and shared addresses work at one price per account.",
+  "art.quantum": "Email and quantum computers",
+  "art.quantumText": "Harvest now, decrypt later: what is already post-quantum at Uplance Mail, what is not yet, and what you can do.",
 } as const;
 
 const de: Translation<typeof en> = {
@@ -207,6 +233,11 @@ const de: Translation<typeof en> = {
   "meta.gmail": "Gmail Alternative mit eigener Domain, kostenlos · Uplance Mail",
   "meta.move": "E-Mail-Umzug von Gmail, Outlook oder jedem IMAP-Anbieter · Uplance Mail",
   "meta.ownDomain": "Kostenlose E-Mail mit eigener Domain · Uplance Mail",
+  "meta.articles": "E-Mail-Ratgeber · Uplance Mail",
+  "meta.encDomain": "Verschlüsselte Mail mit eigener Domain: wie es funktioniert · Uplance Mail",
+  "meta.leavingGmail": "Weg von Gmail: Umzug Schritt für Schritt · Uplance Mail",
+  "meta.teamNoFees": "E-Mail für kleine Teams ohne Gebühr pro Nutzer · Uplance Mail",
+  "meta.quantum": "Ist deine E-Mail sicher vor Quantencomputern? · Uplance Mail",
 
   "frame.home": "Startseite",
   "frame.pricing": "Preise",
@@ -226,6 +257,8 @@ const de: Translation<typeof en> = {
   "related.moveText": "Mails kopieren, Weiterleitung einrichten, Domain umziehen.",
   "related.ownDomain": "Kostenlose E-Mail mit eigener Domain",
   "related.ownDomainText": "Eigene Domains in jedem Plan, auch im kostenlosen.",
+  "related.articles": "E-Mail-Ratgeber",
+  "related.articlesText": "Ausführlich zu Verschlüsselung, Wechsel von Gmail, Teams und Quantencomputern.",
   "related.proton": "Im Vergleich mit Proton Mail",
   "related.tuta": "Im Vergleich mit Tuta",
   "related.posteo": "Im Vergleich mit Posteo",
@@ -370,6 +403,24 @@ const de: Translation<typeof en> = {
   "gmail.keep": "Noch nicht bereit, Gmail ganz aufzugeben? Leite es an Uplance Mail weiter und behalte die alte Adresse eine Weile.",
   "gmail.keepLink": "So geht der Umzug",
   "gmail.hub": "Das kostenlose Gmail hat keine eigene Domain; dafür braucht es Workspace pro Nutzer.",
+
+  "art.kicker": "Ratgeber",
+  "art.hubTitle": "E-Mail-Ratgeber",
+  "art.hubLead": "Ausführliche Texte für alle, die einen neuen Mail-Anbieter suchen: wie Verschlüsselung und eigene Domain zusammenpassen, wie du Gmail verlässt, ohne etwas zu verlieren, was Team-Mail kostet und wo E-Mail bei Quantencomputern steht.",
+  "art.hubList": "Alle Ratgeber",
+  "art.read": "Zum Ratgeber",
+  "art.meta": { one: "{count} Minute Lesezeit · Stand: Dezember 2026", other: "{count} Minuten Lesezeit · Stand: Dezember 2026" },
+  "art.toc": "Inhalt",
+  "art.faq": "Fragen",
+  "art.more": "Weitere Ratgeber",
+  "art.encDomain": "Verschlüsselte Mail mit eigener Domain",
+  "art.encDomainText": "Was Verschlüsselung bei E-Mail schützt, welche DNS-Einträge deine Domain braucht und die Einrichtung Schritt für Schritt.",
+  "art.leavingGmail": "Weg von Gmail",
+  "art.leavingGmailText": "Daten sichern, Mails kopieren, neue Mails weiterleiten, Kontakte und Kalender mitnehmen, Adresse umstellen.",
+  "art.teamNoFees": "Team-Postfächer ohne Gebühr pro Nutzer",
+  "art.teamNoFeesText": "Was Preise pro Nutzer ausmachen und wie Postfächer und gemeinsame Adressen zu einem Preis pro Konto gehen.",
+  "art.quantum": "E-Mail und Quantencomputer",
+  "art.quantumText": "Harvest now, decrypt later: was bei Uplance Mail schon post-quanten-sicher ist, was noch nicht und was du tun kannst.",
 };
 
 export const { useT } = defineMessages(en, de);

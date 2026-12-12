@@ -21,7 +21,7 @@ export type Facts = {
 };
 
 /** docs/BILLING.md "Plans" (minor units: 2500 = 25 €). */
-const FALLBACK: Facts = {
+export const FALLBACK: Facts = {
   free: { quotaBytes: 5 * GiB, maxDomains: 3, maxAliases: 20, maxMailboxes: 10 },
   business: { quotaBytes: 100 * GiB, maxDomains: 25, maxAliases: 500, maxMailboxes: 25, month: 2500, year: 25000, currency: "eur" },
   businessPro: { quotaBytes: 250 * GiB, maxDomains: 25, maxAliases: 500, maxMailboxes: -1, month: 6900, year: 69000, currency: "eur" },

@@ -161,6 +161,7 @@ function Home({ content, preview }: { content: HomeContent; preview: boolean }) 
             <Link className="home-transparency" to={guidePath("ownDomain", locale)}>{t("end.ownDomain")}</Link>
             <Link className="home-transparency" to={guidePath("compare", locale)}>{t("end.compare")}</Link>
             <Link className="home-transparency" to={guidePath("move", locale)}>{t("end.move")}</Link>
+            <Link className="home-transparency" to={guidePath("articles", locale)}>{t("end.articles")}</Link>
             <Link className="home-transparency" to={locale === "en" ? "/transparency" : "/transparenz"}>{t("end.transparency")}</Link>
             {!IS_DESKTOP && <a className="home-transparency" href={DESKTOP_DOWNLOAD} target="_blank" rel="noopener noreferrer">{t("end.desktop")}</a>}
           </div>

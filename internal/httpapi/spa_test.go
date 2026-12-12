@@ -206,6 +206,26 @@ func TestLanguagePagesHead(t *testing.T) {
 		t.Errorf("/own-domain: English og:image:alt missing in\n%s", body)
 	}
 
+	// An article carries Article and BreadcrumbList data as JSON-LD, the
+	// guides index a BreadcrumbList; the other guides carry none.
+	body = do(s, "GET", "http://uplance.email/guides/quantum-safe-email", "").Body.String()
+	for _, want := range []string{
+		`<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BreadcrumbList"`,
+		`{"@type":"ListItem","item":"https://uplance.email/guides","name":"Guides","position":2}`,
+		`"@type":"Article"`, `"headline":"Is your email safe from quantum computers?"`, `"inLanguage":"en"`,
+		`"datePublished":"2026-12-`, `"mainEntityOfPage":"https://uplance.email/guides/quantum-safe-email"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("article: missing %s in\n%s", want, body)
+		}
+	}
+	if body := do(s, "GET", "http://uplance.email/ratgeber", "").Body.String(); !strings.Contains(body, `"name":"Ratgeber"`) || strings.Contains(body, `"Article"`) {
+		t.Errorf("/ratgeber: want a German BreadcrumbList and no Article in\n%s", body)
+	}
+	if body := do(s, "GET", "http://uplance.email/umzug", "").Body.String(); strings.Contains(body, "ld+json") {
+		t.Errorf("/umzug: unexpected JSON-LD in\n%s", body)
+	}
+
 	// The pricing page's words follow the visitor's language under both
 	// paths: it keeps the app's head, but each path is canonical with the
 	// other as its alternate.

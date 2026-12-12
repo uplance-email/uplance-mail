@@ -29,7 +29,7 @@ func TestRobotsTxt(t *testing.T) {
 	for _, want := range []string{
 		"User-agent: *\n",
 		"Allow: /$\n", "Allow: /preise\n", "Allow: /pricing\n", "Allow: /vergleich/proton\n", "Allow: /compare/gmail\n",
-		"Allow: /own-domain\n", "Allow: /hilfe\n", "Allow: /status\n", "Allow: /datenschutz\n", "Allow: /terms\n",
+		"Allow: /own-domain\n", "Allow: /ratgeber/quantensichere-mail\n", "Allow: /guides/leaving-gmail\n", "Allow: /hilfe\n", "Allow: /status\n", "Allow: /datenschutz\n", "Allow: /terms\n",
 		"Disallow: /api/\n", "Disallow: /admin\n", "Disallow: /mail\n", "Disallow: /settings\n", "Disallow: /login\n",
 		"Disallow: /signup\n", "Disallow: /r/\n", "Disallow: /s/\n", "Disallow: /help/requests/\n",
 		"Sitemap: https://uplance.email/sitemap.xml\n",
@@ -109,13 +109,19 @@ func TestSitemap(t *testing.T) {
 	const o = "https://uplance.email"
 	for _, p := range []string{"/", "/preise", "/pricing", "/hilfe", "/help", "/status", "/impressum", "/imprint",
 		"/datenschutz", "/privacy", "/nutzungsbedingungen", "/terms", "/widerruf", "/withdrawal", "/transparenz",
-		"/transparency", "/whitepaper", "/vergleich", "/compare", "/umzug", "/move", "/eigene-domain", "/own-domain"} {
+		"/transparency", "/whitepaper", "/vergleich", "/compare", "/umzug", "/move", "/eigene-domain", "/own-domain",
+		"/ratgeber", "/guides"} {
 		if _, ok := got[o+p]; !ok {
 			t.Errorf("sitemap lacks %s", p)
 		}
 	}
 	for _, pair := range [][2]string{{"/preise", "/pricing"}, {"/vergleich/proton", "/compare/proton"},
-		{"/vergleich/tuta", "/compare/tuta"}, {"/vergleich/posteo", "/compare/posteo"}, {"/vergleich/gmail", "/compare/gmail"}} {
+		{"/vergleich/tuta", "/compare/tuta"}, {"/vergleich/posteo", "/compare/posteo"}, {"/vergleich/gmail", "/compare/gmail"},
+		{"/ratgeber", "/guides"},
+		{"/ratgeber/verschluesselte-mail-eigene-domain", "/guides/encrypted-email-own-domain"},
+		{"/ratgeber/wechsel-von-gmail", "/guides/leaving-gmail"},
+		{"/ratgeber/team-postfach-ohne-nutzergebuehr", "/guides/team-email-no-per-user-fees"},
+		{"/ratgeber/quantensichere-mail", "/guides/quantum-safe-email"}} {
 		de, en := o+pair[0], o+pair[1]
 		want := map[string]string{"de": de, "en": en, "x-default": de}
 		for _, loc := range []string{de, en} {
