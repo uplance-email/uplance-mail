@@ -49,12 +49,16 @@ var texts = map[string]func(lang, ref string, f Facts) statement{
 	KindAliasBlocked:     aliasBlocked,
 	KindAccountSuspended: accountSuspended,
 	KindHeld:             nil,
+	KindPlanEnding:       nil,
 }
 
 // render returns the title and body of a notice.
 func render(lang, kind, ref string, f Facts) (title, body string) {
 	if kind == KindHeld {
 		return renderHeld(lang, ref, f)
+	}
+	if kind == KindPlanEnding {
+		return renderPlanEnding(lang, ref, f)
 	}
 	return renderStatement(lang, ref, texts[kind](lang, ref, f))
 }
@@ -399,4 +403,35 @@ func accountSuspended(lang, ref string, f Facts) statement {
 		automated: auto,
 		section:   terms.SectionSuspension,
 	}
+}
+
+// renderPlanEnding tells that a time-limited Business plan (the trial, a
+// referral month) ends soon and what happens then: the account's own
+// plan's limits again, nothing deleted (docs/BILLING.md "Plan grants").
+func renderPlanEnding(lang, ref string, f Facts) (string, string) {
+	var b strings.Builder
+	if lang == "en" {
+		what, title := "Your 14-day Business trial", "Your Business trial ends soon"
+		if f.Grant == "referral" {
+			what, title = "Your free month of Business (referral)", "Your free month of Business ends soon"
+		}
+		fmt.Fprintf(&b, "%s ends on %s.\n\n", what, fmtTime(f.Deadline, lang))
+		b.WriteString("After that, the limits of your own plan apply again. Nothing is deleted: if you use more storage than your plan includes, " +
+			"no new mail can be received until there is room again; domains, mailboxes, aliases and booking pages beyond the limits stay, " +
+			"but no new ones can be added. Your sending limits do not change.\n\n")
+		b.WriteString("To keep Business, book it under Settings > Plan & billing: {base}/settings/plan\n\n")
+		fmt.Fprintf(&b, "Notice %s\n-- Uplance Mail\n", ref)
+		return title, b.String()
+	}
+	what, title := "Deine 14-tägige Business-Testphase", "Deine Business-Testphase endet bald"
+	if f.Grant == "referral" {
+		what, title = "Dein geschenkter Business-Monat (Empfehlung)", "Dein geschenkter Business-Monat endet bald"
+	}
+	fmt.Fprintf(&b, "%s endet am %s.\n\n", what, fmtTime(f.Deadline, lang))
+	b.WriteString("Danach gelten wieder die Limits deines eigenen Plans. Es wird nichts gelöscht: Belegst du mehr Speicher, als dein Plan enthält, " +
+		"können bis zur Freigabe von Speicher keine neuen Nachrichten empfangen werden; Domains, Postfächer, Aliasse und Buchungsseiten über " +
+		"den Limits bleiben, neue kannst du aber nicht anlegen. Deine Versandlimits ändern sich nicht.\n\n")
+	b.WriteString("Business behalten: buche es unter Einstellungen > Plan & Abrechnung: {base}/settings/plan\n\n")
+	fmt.Fprintf(&b, "Mitteilung %s\n-- Uplance Mail\n", ref)
+	return title, b.String()
 }

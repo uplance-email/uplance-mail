@@ -40,6 +40,9 @@ func (s *service) routes() {
 	api.Public("GET /api/billing/plans", s.plans)
 	api.User("GET /api/billing", s.onQuiet(s.state))
 	api.User("POST /api/billing/pay-link", s.on(s.clearnet(s.payLink)))
+	// The 14-day Business trial (trial.go).
+	api.User("POST /api/billing/trial", s.on(s.startTrial))
+	api.Admin("PUT /api/admin/billing/trial", s.on(s.adminTrial))
 	// Managing the subscription without Stripe's portal (manage.go).
 	api.User("POST /api/billing/preview", s.on(s.preview))
 	api.User("POST /api/billing/change", s.on(s.clearnet(s.change)))
@@ -163,6 +166,11 @@ type StateDTO struct {
 	// Declarations someone made for the account without signing in, waiting
 	// for the holder to confirm or reject them (declarations.go).
 	Declarations []OpenDeclarationDTO `json:"declarations"`
+	// Grant is a time-limited plan that applies now (the trial, a referral
+	// month; store/grants.go), nil = none. Plan and TierName stay the base.
+	Grant *GrantDTO `json:"grant"`
+	// Trial: whether the account can start the 14-day Business trial (trial.go).
+	Trial *TrialDTO `json:"trial"`
 }
 
 func msPtr(v int64) *time.Time {
@@ -286,6 +294,12 @@ func (s *service) stateOf(ctx context.Context, uid int64) (*StateDTO, error) {
 		return nil, err
 	}
 	if out.Declarations, err = s.openDeclarations(ctx, uid); err != nil {
+		return nil, err
+	}
+	if out.Grant, err = s.activeGrant(ctx, uid); err != nil {
+		return nil, err
+	}
+	if out.Trial, err = s.trialState(ctx, u); err != nil {
 		return nil, err
 	}
 	return out, nil

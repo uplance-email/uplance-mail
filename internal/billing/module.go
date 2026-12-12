@@ -354,6 +354,19 @@ func (s *service) enabled() bool { return s.sc != nil }
 func (s *service) now() time.Time { return time.Now().Add(time.Duration(s.skew.Load())) }
 
 func (s *service) start(ctx context.Context) {
+	// Plan grants run on the clock, with or without Stripe (trial.go).
+	s.a.Go("plan-grants", func() error {
+		t := time.NewTicker(tickEvery)
+		defer t.Stop()
+		for {
+			s.processGrants(ctx)
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-t.C:
+			}
+		}
+	})
 	if !s.enabled() {
 		return
 	}
@@ -415,6 +428,6 @@ func (s *service) prune(ctx context.Context) error {
 				return err
 			}
 		}
-		return nil
+		return pruneTrials(ctx, tx, now)
 	})
 }

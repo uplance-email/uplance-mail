@@ -276,6 +276,11 @@ type PlansDTO struct {
 	// Founding is the founding offer for Business (founding.go): the
 	// prices and the places left; nil while there are no founding prices.
 	Founding *FoundingDTO `json:"founding"`
+	// Trial: the 14-day Business trial is offered (trial.go).
+	Trial struct {
+		Enabled bool `json:"enabled"`
+		Days    int  `json:"days"`
+	} `json:"trial"`
 }
 
 func (s *service) plans(w http.ResponseWriter, r *http.Request) error {
@@ -298,6 +303,7 @@ func (s *service) plans(w http.ResponseWriter, r *http.Request) error {
 		return nil
 	}
 	out.PayOrigin = s.cfg.payOrigin
+	out.Trial.Enabled, out.Trial.Days = s.trialEnabled(ctx), TrialDays
 	prices, founding, ok := s.cat.getAll(ctx)
 	out.PricesAvailable = ok
 	if out.Founding, err = s.foundingOffer(ctx, founding); err != nil {

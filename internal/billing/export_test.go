@@ -69,3 +69,6 @@ func ReserveFounding(a *app.App, uid int64, token string) (bool, error) {
 func FoundingCountsOf(a *app.App) (FoundingCounts, error) {
 	return foundingCounts(context.Background(), svc(a).st.Reader())
 }
+
+// ProcessGrants runs the plan-grant worker (grant storage, "ends soon" notices) now.
+func ProcessGrants(a *app.App) { svc(a).processGrants(context.Background()) }
