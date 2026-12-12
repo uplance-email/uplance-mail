@@ -1,7 +1,7 @@
 // Mirrors internal/notices (GET /api/notices) and internal/outbound/heldconsent.go
 // (GET /api/outbound/held).
 
-export type NoticeKind = "held" | "held_rejected" | "sending_suspended" | "alias_blocked" | "account_suspended";
+export type NoticeKind = "held" | "held_rejected" | "sending_suspended" | "alias_blocked" | "account_suspended" | "plan_ending";
 
 export type Notice = {
   id: number;

@@ -43,6 +43,24 @@ export type BillingPlans = {
   plans: Plan[];
   /** The contact for a custom plan (instance settings sales.*); missing on older servers. */
   sales?: Sales;
+  /** The founding price for the first Business subscriptions; null/missing when there is none. */
+  founding?: FoundingOffer | null;
+  /** The 14-day Business trial; missing on older servers. */
+  trial?: { enabled: boolean; days: number };
+};
+
+/** The founding offer (internal/billing/founding.go): kept while the subscription stays on Business. */
+export type FoundingOffer = { plan: string; limit: number; left: number; prices: Price[] };
+
+/** A time-limited plan that applies now (store/grants.go): the trial, a month for a paid referral. */
+export type PlanGrant = { source: "trial" | "referral" | "admin"; plan: string; startsAt: string; endsAt: string };
+
+/** Whether the account can start the 14-day Business trial; reason "" = it can. */
+export type TrialInfo = {
+  enabled: boolean;
+  eligible: boolean;
+  reason: "" | "disabled" | "used" | "too_new" | "paying" | "paid_before" | "team_set" | "grant_active" | "admin" | "unavailable";
+  days: number;
 };
 
 /** "" = no booking page / no address. */
@@ -88,6 +106,10 @@ export type BillingState = {
   payOrigin: string;
   /** Declarations made for this account without signing in, waiting for the holder. */
   declarations?: OpenDeclaration[];
+  /** A time-limited plan that applies now; plan/tierName stay the account's own plan. */
+  grant?: PlanGrant | null;
+  /** The 14-day Business trial; missing on older servers. */
+  trial?: TrialInfo | null;
 };
 
 /** A withdrawal or cancellation from the public forms that waits for the account holder. */

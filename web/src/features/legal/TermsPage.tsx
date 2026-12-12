@@ -5,8 +5,8 @@ import { MINIMUM_AGE, TERMS_SECTIONS, TERMS_VERSION, TKG_NOTICE } from "./terms"
 import type { LegalInfo } from "./types";
 
 const STAND = {
-  de: `Stand: 2. Dezember 2026 · Fassung ${TERMS_VERSION} · Neu in dieser Fassung: neue Preise der Pläne Business (25 €) und Business Pro (69 €)`,
-  en: `Last updated: 2 December 2026 · version ${TERMS_VERSION} · New in this version: new prices for the Business (25 €) and Business Pro (69 €) plans`,
+  de: `Stand: 12. Dezember 2026 · Fassung ${TERMS_VERSION} · Neu in dieser Fassung: Gründerpreis für die ersten 50 Business-Abonnements, Business 14 Tage testen, ein Monat Business für Einladungen (Abschnitt 12 Absätze 11 bis 13)`,
+  en: `Last updated: 12 December 2026 · version ${TERMS_VERSION} · New in this version: founding price for the first 50 Business subscriptions, a 14-day Business trial, a month of Business for invitations (section 12, paragraphs 11 to 13)`,
 };
 
 /**
@@ -231,6 +231,31 @@ function German({ info }: { info: LegalInfo }) {
         Zahlungsbeleg sendet Stripe. Auf Wunsch erstatten wir eine Unterstützung, wenn Sie uns innerhalb von 14 Tagen nach der Zahlung
         darum bitten (z. B. per E-Mail an die Kontaktadresse im <Link to="/impressum">Impressum</Link>).
       </p>
+      <p id="gruenderpreis">
+        (11) <b>Gründerpreis.</b> Die ersten 50 Business-Abonnements kosten 15 € pro Monat oder 150 € für ein Jahr statt der Preise in
+        Absatz 1. Wie viele Plätze noch frei sind, zeigt die Preisseite; während des Bezahlvorgangs ist ein Platz bis zu einer Stunde für Sie
+        reserviert. Der Gründerpreis gilt für dieses Abonnement, solange es auf dem Plan Business läuft, auch beim Wechsel zwischen Monats-
+        und Jahreszeitraum; nach einem Jahreszeitraum läuft es nach Absatz 3 zu 15 € pro Monat weiter. Er endet endgültig, wenn das
+        Abonnement endet oder auf einen anderen Plan wechselt. Jedes Konto kann den Gründerpreis nur einmal erhalten. Absatz 8 gilt auch für
+        den Gründerpreis.
+      </p>
+      <p id="testphase">
+        (12) <b>Business testen.</b> Wenn wir es anbieten, kann ein Konto im kostenlosen Plan, das mindestens drei Tage alt ist und noch nie
+        einen kostenpflichtigen Plan hatte, Business einmalig 14 Tage lang kostenlos und ohne Angabe von Zahlungsdaten testen, je Konto und
+        Adresse nur einmal. Die Testphase ist kein Abonnement: Sie endet von selbst, ohne Kosten und ohne Kündigung; drei Tage vor dem Ende
+        erinnern wir Sie daran. Während der Testphase gelten die Speicher- und Funktionsgrenzen von Business, die Versandgrenzen des
+        kostenlosen Plans bleiben. Danach gelten wieder die Grenzen des kostenlosen Plans; Absatz 4 Satz 4 gilt entsprechend. Wir können das
+        Angebot jederzeit beenden; laufende Testphasen bleiben davon unberührt.
+      </p>
+      <p id="einladungsmonat">
+        (13) <b>Ein Monat Business für Einladungen.</b> Bezahlt ein Konto, das Sie über das Einladungsprogramm eingeladen haben, seine erste
+        Rechnung für einen kostenpflichtigen Plan, erhalten beide Konten einen Monat Business: ein Konto im kostenlosen Plan einen Monat
+        lang die Speicher- und Funktionsgrenzen von Business (die Versandgrenzen bleiben), ein Konto mit einem kostenpflichtigen Plan eine
+        Gutschrift in Höhe des Monatspreises von Business, den es zahlt, die mit den nächsten Rechnungen verrechnet wird. Eine Auszahlung
+        gibt es nicht. Ein einladendes Konto erhält höchstens 12 solcher Monate innerhalb von 365 Tagen. Wird die erste Zahlung erstattet,
+        gutgeschrieben, widerrufen oder per Rückbuchung zurückgeholt, entfällt der Monat für beide Konten; eine noch nicht verbrauchte
+        Gutschrift wird zurückgenommen, ein laufender Monat endet.
+      </p>
 
       <h2>13. Änderungen dieser Bedingungen</h2>
       <p>
@@ -282,6 +307,9 @@ function English({ info }: { info: LegalInfo }) {
         <li><b>Ending.</b> You can delete your account at any time in Settings (running paid plans end at once). We may end the free plan with four weeks' notice, paid plans with four weeks' notice to the end of a billing period, or suspend/terminate for good cause.</li>
         <li id="paid-plans"><b>Paid plans (section 12).</b> Business 25 € a month or 250 € a year, Business Pro 69 € a month or 690 € a year; custom plans can be agreed separately; final prices, no VAT under § 19 UStG; not bookable over Tor. The contract is concluded on our payment page with "Subscribe and pay" once the payment is confirmed; the confirmation (with these terms and the withdrawal notice) goes to your Uplance mailbox. Monthly plans renew monthly and can be cancelled to the end of each month; yearly plans run one year and then continue monthly at the monthly price (no tacit renewal for another year). Cancel in "Plan & billing", via <Link to="/cancel">"Cancel contracts here"</Link> (no sign-in needed) or in text form; since anyone can use these forms, a declaration not sent from the signed-in account takes effect once the account holder confirms it (a cancellation also if not rejected within 7 days), with the time of receipt counting for every deadline. Failed payments are retried for a limited time; then the account returns to the free plan without data loss. Upgrades apply at once (prorated), downgrades at the end of the period. Consumers have a right of withdrawal (<Link to="/withdrawal">withdrawal notice</Link>, <Link to="/withdraw">"Withdraw from contract"</Link>); if you asked us to start at once, you pay a pro-rata amount for the days used. Changes to the service only for a valid reason (§ 327r BGB), free of charge and announced in your mailbox; if they impair access or usability, you may cancel free of charge within 30 days. Price changes only with your consent. Business Pro allows applying for bulk sending; approval is at our discretion and ends with the plan.</li>
         <li id="support"><b>Voluntary support (section 12, paragraph 10).</b> Signed in, you can support Uplance Mail under "Plan &amp; billing" with a one-time amount of your choice (3 to 500 €, whole euros), paid on our payment page through Stripe, not over Tor. It is a voluntary payment with nothing in return: no service, no perks, and your plan and your limits stay as they are. It is not tax-deductible; we issue no receipt for tax purposes. Stripe sends the payment receipt. On request we refund a support payment if you ask us within 14 days of the payment (for example by e-mail to the contact address in the <Link to="/imprint">imprint</Link>).</li>
+        <li id="founding"><b>Founding price (section 12, paragraph 11).</b> The first 50 Business subscriptions cost 15 € a month or 150 € a year instead. The pricing page shows how many places are left; a place is held for you for up to an hour during checkout. The founding price stays with that subscription as long as it runs on Business, including switches between monthly and yearly; after a yearly period it continues at 15 € a month. It ends for good when the subscription ends or moves to another plan. Each account can get it once. Price changes only with your consent, as above.</li>
+        <li id="trial"><b>Business trial (section 12, paragraph 12).</b> When we offer it, a free account that is at least three days old and never had a paid plan can try Business once for 14 days, free and without payment details, once per account and address. It is not a subscription: it ends by itself, with no cost and no cancellation; we remind you three days before the end. During the trial the storage and feature limits of Business apply, the sending limits of the free plan stay. We may end the offer at any time; running trials are not affected.</li>
+        <li id="referral-month"><b>A month of Business for invitations (section 12, paragraph 13).</b> When an account you invited through the invitation programme pays its first invoice for a paid plan, both accounts get one month of Business: a free account gets the storage and feature limits of Business for a month (sending limits stay), an account on a paid plan gets a credit worth the monthly Business price it pays, set off against its next invoices. There is no cash payout. An inviting account gets at most 12 such months within 365 days. If the first payment is refunded, credited, withdrawn or charged back, the month falls away for both accounts.</li>
         <li><b>Changes to these terms.</b> We offer changed terms at least four weeks before they are meant to apply; they apply only once you accept them. If you don't, the current terms stay and we may end the plan as above. Changes only in your favour or required by law apply after notice.</li>
         <li><b>Law.</b> German law applies; mandatory consumer protection of your country of residence is unaffected. We neither take part in nor are obliged to take part in consumer arbitration.</li>
         <li><b>Contact.</b> {info.configured ? <>Questions and abuse reports: <MailLink to={o.email} />. </> : null}Further details and the Digital Services Act contact points are in the <Link to="/imprint">imprint</Link>.</li>

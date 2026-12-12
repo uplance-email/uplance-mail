@@ -38,11 +38,12 @@ export function NoticesPage() {
           <EmptyState icon="circle-check" title={t("empty")}>{t("emptyText")}</EmptyState>
         ) : list.data.items.map(n => (
           <Panel key={n.id}>
-            <PanelHead title={n.title} icon={n.kind === "held" ? "clock" : "alert-octagon"}
+            <PanelHead title={n.title} icon={n.kind === "held" || n.kind === "plan_ending" ? "clock" : "alert-octagon"}
               aside={<span className="faint">{t.date(n.createdAt, { dateStyle: "medium", timeStyle: "short" })}</span>} />
             {!n.read && <Chip tone="pending">{t("unread")}</Chip>}
             <div className="notice-body">{n.body}</div>
-            {n.kind !== "held" && (
+            {/* A plan running out is information, nothing to appeal. */}
+            {n.kind !== "held" && n.kind !== "plan_ending" && (
               <ButtonRow>
                 <Button icon="message" onClick={() => setAppeal(n)}>{t("appeal")}</Button>
               </ButtonRow>

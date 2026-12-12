@@ -46,5 +46,10 @@ export type BillingOverview = {
   subscriptions: { active: number; trialing: number; pastDue: number; unpaid: number; canceled: number };
   /** Voluntary support payments of the last 30 days (sum in minor units); missing from older servers. */
   support?: { available: boolean; productId: string; count: number; sum: number; currency: string };
+  /** Founding price places (missing from older servers). */
+  founding?: { limit: number; reserved: number; held: number; consumed: number; ended: number; left: number };
+  foundingPrices?: Price[];
+  /** The 14-day Business trial: the switch and how many ran. */
+  trial?: { enabled: boolean; active: number; total: number };
   problems: string[];
 };

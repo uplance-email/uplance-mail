@@ -116,3 +116,11 @@
 .pr-custom-price { font-size: var(--fs-13h); color: var(--fg-2); }
 .pr-custom-text { margin: 0.6rem 0 0; font-size: var(--fs-13h); line-height: 1.6; color: var(--muted); }
 .pr-custom-actions { margin-top: 1rem; }
+
+/* Founding price (founding offer above the cards, the struck-through normal price). */
+.pr-founding { max-width: 48rem; margin: 0 auto 1.5rem; padding: 1rem 1.5rem 1.1rem; text-align: center; }
+.pr-founding h2 { margin: 0 0 0.4rem; display: inline-flex; align-items: center; gap: 0.4rem; font: 500 1rem/1.3 var(--font-sans); color: var(--heading); }
+.pr-founding p { margin: 0.25rem 0 0; font-size: var(--fs-13h); line-height: 1.6; color: var(--muted); }
+.pr-founding-left b { color: var(--heading); font-weight: 500; }
+.pr-regular { color: var(--faint, var(--muted)); }
+.pr-trial { margin-top: 0.5rem; }

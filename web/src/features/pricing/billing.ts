@@ -202,6 +202,8 @@ export function invoiceHref(url: string): string | undefined {
   return INVOICE_PREFIXES.some(p => url.startsWith(p)) ? url : undefined;
 }
 
+/** internal/billing Trial*: why the trial cannot start (409 trial_<reason>). */
+const TRIAL_REASONS = ["disabled", "used", "too_new", "paying", "paid_before", "team_set", "grant_active"] as const;
 const ERROR_CODES = ["already_subscribed", "stripe_unavailable", "billing_not_configured", "no_customer", "no_subscription", "same_plan", "onion_not_supported", "billing_not_ready", "support_unavailable"] as const;
 
 /** A sentence for an error of /api/billing/* in the current language. */
@@ -209,6 +211,10 @@ export function billingError(e: unknown): string {
   if (e instanceof RedirectRefused) return liveT("err.redirect");
   if (e instanceof SupportLimit) return liveT("err.supportLimit");
   for (const code of ERROR_CODES) if (isApiError(e, code)) return liveT(`err.${code}`);
+  if (isApiError(e) && e.code.startsWith("trial_")) {
+    const reason = e.code.slice(6);
+    return (TRIAL_REASONS as readonly string[]).includes(reason) ? liveT(`err.trial.${reason as (typeof TRIAL_REASONS)[number]}`) : liveT("err.trial");
+  }
   if (isApiError(e, "validation_failed")) {
     const text = Object.values(e.fields ?? {}).map(fieldMessage).join(" ");
     if (text) return text;
@@ -226,4 +232,19 @@ export function useResetOnReturn(reset: () => void) {
     window.addEventListener("pageshow", onShow);
     return () => window.removeEventListener("pageshow", onShow);
   }, [reset]);
+}
+
+/**
+ * The founding price of plan for interval while places are left (the
+ * checkout then uses it by itself); undefined otherwise.
+ */
+export function foundingPriceFor(data: BillingPlans | null | undefined, planId: string, interval: Interval): Price | undefined {
+  const f = data?.founding;
+  if (!f || f.left <= 0 || f.plan !== planId) return undefined;
+  return f.prices.find(p => p.interval === interval);
+}
+
+/** Whole days from now until at (at least 0), rounded up. */
+export function daysUntil(at: string): number {
+  return Math.max(0, Math.ceil((new Date(at).getTime() - Date.now()) / 86_400_000));
 }

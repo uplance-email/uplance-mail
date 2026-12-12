@@ -3,9 +3,9 @@
 // whether its tier exists, subscription counts, the last webhook and what
 // needs attention. Hidden when billing is off (404) or not allowed (403).
 
-import { Fragment } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { api, isApiError } from "@/api";
-import { Alert, Chip, Facts, Panel, PanelHead, Row, Rows, Status } from "@/components/ui";
+import { Alert, Chip, Facts, Panel, PanelHead, Row, Rows, Status, Switch } from "@/components/ui";
 import { formatDate, useLoad } from "@/features/domains/util";
 import { intervalWord, money, planName } from "@/features/pricing/billing";
 import { useT } from "./i18n";
@@ -17,6 +17,22 @@ export function StripePanel() {
     if (isApiError(e) && (e.status === 403 || e.status === 404)) return null;
     throw e;
   }), []);
+  const [trialOn, setTrialOn] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [trialError, setTrialError] = useState<string | null>(null);
+  useEffect(() => { if (data?.trial) setTrialOn(data.trial.enabled); }, [data]);
+  async function switchTrial(on: boolean) {
+    setBusy(true);
+    setTrialError(null);
+    try {
+      const r = await api.put<{ enabled: boolean }>("/api/admin/billing/trial", { enabled: on });
+      setTrialOn(r.enabled);
+    } catch {
+      setTrialError(t("stripe.trialFailed"));
+    } finally {
+      setBusy(false);
+    }
+  }
   if (!data) {
     return error ? <Panel><PanelHead title={t("stripe.title")} icon="package" /><Alert tone="error">{error}</Alert></Panel> : null;
   }
@@ -44,6 +60,22 @@ export function StripePanel() {
           <p className="muted">{data.support.available || data.support.count > 0
             ? t("stripe.supportValue", { count: t.number(data.support.count), sum: money(t, data.support.sum, data.support.currency || "eur") })
             : t("stripe.supportOff")}</p>
+        )}
+        {data.founding && (
+          <p className="muted">{t("stripe.founding", {
+            used: t.number(data.founding.limit - data.founding.left), limit: t.number(data.founding.limit),
+            consumed: t.number(data.founding.consumed), pending: t.number(data.founding.reserved + data.founding.held),
+            ended: t.number(data.founding.ended), left: t.number(data.founding.left),
+          })}<br />{data.foundingPrices && data.foundingPrices.length
+            ? t("stripe.foundingPrices", { prices: data.foundingPrices.map(pr => `${intervalWord(pr.interval)} ${money(t, pr.amount, pr.currency)}`).join(" · ") })
+            : t("stripe.foundingNoPrices")}</p>
+        )}
+        {data.trial && (
+          <>
+            <Switch label={t("stripe.trial")} description={t("stripe.trialText", { active: t.number(data.trial.active), total: t.number(data.trial.total) })}
+              checked={trialOn} disabled={busy} onChange={e => void switchTrial(e.target.checked)} />
+            {trialError && <Alert tone="error">{trialError}</Alert>}
+          </>
         )}
         {data.plans.length > 0 && (
           <Rows>
