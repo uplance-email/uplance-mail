@@ -203,7 +203,7 @@ export function invoiceHref(url: string): string | undefined {
 }
 
 /** internal/billing Trial*: why the trial cannot start (409 trial_<reason>). */
-const TRIAL_REASONS = ["disabled", "used", "too_new", "paying", "paid_before", "team_set", "grant_active"] as const;
+const TRIAL_REASONS = ["disabled", "used", "too_new", "paying", "paid_before", "team_set", "grant_active", "mailbox"] as const;
 const ERROR_CODES = ["already_subscribed", "stripe_unavailable", "billing_not_configured", "no_customer", "no_subscription", "same_plan", "onion_not_supported", "billing_not_ready", "support_unavailable"] as const;
 
 /** A sentence for an error of /api/billing/* in the current language. */

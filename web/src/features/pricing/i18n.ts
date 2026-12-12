@@ -145,6 +145,7 @@ const en = {
   "err.trial.paid_before": "The trial is for accounts that never had a paid plan.",
   "err.trial.team_set": "Your plan was set by our team, so the trial is not available.",
   "err.trial.grant_active": "Another time-limited plan is running right now.",
+  "err.trial.mailbox": "This mailbox belongs to a domain; its limits come from the domain's owner.",
 
   // On the Tor onion host (features/legal/clearnet.tsx): prices only, booking on the clearnet site
   "onion.buy": "Only bookable at {host}:",
@@ -435,6 +436,7 @@ const de: Translation<typeof en> = {
   "err.trial.paid_before": "Die Testphase gibt es nur für Konten, die noch nie einen bezahlten Plan hatten.",
   "err.trial.team_set": "Dein Plan wurde von unserem Team festgelegt, deshalb gibt es keine Testphase.",
   "err.trial.grant_active": "Gerade läuft schon ein befristeter Plan.",
+  "err.trial.mailbox": "Dieses Postfach gehört zu einer Domain; seine Grenzen kommen vom Inhaber der Domain.",
 
   "onion.buy": "Nur über {host} buchbar:",
   "onion.manage": "Über Tor wird dein Tarif nur angezeigt. Ändern, kündigen oder bezahlen kannst du ihn unter {host}:",

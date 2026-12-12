@@ -196,4 +196,17 @@ func TestTrialNotForPayingOrTeamSet(t *testing.T) {
 	if code, c := e.startTrial(cb); code != http.StatusConflict || c != "trial_team_set" {
 		t.Fatalf("team set: %d %s", code, c)
 	}
+	// A domain owner's mailbox: its limits are the owner's.
+	if err := e.App.Store.Write(ctx, func(tx *store.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO domains (name, kind, owner_user_id, verify_token, created_at)
+			VALUES ('team.test', 'user', ?, 'x', 1)`, e.ann.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	max := e.User("max@team.test", pw)
+	e.age(max.ID, 4*24*time.Hour)
+	if code, c := e.startTrial(e.Login("max@team.test", pw)); code != http.StatusConflict || c != "trial_mailbox" {
+		t.Fatalf("mailbox: %d %s", code, c)
+	}
 }

@@ -62,6 +62,7 @@ const (
 	TrialTeamSet     = "team_set"     // on a tier other than the default
 	TrialGrantActive = "grant_active" // another plan grant runs (no stacking)
 	TrialAdmin       = "admin"
+	TrialMailbox     = "mailbox"     // a domain owner's mailbox (its limits are the owner's)
 	TrialUnavailable = "unavailable" // no Business tier here
 )
 
@@ -99,9 +100,13 @@ func (s *service) trialReason(ctx context.Context, q queryRower, u *store.User, 
 	if u.IsAdmin {
 		return TrialAdmin, nil
 	}
-	var isDefault bool
-	if err := q.QueryRowContext(ctx, `SELECT t.is_default FROM users u JOIN tiers t ON t.id = u.tier_id WHERE u.id = ?`, u.ID).Scan(&isDefault); err != nil {
+	var isDefault, mailbox bool
+	if err := q.QueryRowContext(ctx, `SELECT t.is_default, `+referral.DomainMailboxExpr("u")+`
+		FROM users u JOIN tiers t ON t.id = u.tier_id WHERE u.id = ?`, u.ID).Scan(&isDefault, &mailbox); err != nil {
 		return "", err
+	}
+	if mailbox {
+		return TrialMailbox, nil
 	}
 	if !isDefault {
 		return TrialTeamSet, nil
