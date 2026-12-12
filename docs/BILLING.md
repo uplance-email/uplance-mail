@@ -373,8 +373,9 @@ UPLANCEMAIL_BILLING_PLANS='business=uplance_business;business_pro=uplance_busine
 ```
 
 It is idempotent (products by id, prices by lookup key, matched by product,
-amount, currency and interval): against a complete catalog it reports eight
-times "exists" (two products, six prices) and writes nothing; against a
+amount, currency and interval): against a complete catalog it reports nine
+times "exists" (the two plan products, six prices and the support
+product) and writes nothing; against a
 catalog from before v1.14.0 it creates only the two founding prices. The
 owner runs it once in live mode after deploying v1.14.0.
 The products' marketing features are not set by it (add them in the
