@@ -37,8 +37,9 @@ type fakeStripe struct {
 	refunds       []string // payment intents refunded
 	refundAmounts []string // their amounts ("" = all)
 	calls         []fakeCall
-	balance       []fakeBalance  // customer balance transactions
-	failPaths     map[string]int // path prefix → status to answer (until removed)
+	balance       []fakeBalance    // customer balance transactions
+	applied       map[string]int64 // customer → balance Stripe set off against invoices (positive = credit used)
+	failPaths     map[string]int   // path prefix → status to answer (until removed)
 	seq           int
 }
 
@@ -99,7 +100,7 @@ type fakePhase struct {
 func newFakeStripe(t *testing.T) *fakeStripe {
 	f := &fakeStripe{t: t, products: map[string]map[string]any{}, sessions: map[string]*fakeSession{}, subs: map[string]*fakeSub{},
 		charges: map[string]map[string]any{}, invoices: map[string]map[string]any{}, invPays: map[string]string{}, failPaths: map[string]int{},
-		customers: map[string]*fakeCustomer{}, pms: map[string]map[string]any{}, schedules: map[string]*fakeSchedule{}}
+		customers: map[string]*fakeCustomer{}, pms: map[string]map[string]any{}, schedules: map[string]*fakeSchedule{}, applied: map[string]int64{}}
 	f.srv = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.srv.Close)
 	return f
@@ -630,8 +631,14 @@ func (f *fakeStripe) scheduleJSON(sch *fakeSchedule, expandPrice bool) map[strin
 }
 
 func (f *fakeStripe) customerJSON(c *fakeCustomer, expand []string) map[string]any {
+	bal := f.applied[c.ID]
+	for _, b := range f.balance {
+		if b.Customer == c.ID {
+			bal += b.Amount
+		}
+	}
 	out := map[string]any{"id": c.ID, "object": "customer", "name": c.Name, "business_name": c.BusinessName, "email": c.Email,
-		"address": c.Address, "invoice_settings": map[string]any{"default_payment_method": nilIfEmpty(c.DefaultPM)}}
+		"address": c.Address, "invoice_settings": map[string]any{"default_payment_method": nilIfEmpty(c.DefaultPM)}, "balance": bal}
 	if c.DefaultPM != "" && contains(expand, "invoice_settings.default_payment_method") {
 		out["invoice_settings"] = map[string]any{"default_payment_method": f.pms[c.DefaultPM]}
 	}

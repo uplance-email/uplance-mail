@@ -249,3 +249,50 @@ func TestPaidReferralDisputeLost(t *testing.T) {
 		t.Fatalf("%d rewards revoked for the dispute", n)
 	}
 }
+
+// TestPaidReferralReversesOnlyUnusedCredit: taking a credit reward back
+// reverses only what is still unused on the customer balance, so the
+// customer never pays more; what was reversed is recorded, and a repeated
+// event posts nothing more.
+func TestPaidReferralReversesOnlyUnusedCredit(t *testing.T) {
+	e := start(t)
+	ctx := context.Background()
+	annCust, _ := e.subscribe(e.c, "business", prodBiz) // ann pays: her reward is a credit
+	bob := e.User("bob@uplance.test", pw)
+	cb := e.Login("bob@uplance.test", pw)
+	e.invite(e.ann.ID, bob.ID, "qualified")
+	cust, sub := e.subscribe(cb, "business", prodBiz)
+	e.f.addInvoice("in_first", cust, sub, 1900)
+	e.invoicePaid("in_first", cust)
+	if b := e.balances(annCust); len(b) != 1 || b[0] != -1900 {
+		t.Fatalf("inviter's credit: %v", b)
+	}
+	// Stripe set 1300 of ann's credit off against her next invoice, and all
+	// of bob's.
+	e.f.mu.Lock()
+	e.f.applied[annCust] = 1300
+	e.f.applied[cust] = 1900
+	e.f.mu.Unlock()
+	refund := map[string]any{"id": "ch_first", "object": "charge", "customer": cust, "payment_intent": "pi_in_first",
+		"amount": 1900, "amount_refunded": 1900, "currency": "eur", "refunded": true}
+	for range 2 {
+		if code := e.event("", "charge.refunded", refund); code != http.StatusOK {
+			t.Fatalf("charge.refunded: %d", code)
+		}
+	}
+	if b := e.balances(annCust); len(b) != 2 || b[1] != 600 {
+		t.Fatalf("inviter: want only the unused 600 reversed, got %v", b)
+	}
+	if b := e.balances(cust); len(b) != 1 {
+		t.Fatalf("invited account: a fully used credit was reversed: %v", b)
+	}
+	var annBack, bobBack int64
+	if err := e.App.Store.Reader().QueryRowContext(ctx, `SELECT
+		(SELECT reversed_amount FROM billing_referral_rewards WHERE role = 'referrer' AND state = 'revoked'),
+		(SELECT reversed_amount FROM billing_referral_rewards WHERE role = 'referred' AND state = 'revoked' AND reversal_txn = '')`).Scan(&annBack, &bobBack); err != nil {
+		t.Fatal(err)
+	}
+	if annBack != 600 || bobBack != 0 {
+		t.Fatalf("recorded reversals: inviter %d, invited %d", annBack, bobBack)
+	}
+}

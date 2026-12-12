@@ -902,8 +902,15 @@ for a plan, both sides get one month of Business.
   - `charge.dispute.closed` with status `lost`.
 
   For both sides, a grant is revoked (ended now) and a credit is reversed
-  with a balance transaction of the opposite sign (idempotent). Every grant,
-  credit and revocation is audited (`billing.referral_reward`).
+  with a balance transaction of the opposite sign (idempotent), but only
+  the part that is still unused: `min(amount, credit on the customer
+  balance now)` (Stripe keeps a credit as a negative balance). What Stripe
+  already set off against an invoice stays used, so a reversal never makes
+  a customer pay more (terms §12 (13)). The amount is stored in
+  `reversed_amount` (billing migration 0007) before the Stripe call, so a
+  retry posts the same amount under the same idempotency key. Every grant,
+  credit and revocation is audited (`billing.referral_reward`,
+  `billing.referral_reward_revoked` with `reversed`).
 - **Terms.** Section 12, paragraph 13.
 
 ## Business trial (v1.14.0)

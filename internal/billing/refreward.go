@@ -19,8 +19,10 @@ package billing
 // refused or revoked referral, not a blocked inviter, …); an inviter gets at
 // most referral.PaidRewardsPerYear rewards in any 365 days (the invited
 // account still gets its own). A refund, a credit note or a lost dispute of
-// the qualifying invoice takes both back: the grant is revoked and a credit
-// reversed with an opposite balance transaction. Every Stripe write has an
+// the qualifying invoice takes both back: the grant is revoked and the part
+// of a credit that is still unused on the customer balance is reversed with
+// an opposite balance transaction (what Stripe already set off against an
+// invoice is never charged again). Every Stripe write has an
 // idempotency key of our own row, and the rows (one per side and referral,
 // unique) make the webhook idempotent: a retried or repeated event changes
 // nothing, a failed Stripe call is retried by the next delivery or the
@@ -326,8 +328,8 @@ func (s *service) revokeRewards(ctx context.Context, invoiceID, reason string) e
 	if invoiceID == "" {
 		return nil
 	}
-	rows, err := s.st.Reader().QueryContext(ctx, `SELECT id, user_id, kind, state, grant_id, customer_id, amount, currency, balance_txn
-		FROM billing_referral_rewards WHERE invoice_id = ? AND state <> 'revoked'`, invoiceID)
+	rows, err := s.st.Reader().QueryContext(ctx, `SELECT id, user_id, kind, state, grant_id, customer_id, amount, currency, balance_txn,
+		reversed_amount FROM billing_referral_rewards WHERE invoice_id = ? AND state <> 'revoked'`, invoiceID)
 	if err != nil {
 		return err
 	}
@@ -337,12 +339,12 @@ func (s *service) revokeRewards(ctx context.Context, invoiceID, reason string) e
 		kind, state            string
 		grantID                int64
 		customer, cur, balance string
-		amount                 int64
+		amount, back           int64
 	}
 	var list []rw
 	for rows.Next() {
 		var r rw
-		if err := rows.Scan(&r.id, &r.uid, &r.kind, &r.state, &r.grantID, &r.customer, &r.amount, &r.cur, &r.balance); err != nil {
+		if err := rows.Scan(&r.id, &r.uid, &r.kind, &r.state, &r.grantID, &r.customer, &r.amount, &r.cur, &r.balance, &r.back); err != nil {
 			rows.Close()
 			return err
 		}
@@ -359,8 +361,13 @@ func (s *service) revokeRewards(ctx context.Context, invoiceID, reason string) e
 					return err
 				}
 			}
-			if reversal, err = s.credit(ctx, r.id, r.customer, r.amount, r.cur, reversalDescription, "reverse"); err != nil {
+			if r.back, err = s.reversalAmount(ctx, r.id, r.customer, r.amount, r.back); err != nil {
 				return err
+			}
+			if r.back > 0 {
+				if reversal, err = s.credit(ctx, r.id, r.customer, r.back, r.cur, reversalDescription, "reverse"); err != nil {
+					return err
+				}
 			}
 		}
 		if err := s.st.Write(ctx, func(tx *store.Tx) error {
@@ -378,12 +385,39 @@ func (s *service) revokeRewards(ctx context.Context, invoiceID, reason string) e
 				return nil
 			}
 			return tx.Audit(ctx, store.AuditEntry{UserID: r.uid.Int64, Actor: "stripe", Action: "billing.referral_reward_revoked",
-				Detail: map[string]any{"kind": r.kind, "reason": reason, "amount": r.amount}})
+				Detail: map[string]any{"kind": r.kind, "reason": reason, "amount": r.amount, "reversed": max(r.back, 0)}})
 		}); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// reversalAmount decides how much of a credit reward is taken back: only
+// what is still unused, i.e. min(amount, the credit on the customer balance
+// now; Stripe keeps a credit as a negative balance). What Stripe already set
+// off against an invoice stays used, so taking a reward back never makes a
+// customer pay more (terms section 12, paragraph 13). The decision is stored
+// before the Stripe call (decided >= 0 is kept), so a retried revocation
+// posts the same amount under the same idempotency key.
+func (s *service) reversalAmount(ctx context.Context, rewardID int64, customer string, amount, decided int64) (int64, error) {
+	if decided >= 0 {
+		return decided, nil
+	}
+	c, err := s.sc.V1Customers.Retrieve(ctx, customer, nil)
+	if err != nil {
+		s.log.Warn("billing: referral reversal balance", "err", stripeErr(err))
+		return 0, err
+	}
+	back := min(amount, max(-c.Balance, 0))
+	err = s.st.Write(ctx, func(tx *store.Tx) error {
+		if _, err := tx.ExecContext(ctx, `UPDATE billing_referral_rewards SET reversed_amount = ? WHERE id = ? AND reversed_amount < 0`,
+			back, rewardID); err != nil {
+			return err
+		}
+		return tx.QueryRowContext(ctx, `SELECT reversed_amount FROM billing_referral_rewards WHERE id = ?`, rewardID).Scan(&back)
+	})
+	return back, err
 }
 
 // invoiceOfCharge finds the invoice a charge paid (charge → payment intent
