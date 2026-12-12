@@ -837,8 +837,9 @@ normal price.
   serialized, so two checkouts cannot both take the last place
   (`TestFoundingReservationRace`: 20 concurrent reservations with a limit of
   5, plus concurrent HTTP checkouts). The states are:
-  - `reserved`: a checkout session is open. The session expires after an
-    hour (`expires_at`), the same as the reservation.
+  - `reserved`: a checkout session is open. The session expires after 31
+    minutes (`expires_at`, close to Stripe's minimum of 30), the same as
+    the reservation.
   - `held`: the checkout finished and the subscription is not active yet.
   - `consumed`: the subscription runs at the founding price.
   - `ended`: the subscription ended, or moved to another plan or to a
@@ -852,6 +853,24 @@ normal price.
   Price) or archiving a founding price does not end existing places. A
   later interval switch uses the current founding price.
   - `released`: the checkout never completed. The place is free again.
+- **Holding places with throwaway accounts.** A place is reserved when
+  the payment page makes the Checkout Session, not only when the buyer
+  presses "Zahlungspflichtig abonnieren": the session's price is fixed when
+  it is made, and the order summary must show that price before the button
+  (§ 312j BGB), so reserving later would mean changing the price on the
+  open page. Instead, reservations are kept short and few:
+  - an account has at most one open reservation (a new checkout expires
+    the older session and frees its place);
+  - the reservation lasts 31 minutes;
+  - an account that let 3 reservations go unpaid (expired or replaced)
+    within 24 hours gets the normal price at checkout until the day has
+    passed (`foundingUnpaidPerDay`).
+
+  So one account holds a place for at most about two hours a day, and
+  keeping all 50 places blocked would take hundreds of new accounts a day
+  (sign-up has its own captcha and limits). No minimum account age is
+  asked: a new customer buying at once is the normal case, and an age rule
+  would give them the normal price for good.
 - **When a place is released.** A reservation is freed only when its
   session can no longer be paid:
   - the `checkout.session.expired` webhook;

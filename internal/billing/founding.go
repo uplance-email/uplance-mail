@@ -54,8 +54,17 @@ const FoundingSlots = 50
 var foundingLimit = FoundingSlots
 
 // foundingCheckoutTTL is how long a founding Checkout Session (and its
-// reservation) stays open. Stripe allows 30 minutes to 24 hours.
-var foundingCheckoutTTL = time.Hour
+// reservation) stays open. Stripe allows 30 minutes to 24 hours: close to
+// the minimum (a minute over, so the request never falls below it), since
+// a reservation holds a place for everyone else.
+var foundingCheckoutTTL = 31 * time.Minute
+
+// foundingUnpaidPerDay is how many founding reservations an account may let
+// go unpaid (expired, replaced by a new checkout) within 24 hours; after
+// that its checkouts get the normal price until the day has passed. With
+// one open reservation per account, this bounds how long throwaway
+// accounts can keep places from real buyers (docs/BILLING.md).
+const foundingUnpaidPerDay = 3
 
 // FoundingLookupKey is the lookup key of the founding price for interval.
 func FoundingLookupKey(interval string) string {
@@ -189,9 +198,10 @@ func (s *service) foundingOffer(ctx context.Context, founding map[string]planPri
 }
 
 // reserveFounding takes a founding slot for the checkout token, unless the
-// account ever had one (held, consumed, ended) or no place is left. One
-// write transaction: the count and the new row cannot interleave with
-// another checkout's.
+// account ever had one (held, consumed, ended), let foundingUnpaidPerDay
+// reservations go unpaid within 24 hours, or no place is left. One write
+// transaction: the count and the new row cannot interleave with another
+// checkout's.
 func (s *service) reserveFounding(ctx context.Context, uid int64, token, interval string, until time.Time) (bool, error) {
 	ok := false
 	err := s.st.Write(ctx, func(tx *store.Tx) error {
@@ -202,6 +212,14 @@ func (s *service) reserveFounding(ctx context.Context, uid int64, token, interva
 			return err
 		}
 		if had > 0 {
+			return nil
+		}
+		var unpaid int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM billing_founding_slots WHERE user_id = ? AND state = 'released'
+			AND reason <> 'no_session' AND created_at > ?`, uid, s.now().Add(-24*time.Hour).UnixMilli()).Scan(&unpaid); err != nil {
+			return err
+		}
+		if unpaid >= foundingUnpaidPerDay {
 			return nil
 		}
 		var used int

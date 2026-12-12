@@ -62,7 +62,7 @@ func TestFoundingPrice(t *testing.T) {
 		t.Fatalf("checkout price %s, want the founding price %s", got, fm)
 	}
 	exp, _ := strconv.ParseInt(s.Form.Get("expires_at"), 10, 64)
-	if d := time.Until(time.Unix(exp, 0)); d < 55*time.Minute || d > 65*time.Minute {
+	if d := time.Until(time.Unix(exp, 0)); d < 30*time.Minute || d > 32*time.Minute {
 		t.Fatalf("founding session expires in %v", d)
 	}
 	if n := e.foundingCounts(); n.Reserved != 1 || n.Left != 1 {
@@ -296,5 +296,37 @@ func TestFoundingSurvivesNewFoundingPrice(t *testing.T) {
 	}
 	if n := e.foundingCounts(); n.Consumed != 0 || n.Ended != 1 {
 		t.Fatalf("a normal price kept the founding place: %+v", n)
+	}
+}
+
+// TestFoundingReservationsPerAccount: an account holds at most one founding
+// place at a time, and after foundingUnpaidPerDay unpaid reservations in a
+// day its checkouts get the normal price, so throwaway accounts cannot keep
+// the places from real buyers; other accounts still get the offer.
+func TestFoundingReservationsPerAccount(t *testing.T) {
+	e := start(t)
+	fm, _ := e.withFounding()
+	for i := range 4 {
+		s := e.buy(e.c, "business", "month")
+		if got := s.Form.Get("line_items[0][price]"); got != fm {
+			t.Fatalf("checkout %d: price %s, want the founding price", i+1, got)
+		}
+		if n := e.foundingCounts(); n.Reserved != 1 {
+			t.Fatalf("checkout %d: %d places reserved by one account", i+1, n.Reserved)
+		}
+	}
+	s := e.buy(e.c, "business", "month")
+	if got := s.Form.Get("line_items[0][price]"); got != e.bizMonth || s.Form.Get("expires_at") != "" {
+		t.Fatalf("after three unpaid reservations: price %s expires %q, want the normal price", got, s.Form.Get("expires_at"))
+	}
+	e.User("bob@uplance.test", pw)
+	cb := e.Login("bob@uplance.test", pw)
+	if got := e.buy(cb, "business", "month").Form.Get("line_items[0][price]"); got != fm {
+		t.Fatalf("another account: price %s, want the founding price", got)
+	}
+	// A day later the account may try again.
+	billing.Advance(e.App, 25*time.Hour)
+	if got := e.buy(e.c, "business", "month").Form.Get("line_items[0][price]"); got != fm {
+		t.Fatalf("a day later: price %s, want the founding price", got)
 	}
 }
