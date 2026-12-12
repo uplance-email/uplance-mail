@@ -296,3 +296,40 @@ func TestPaidReferralReversesOnlyUnusedCredit(t *testing.T) {
 		t.Fatalf("recorded reversals: inviter %d, invited %d", annBack, bobBack)
 	}
 }
+
+// TestPaidReferralRefundRetriedOnStripeError: when Stripe cannot tell which
+// invoice a refunded charge paid, the event fails (Stripe retries it) and is
+// not recorded as done; the retry takes the rewards back, once.
+func TestPaidReferralRefundRetriedOnStripeError(t *testing.T) {
+	e := start(t)
+	bob := e.User("bob@uplance.test", pw)
+	cb := e.Login("bob@uplance.test", pw)
+	e.invite(e.ann.ID, bob.ID, "qualified")
+	cust, sub := e.subscribe(cb, "business", prodBiz)
+	e.f.addInvoice("in_first", cust, sub, 1900)
+	e.invoicePaid("in_first", cust)
+	refund := map[string]any{"id": "ch_first", "object": "charge", "customer": cust, "payment_intent": "pi_in_first",
+		"amount": 1900, "amount_refunded": 1900, "currency": "eur", "refunded": true}
+	e.f.fail("GET /v1/invoice_payments", http.StatusInternalServerError)
+	if code := e.event("evt_refund_retry", "charge.refunded", refund); code == http.StatusOK {
+		t.Fatal("a Stripe error acknowledged the refund event")
+	}
+	if got := e.effTier(e.ann.ID); got != "business" {
+		t.Fatalf("inviter's tier after the failed event: %s", got)
+	}
+	if n := e.count(`SELECT count(*) FROM billing_events WHERE event_id = 'evt_refund_retry'`); n != 0 {
+		t.Fatal("the failed event was recorded as done")
+	}
+	e.f.fail("GET /v1/invoice_payments", 0)
+	for range 2 {
+		if code := e.event("evt_refund_retry", "charge.refunded", refund); code != http.StatusOK {
+			t.Fatalf("retry: HTTP %d", code)
+		}
+	}
+	if got := e.effTier(e.ann.ID); got == "business" {
+		t.Fatal("the retry did not take the grant back")
+	}
+	if b := e.balances(cust); len(b) != 2 || b[1] != 1900 {
+		t.Fatalf("credit not reversed once: %v", b)
+	}
+}

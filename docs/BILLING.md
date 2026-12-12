@@ -901,6 +901,12 @@ for a plan, both sides get one month of Business.
   - `credit_note.created` with an amount;
   - `charge.dispute.closed` with status `lost`.
 
+  The refund and dispute paths first check that the charge belongs to one
+  of our customers (the Stripe account is shared), then ask Stripe for the
+  charge's invoice. If Stripe cannot answer, the event fails and Stripe
+  delivers it again (it is not recorded in `billing_events`); the retry is
+  idempotent.
+
   For both sides, a grant is revoked (ended now) and a credit is reversed
   with a balance transaction of the opposite sign (idempotent), but only
   the part that is still unused: `min(amount, credit on the customer

@@ -421,22 +421,58 @@ func (s *service) reversalAmount(ctx context.Context, rewardID int64, customer s
 }
 
 // invoiceOfCharge finds the invoice a charge paid (charge → payment intent
-// → invoice payment → invoice); "" if none.
-func (s *service) invoiceOfCharge(ctx context.Context, ch *stripe.Charge) string {
+// → invoice payment → invoice); "" if none. A Stripe error is returned, so
+// the webhook event is retried instead of being taken as "no invoice".
+func (s *service) invoiceOfCharge(ctx context.Context, ch *stripe.Charge) (string, error) {
 	if ch == nil || ch.PaymentIntent == nil || ch.PaymentIntent.ID == "" {
-		return ""
+		return "", nil
 	}
 	params := &stripe.InvoicePaymentListParams{Payment: &stripe.InvoicePaymentListPaymentParams{
 		Type: stripe.String("payment_intent"), PaymentIntent: stripe.String(ch.PaymentIntent.ID)}}
 	params.Limit = stripe.Int64(1)
 	params.Single = true
 	for ip, err := range s.sc.V1InvoicePayments.List(ctx, params).All(ctx) {
-		if err != nil || ip == nil || ip.Invoice == nil {
-			return ""
+		if err != nil {
+			return "", err
 		}
-		return ip.Invoice.ID
+		if ip == nil || ip.Invoice == nil {
+			return "", nil
+		}
+		return ip.Invoice.ID, nil
 	}
-	return ""
+	return "", nil
+}
+
+// ourCharge reports whether a charge belongs to one of our customers (the
+// Stripe account is shared with other products): cheap, so the refund paths
+// ask before calling Stripe.
+func (s *service) ourCharge(ctx context.Context, ch *stripe.Charge) (bool, error) {
+	if ch == nil || ch.Customer == nil || ch.Customer.ID == "" {
+		return false, nil
+	}
+	_, err := customerBy(ctx, s.st.Reader(), "customer_id", ch.Customer.ID)
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// revokeForCharge takes back the rewards of the invoice a refunded or
+// lost-disputed charge paid. Errors (Stripe, DB) are returned so Stripe
+// retries the event; a retry is idempotent (revokeRewards).
+func (s *service) revokeForCharge(ctx context.Context, ch *stripe.Charge, reason string) error {
+	if ours, err := s.ourCharge(ctx, ch); err != nil || !ours {
+		return err
+	}
+	inv, err := s.invoiceOfCharge(ctx, ch)
+	if err != nil {
+		s.log.Warn("billing: invoice of a charge", "err", stripeErr(err))
+		return err
+	}
+	if s.rewardedInvoice(ctx, inv) {
+		return s.revokeRewards(ctx, inv, reason)
+	}
+	return nil
 }
 
 // rewardedInvoice reports whether an invoice qualified for paid referral

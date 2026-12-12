@@ -184,8 +184,8 @@ func (s *service) handle(ctx context.Context, ev *stripe.Event) error {
 			return err
 		}
 		// Any refund of an invoice that earned referral rewards takes them back.
-		if inv := s.invoiceOfCharge(ctx, &ch); ch.AmountRefunded > 0 && s.rewardedInvoice(ctx, inv) {
-			return s.revokeRewards(ctx, inv, "refund")
+		if ch.AmountRefunded > 0 {
+			return s.revokeForCharge(ctx, &ch, "refund")
 		}
 		return nil
 	case "credit_note.created":
@@ -206,10 +206,7 @@ func (s *service) handle(ctx context.Context, ev *stripe.Event) error {
 		if err != nil {
 			return err
 		}
-		if inv := s.invoiceOfCharge(ctx, ch); s.rewardedInvoice(ctx, inv) {
-			return s.revokeRewards(ctx, inv, "dispute_lost")
-		}
-		return nil
+		return s.revokeForCharge(ctx, ch, "dispute_lost")
 	case "charge.dispute.created":
 		var d stripe.Dispute
 		if err := json.Unmarshal(ev.Data.Raw, &d); err != nil || d.Charge == nil {
