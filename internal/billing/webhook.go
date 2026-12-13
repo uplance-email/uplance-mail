@@ -444,7 +444,22 @@ func (s *service) onRisk(ctx context.Context, kind, objectID string, ch *stripe.
 			return nil
 		}
 	}
+	// A retried event (Stripe retries while a later step fails, for up to
+	// about three days) records, audits and notifies only once; a new
+	// amount (a further partial refund) or reason is news again.
+	changed := false
 	err := s.st.Write(ctx, func(tx *store.Tx) error {
+		changed = false
+		var prevAmount int64
+		var prevReason string
+		err := tx.QueryRowContext(ctx, `SELECT amount, reason FROM billing_risks WHERE kind = ? AND object_id = ?`, kind, objectID).
+			Scan(&prevAmount, &prevReason)
+		if err == nil && prevAmount == amount && prevReason == reason {
+			return nil
+		} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		changed = true
 		var user any
 		target := ""
 		if uid > 0 {
@@ -454,7 +469,7 @@ func (s *service) onRisk(ctx context.Context, kind, objectID string, ch *stripe.
 			}
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO billing_risks (user_id, kind, object_id, subscription_id, amount, currency, reason, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (kind, object_id) DO UPDATE SET amount = excluded.amount,
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (kind, object_id) DO UPDATE SET amount = excluded.amount, reason = excluded.reason,
 			subscription_id = excluded.subscription_id, created_at = excluded.created_at`,
 			user, kind, objectID, sub, amount, currency, reason, tx.Now()); err != nil {
 			return err
@@ -462,7 +477,7 @@ func (s *service) onRisk(ctx context.Context, kind, objectID string, ch *stripe.
 		return tx.Audit(ctx, store.AuditEntry{Actor: "stripe", Action: "billing.risk", Target: target,
 			Detail: map[string]any{"kind": kind, "object": objectID, "amount": amount, "currency": currency, "reason": reason, "subscription": sub}})
 	})
-	if err != nil {
+	if err != nil || !changed {
 		return err
 	}
 	s.toAdmins(ctx, EventRisk, map[string]any{"userId": uid, "kind": kind, "amount": amount, "currency": currency,

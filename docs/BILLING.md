@@ -154,7 +154,10 @@ user page after approving bulk sending; being on the plan assigns nothing.
   (customer → account; the first time through the Checkout Session's
   `client_reference_id`), never through metadata, and the subscription state
   is always **read again from Stripe** (all subscriptions of the customer),
-  so late, repeated or out-of-order events do not matter.
+  so late, repeated or out-of-order events do not matter. A dispute, refund
+  or early fraud warning is audited and reported to the admins once per
+  Stripe object; a retried or repeated event about it only says so again
+  when its amount or reason changed (a further partial refund).
 - **Deleted accounts.** Deleting an account (any way: self-service, the
   admin page, a domain admin deleting a mailbox; all go through
   `store.DeleteUser`, and database triggers catch every path) queues its

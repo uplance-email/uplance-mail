@@ -370,6 +370,7 @@ func TestPaidReferralReversalLeavesOtherCredit(t *testing.T) {
 // not recorded as done; the retry takes the rewards back, once.
 func TestPaidReferralRefundRetriedOnStripeError(t *testing.T) {
 	e := start(t)
+	e.Admin("root@uplance.test", pw)
 	bob := e.User("bob@uplance.test", pw)
 	cb := e.Login("bob@uplance.test", pw)
 	e.invite(e.ann.ID, bob.ID, "qualified")
@@ -399,6 +400,29 @@ func TestPaidReferralRefundRetriedOnStripeError(t *testing.T) {
 	}
 	if b := e.balances(cust); len(b) != 2 || b[1] != 1900 {
 		t.Fatalf("credit not reversed once: %v", b)
+	}
+	// The failed attempt, its retry and another event about the same refund
+	// tell the admins once; a further refund of the charge is news again.
+	if code := e.event("evt_refund_again", "charge.refunded", refund); code != http.StatusOK {
+		t.Fatalf("same refund again: HTTP %d", code)
+	}
+	if n := e.audits("billing.risk"); n != 1 {
+		t.Fatalf("risk audits after retries: %d, want 1", n)
+	}
+	refund["amount_refunded"] = 1950
+	if code := e.event("evt_refund_more", "charge.refunded", refund); code != http.StatusOK {
+		t.Fatalf("further refund: HTTP %d", code)
+	}
+	if n := e.audits("billing.risk"); n != 2 {
+		t.Fatalf("risk audits after a further refund: %d, want 2", n)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for e.count(`SELECT count(*) FROM notify_alerts WHERE kind = 'billing.risk'`) < 2 && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if n := e.count(`SELECT count(*) FROM notify_alerts WHERE kind = 'billing.risk'`); n != 2 {
+		t.Fatalf("admin alerts = %d, want 2", n)
 	}
 }
 
