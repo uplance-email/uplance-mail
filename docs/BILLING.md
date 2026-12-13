@@ -965,10 +965,21 @@ for a plan, both sides get one month of Business.
 
   For both sides, a grant is revoked (ended now) and a credit is reversed
   with a balance transaction of the opposite sign (idempotent), but only
-  the part that is still unused: `min(amount, credit on the customer
-  balance now)` (Stripe keeps a credit as a negative balance). What Stripe
-  already set off against an invoice stays used, so a reversal never makes
-  a customer pay more (terms §12 (13)). The amount is stored in
+  the part that is still unused. The customer balance is one pool and
+  Stripe does not say whose credit paid an invoice, so the reward is taken
+  as used first: `max(0, min(amount - debits since, credit on the balance
+  now))`, where "debits since" adds up every positive balance transaction
+  posted after the reward's own one (credit set off against an invoice,
+  other reversals, debits; read from the customer's balance transaction
+  list, newest first, down to the reward's transaction). Credit added
+  after the reward (the refund's own credit note to the balance, a
+  proration credit, another referral credit) is therefore never taken, and
+  neither is more than the credit on the balance now (Stripe keeps a credit
+  as a negative balance). When the attribution is unclear, this takes back
+  less, never more; if the reward's transaction is not in the list, nothing
+  is taken back. What Stripe already set off against an invoice stays used,
+  so a reversal never makes a customer pay more (terms §12 (13)). The
+  amount is stored in
   `reversed_amount` (billing migration 0007) before the Stripe call, so a
   retry posts the same amount under the same idempotency key. Every grant,
   credit and revocation is audited (`billing.referral_reward`,

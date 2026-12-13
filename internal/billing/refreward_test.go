@@ -332,6 +332,39 @@ func TestPaidReferralReversesOnlyUnusedCredit(t *testing.T) {
 	}
 }
 
+// TestPaidReferralReversalLeavesOtherCredit: credit that came after the
+// reward (here a credit note to the balance) is not the reward's: a reward
+// already used is not taken back out of it.
+func TestPaidReferralReversalLeavesOtherCredit(t *testing.T) {
+	e := start(t)
+	annCust, _ := e.subscribe(e.c, "business", prodBiz)
+	bob := e.User("bob@uplance.test", pw)
+	cb := e.Login("bob@uplance.test", pw)
+	e.invite(e.ann.ID, bob.ID, "qualified")
+	cust, sub := e.subscribe(cb, "business", prodBiz)
+	e.f.addInvoice("in_first", cust, sub, 1900)
+	e.invoicePaid("in_first", cust)
+	// Ann's reward paid her next invoice; later she got 2500 back as a
+	// credit note to her balance. Bob's reward is unused, and he also got a
+	// credit note of 500.
+	e.f.mu.Lock()
+	e.f.applied[annCust] = 1900
+	e.f.balance = append(e.f.balance, fakeBalance{ID: "cbtxn_cn_ann", Customer: annCust, Amount: -2500, Currency: "eur"},
+		fakeBalance{ID: "cbtxn_cn_bob", Customer: cust, Amount: -500, Currency: "eur"})
+	e.f.mu.Unlock()
+	refund := map[string]any{"id": "ch_first", "object": "charge", "customer": cust, "payment_intent": "pi_in_first",
+		"amount": 1900, "amount_refunded": 1900, "currency": "eur", "refunded": true}
+	if code := e.event("", "charge.refunded", refund); code != http.StatusOK {
+		t.Fatalf("charge.refunded: %d", code)
+	}
+	if b := e.balances(annCust); len(b) != 2 {
+		t.Fatalf("inviter: a used reward was taken out of other credit: %v", b)
+	}
+	if b := e.balances(cust); len(b) != 3 || b[2] != 1900 {
+		t.Fatalf("invited account: want the unused 1900 reversed, got %v", b)
+	}
+}
+
 // TestPaidReferralRefundRetriedOnStripeError: when Stripe cannot tell which
 // invoice a refunded charge paid, the event fails (Stripe retries it) and is
 // not recorded as done; the retry takes the rewards back, once.

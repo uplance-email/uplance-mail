@@ -500,6 +500,21 @@ func (f *fakeStripe) serve(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		writeJSON(w, f.customerJSON(c, expand))
+	case len(parts) == 4 && r.Method == http.MethodGet && parts[1] == "customers" && parts[3] == "balance_transactions":
+		// Newest first; credit set off against invoices (applied) is the
+		// newest.
+		var data []any
+		if n := f.applied[parts[2]]; n != 0 {
+			data = append(data, map[string]any{"id": "cbtxn_applied", "object": "customer_balance_transaction",
+				"customer": parts[2], "amount": n, "type": "applied_to_invoice"})
+		}
+		for i := len(f.balance) - 1; i >= 0; i-- {
+			if b := f.balance[i]; b.Customer == parts[2] {
+				data = append(data, map[string]any{"id": b.ID, "object": "customer_balance_transaction", "customer": b.Customer,
+					"amount": b.Amount, "currency": b.Currency})
+			}
+		}
+		writeList(w, r.URL.Path, data)
 	case len(parts) == 4 && r.Method == http.MethodPost && parts[1] == "customers" && parts[3] == "balance_transactions":
 		amount, _ := strconv.ParseInt(r.Form.Get("amount"), 10, 64)
 		id := f.next("cbtxn")

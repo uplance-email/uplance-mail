@@ -442,7 +442,7 @@ func (s *service) revokeRewardsWhere(ctx context.Context, col string, v any, rea
 					return err
 				}
 			}
-			if r.back, err = s.reversalAmount(ctx, r.id, r.customer, r.amount, r.back); err != nil {
+			if r.back, err = s.reversalAmount(ctx, r.id, r.customer, r.balance, r.amount, r.back); err != nil {
 				return err
 			}
 			if r.back > 0 {
@@ -547,13 +547,22 @@ func queryRows[T any](ctx context.Context, st *store.Store, scan func(interface{
 }
 
 // reversalAmount decides how much of a credit reward is taken back: only
-// what is still unused, i.e. min(amount, the credit on the customer balance
-// now; Stripe keeps a credit as a negative balance). What Stripe already set
-// off against an invoice stays used, so taking a reward back never makes a
-// customer pay more (terms section 12, paragraph 13). The decision is stored
-// before the Stripe call (decided >= 0 is kept), so a retried revocation
-// posts the same amount under the same idempotency key.
-func (s *service) reversalAmount(ctx context.Context, rewardID int64, customer string, amount, decided int64) (int64, error) {
+// what is still unused, so taking a reward back never makes a customer pay
+// more (terms section 12, paragraph 13). The customer balance is one pool,
+// and Stripe does not say whose credit paid an invoice, so the reward is
+// taken as used first: everything that lowered the credit after the reward
+// was posted (credit set off against invoices, other reversals, debits)
+// counts against this reward. Credit added later (a credit note for the
+// refund, another referral credit, a proration) is never taken, and neither
+// is more than the credit on the balance now (Stripe keeps a credit as a
+// negative balance):
+//
+//	back = min(amount - debits after the reward, credit now), at least 0
+//
+// If the reward's transaction is not found, nothing is taken back. The
+// decision is stored before the Stripe call (decided >= 0 is kept), so a
+// retried revocation posts the same amount under the same idempotency key.
+func (s *service) reversalAmount(ctx context.Context, rewardID int64, customer, rewardTxn string, amount, decided int64) (int64, error) {
 	if decided >= 0 {
 		return decided, nil
 	}
@@ -562,7 +571,27 @@ func (s *service) reversalAmount(ctx context.Context, rewardID int64, customer s
 		s.log.Warn("billing: referral reversal balance", "err", stripeErr(err))
 		return 0, err
 	}
-	back := min(amount, max(-c.Balance, 0))
+	// Newest first, down to the reward's own transaction.
+	var used int64
+	found := false
+	params := &stripe.CustomerBalanceTransactionListParams{Customer: stripe.String(customer)}
+	for t, err := range s.sc.V1CustomerBalanceTransactions.List(ctx, params).All(ctx) {
+		if err != nil {
+			s.log.Warn("billing: referral reversal history", "err", stripeErr(err))
+			return 0, err
+		}
+		if t.ID == rewardTxn {
+			found = true
+			break
+		}
+		if t.Amount > 0 {
+			used += t.Amount
+		}
+	}
+	back := int64(0)
+	if found {
+		back = max(min(amount-used, -c.Balance), 0)
+	}
 	err = s.st.Write(ctx, func(tx *store.Tx) error {
 		if _, err := tx.ExecContext(ctx, `UPDATE billing_referral_rewards SET reversed_amount = ? WHERE id = ? AND reversed_amount < 0`,
 			back, rewardID); err != nil {
