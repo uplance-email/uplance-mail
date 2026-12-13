@@ -862,11 +862,20 @@ normal price.
   - an account has at most one open reservation (a new checkout expires
     the older session and frees its place);
   - the reservation lasts 31 minutes;
-  - an account that let 3 reservations go unpaid (expired or replaced)
-    within 24 hours gets the normal price at checkout until the day has
-    passed (`foundingUnpaidPerDay`).
+  - an account that let 3 reservations expire unpaid (the session was
+    left open until it ran out) within 24 hours gets the normal price at
+    checkout until the day has passed (`foundingUnpaidPerDay`). A session
+    replaced by the same buyer's next checkout (switching between monthly
+    and yearly, a reload) and a founding subscription that never became
+    active (a declined payment, reason `not_active`) do not count: both
+    free the place at once, and an honest buyer should not lose the price
+    for them;
+  - so that reopening checkout before each session runs out cannot hold a
+    place all day, all reservations of an account that ended unpaid within
+    24 hours, replaced ones included, are also capped at 10
+    (`foundingReservationsPerDay`).
 
-  So one account holds a place for at most about two hours a day, and
+  So one account holds a place for at most a few hours a day, and
   keeping all 50 places blocked would take hundreds of new accounts a day
   (sign-up has its own captcha and limits). No minimum account age is
   asked: a new customer buying at once is the normal case, and an age rule

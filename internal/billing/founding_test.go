@@ -306,18 +306,35 @@ func TestFoundingSurvivesNewFoundingPrice(t *testing.T) {
 func TestFoundingReservationsPerAccount(t *testing.T) {
 	e := start(t)
 	fm, _ := e.withFounding()
-	for i := range 4 {
-		s := e.buy(e.c, "business", "month")
-		if got := s.Form.Get("line_items[0][price]"); got != fm {
-			t.Fatalf("checkout %d: price %s, want the founding price", i+1, got)
+	// Reopening checkout (monthly, yearly, a reload) replaces the open
+	// session: no limit, the buyer keeps the founding price.
+	for i := range 5 {
+		interval := "month"
+		if i%2 == 1 {
+			interval = "year"
+		}
+		s := e.buy(e.c, "business", interval)
+		if got := s.Form.Get("line_items[0][price]"); got == e.bizMonth || got == "" {
+			t.Fatalf("checkout %d (replaced before): price %s, want the founding price", i+1, got)
 		}
 		if n := e.foundingCounts(); n.Reserved != 1 {
 			t.Fatalf("checkout %d: %d places reserved by one account", i+1, n.Reserved)
 		}
 	}
+	// Checkouts left open until they ran out count: three in a day.
+	for i := range 3 {
+		s := e.buy(e.c, "business", "month")
+		if got := s.Form.Get("line_items[0][price]"); got != fm {
+			t.Fatalf("checkout after %d expired: price %s, want the founding price", i, got)
+		}
+		e.f.setSession(s.ID, func(fs *fakeSession) { fs.Status = "expired" })
+		if code := e.sessionEvent("checkout.session.expired", s); code != http.StatusOK {
+			t.Fatal(code)
+		}
+	}
 	s := e.buy(e.c, "business", "month")
 	if got := s.Form.Get("line_items[0][price]"); got != e.bizMonth || s.Form.Get("expires_at") != "" {
-		t.Fatalf("after three unpaid reservations: price %s expires %q, want the normal price", got, s.Form.Get("expires_at"))
+		t.Fatalf("after three expired reservations: price %s expires %q, want the normal price", got, s.Form.Get("expires_at"))
 	}
 	e.User("bob@uplance.test", pw)
 	cb := e.Login("bob@uplance.test", pw)
@@ -328,5 +345,45 @@ func TestFoundingReservationsPerAccount(t *testing.T) {
 	billing.Advance(e.App, 25*time.Hour)
 	if got := e.buy(e.c, "business", "month").Form.Get("line_items[0][price]"); got != fm {
 		t.Fatalf("a day later: price %s, want the founding price", got)
+	}
+}
+
+// TestFoundingReplacedPerDay: reopening checkout again and again cannot hold
+// a place all day.
+func TestFoundingReplacedPerDay(t *testing.T) {
+	e := start(t)
+	fm, _ := e.withFounding()
+	for i := range 11 {
+		if got := e.buy(e.c, "business", "month").Form.Get("line_items[0][price]"); got != fm {
+			t.Fatalf("checkout %d: price %s, want the founding price", i+1, got)
+		}
+	}
+	if got := e.buy(e.c, "business", "month").Form.Get("line_items[0][price]"); got != e.bizMonth {
+		t.Fatalf("after ten replaced reservations: price %s, want the normal price", got)
+	}
+}
+
+// TestFoundingDeclinedPaymentsDoNotCount: a founding subscription whose
+// payment was declined (it never became active) frees its place without
+// counting as an expired reservation.
+func TestFoundingDeclinedPaymentsDoNotCount(t *testing.T) {
+	e := start(t)
+	fm, _ := e.withFounding()
+	for i := range 4 {
+		s := e.buy(e.c, "business", "month")
+		if got := s.Form.Get("line_items[0][price]"); got != fm {
+			t.Fatalf("checkout after %d declined: price %s, want the founding price", i, got)
+		}
+		_, sub := e.f.complete(s.ID, "unpaid", "incomplete", prodBiz, "month")
+		if code := e.sessionEvent("checkout.session.completed", s); code != http.StatusOK {
+			t.Fatal(code)
+		}
+		e.f.setSub(sub, func(fs *fakeSub) { fs.Status = "incomplete_expired" })
+		if code := e.subEvent("customer.subscription.updated", sub); code != http.StatusOK {
+			t.Fatal(code)
+		}
+		if n := e.foundingCounts(); n.Reserved != 0 || n.Consumed != 0 {
+			t.Fatalf("declined %d: place not freed: %+v", i+1, n)
+		}
 	}
 }

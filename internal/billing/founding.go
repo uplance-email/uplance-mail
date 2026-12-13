@@ -60,11 +60,20 @@ var foundingLimit = FoundingSlots
 var foundingCheckoutTTL = 31 * time.Minute
 
 // foundingUnpaidPerDay is how many founding reservations an account may let
-// go unpaid (expired, replaced by a new checkout) within 24 hours; after
-// that its checkouts get the normal price until the day has passed. With
+// expire unpaid (a checkout left open until it ran out) within 24 hours;
+// after that its checkouts get the normal price until the day has passed.
+// A checkout replaced by the same buyer's next one (switching between
+// monthly and yearly, a reload) or a subscription that never became active
+// (a declined payment) does not count: both free the place at once. With
 // one open reservation per account, this bounds how long throwaway
 // accounts can keep places from real buyers (docs/BILLING.md).
 const foundingUnpaidPerDay = 3
+
+// foundingReservationsPerDay bounds all founding reservations of an account
+// that ended unpaid within 24 hours, replaced ones included, so reopening
+// checkout before each session runs out cannot hold a place all day. An
+// honest buyer switching between monthly and yearly stays far below it.
+const foundingReservationsPerDay = 10
 
 // FoundingLookupKey is the lookup key of the founding price for interval.
 func FoundingLookupKey(interval string) string {
@@ -199,7 +208,7 @@ func (s *service) foundingOffer(ctx context.Context, founding map[string]planPri
 
 // reserveFounding takes a founding slot for the checkout token, unless the
 // account ever had one (held, consumed, ended), let foundingUnpaidPerDay
-// reservations go unpaid within 24 hours, or no place is left. One write
+// reservations expire unpaid within 24 hours, or no place is left. One write
 // transaction: the count and the new row cannot interleave with another
 // checkout's.
 func (s *service) reserveFounding(ctx context.Context, uid int64, token, interval string, until time.Time) (bool, error) {
@@ -214,12 +223,13 @@ func (s *service) reserveFounding(ctx context.Context, uid int64, token, interva
 		if had > 0 {
 			return nil
 		}
-		var unpaid int
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM billing_founding_slots WHERE user_id = ? AND state = 'released'
-			AND reason <> 'no_session' AND created_at > ?`, uid, s.now().Add(-24*time.Hour).UnixMilli()).Scan(&unpaid); err != nil {
+		var expired, unpaid int
+		if err := tx.QueryRowContext(ctx, `SELECT coalesce(sum(reason = 'expired'), 0), count(*) FROM billing_founding_slots
+			WHERE user_id = ? AND state = 'released' AND reason <> 'no_session' AND created_at > ?`,
+			uid, s.now().Add(-24*time.Hour).UnixMilli()).Scan(&expired, &unpaid); err != nil {
 			return err
 		}
-		if unpaid >= foundingUnpaidPerDay {
+		if expired >= foundingUnpaidPerDay || unpaid >= foundingReservationsPerDay {
 			return nil
 		}
 		var used int
