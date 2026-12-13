@@ -308,9 +308,19 @@ func (s *service) rewardFor(ctx context.Context, uid int64) (kind, customer stri
 		}
 		price, ok, err := s.cat.price(ctx, TrialPlan, IntervalMonth)
 		if subs[0].Plan == FoundingPlan {
-			if f, ferr := isFoundingSub(ctx, s.st.Reader(), subs[0].ID); ferr != nil {
+			f, ferr := isFoundingSub(ctx, s.st.Reader(), subs[0].ID)
+			if ferr != nil {
 				return "", "", 0, "", "", ferr
-			} else if f {
+			}
+			if !f {
+				// checkout.session.completed links the place to the
+				// subscription, and Stripe often delivers invoice.paid
+				// first: a subscription on the founding price is one too.
+				if fp, fok, ferr := s.cat.foundingPrice(ctx, subs[0].Interval); ferr == nil && fok && fp.ID == subs[0].PriceID {
+					f = true
+				}
+			}
+			if f {
 				if fp, fok, ferr := s.cat.foundingPrice(ctx, IntervalMonth); ferr == nil && fok {
 					price, ok, err = fp, fok, ferr
 				}

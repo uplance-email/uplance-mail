@@ -511,3 +511,25 @@ func TestPaidReferralRevokedLater(t *testing.T) {
 		t.Fatalf("%d rewards revoked for the referral", n)
 	}
 }
+
+// TestPaidReferralFoundingInviteeEarlyInvoice: Stripe often delivers
+// invoice.paid before checkout.session.completed, which is what links the
+// founding place to the subscription. The invited account's credit is still
+// the founding monthly price it pays, not the normal Business price.
+func TestPaidReferralFoundingInviteeEarlyInvoice(t *testing.T) {
+	e := start(t)
+	e.withFounding()
+	bob := e.User("bob@uplance.test", pw)
+	cb := e.Login("bob@uplance.test", pw)
+	e.invite(e.ann.ID, bob.ID, "qualified")
+	s := e.buy(cb, "business", "month")
+	cust, sub := e.f.complete(s.ID, "paid", "active", prodBiz, "month")
+	e.f.addInvoice("in_early", cust, sub, 1500)
+	e.invoicePaid("in_early", cust)
+	if code := e.sessionEvent("checkout.session.completed", s); code != http.StatusOK {
+		t.Fatalf("checkout.session.completed: HTTP %d", code)
+	}
+	if b := e.balances(cust); len(b) != 1 || b[0] != -1500 {
+		t.Fatalf("founding invitee's credit: %v (want the founding monthly price)", b)
+	}
+}
