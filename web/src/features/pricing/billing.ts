@@ -12,7 +12,7 @@ import { api, isApiError } from "@/api";
 import type { Formatters } from "@/i18n";
 import { t as liveT } from "./i18n";
 import { payOriginOf } from "./payOrigin";
-import type { BillingPlans, Interval, Plan, Price, SubscriptionStatus } from "./types";
+import type { BillingPlans, Interval, Plan, Price, Subscription, SubscriptionStatus } from "./types";
 import type { StatusTone } from "@/components/ui";
 
 /** Where Stripe shows an invoice (hosted page and PDF). */
@@ -111,6 +111,16 @@ export function termText(f: Pick<Formatters, "number">, plan: Plan, interval: In
   const m = priceFor(plan, "month");
   const yearly = money(f, y.amount, y.currency);
   return m ? liveT("price.yearTerm", { yearly, monthly: money(f, m.amount, m.currency) }) : liveT("price.yearTermNoMonthly", { yearly });
+}
+
+/**
+ * plan with the founding prices when sub is a founding subscription staying
+ * on that plan (its interval switches and yearly tail keep the founding
+ * price), else plan itself.
+ */
+export function pricesOfSub(data: BillingPlans | null | undefined, plan: Plan, sub: Subscription | null | undefined): Plan {
+  const f = data?.founding;
+  return sub?.founding && f && f.plan === plan.id && sub.plan === plan.id && f.prices.length > 0 ? { ...plan, prices: f.prices } : plan;
 }
 
 /** "17 %" / "17%". */

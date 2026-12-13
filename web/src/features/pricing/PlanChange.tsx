@@ -9,7 +9,7 @@ import { api } from "@/api";
 import { useToast } from "@/components/providers";
 import { Alert, Button, ButtonRow, Section, Segmented } from "@/components/ui";
 import { Loading } from "@/features/settings/common";
-import { billingError, intervalWord, money, planName, priceFor, termText, useBillingPlans } from "./billing";
+import { billingError, intervalWord, money, planName, priceFor, pricesOfSub, termText, useBillingPlans } from "./billing";
 import { useT } from "./i18n";
 import type { BillingState, ChangePreview, Interval, Subscription } from "./types";
 
@@ -86,7 +86,7 @@ export function ChangePlanSection({ sub, onState }: { sub: Subscription; onState
                 options={intervals.map(i => ({ value: i, label: intervalWord(i) }))} />
             </div>
           )}
-          {priceFor(plan, chosen) && <p className="pl-term">{termText(t, plan, chosen)}</p>}
+          {priceFor(plan, chosen) && <p className="pl-term">{termText(t, pricesOfSub(data, plan, sub), chosen)}</p>}
           <p className="pl-preview" aria-live="polite">
             {same ? <span className="muted">{t("change.same")}</span>
               : !current ? <span className="muted">{t("change.loading")}</span>

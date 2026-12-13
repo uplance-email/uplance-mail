@@ -94,6 +94,11 @@ func TestFoundingPrice(t *testing.T) {
 	if n := e.foundingCounts(); n.Consumed != 1 {
 		t.Fatalf("a founding interval change ended the price: %+v", n)
 	}
+	// The plan page learns it is a founding subscription (its yearly tail is
+	// the founding monthly price, not the normal one).
+	if code := e.c.Get("/api/billing", &st); code != http.StatusOK || st.Subscription == nil || !st.Subscription.Founding {
+		t.Fatalf("state of a founding subscription: %d %+v", code, st.Subscription)
+	}
 	// The yearly term continues at the founding monthly price (§ 309 Nr. 9 BGB tail).
 	foundTail := false
 	for _, c := range e.f.callsTo("POST /v1/subscription_schedules/") {
@@ -115,6 +120,10 @@ func TestFoundingPrice(t *testing.T) {
 	}
 	if n := e.foundingCounts(); n.Ended != 1 || n.Consumed != 0 || n.Left != 1 {
 		t.Fatalf("after the upgrade: %+v", n)
+	}
+	st = fullState{}
+	if code := e.c.Get("/api/billing", &st); code != http.StatusOK || st.Subscription == nil || st.Subscription.Founding {
+		t.Fatalf("state after the founding price ended: %d %+v", code, st.Subscription)
 	}
 
 	// Back to Business (or a new subscription later): the normal price.

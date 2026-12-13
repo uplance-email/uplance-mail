@@ -1512,6 +1512,7 @@ type fullState struct {
 		Currency          string `json:"currency"`
 		CancelAtPeriodEnd bool   `json:"cancelAtPeriodEnd"`
 		PendingUpdate     bool   `json:"pendingUpdate"`
+		Founding          bool   `json:"founding"`
 		Scheduled         *struct {
 			Plan     string    `json:"plan"`
 			Interval string    `json:"interval"`

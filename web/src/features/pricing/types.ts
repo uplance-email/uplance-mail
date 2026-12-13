@@ -83,6 +83,8 @@ export type Subscription = {
   pendingUpdate: boolean;
   /** A downgrade or shorter period that starts at the period's end. */
   scheduled: null | { plan: string; interval: Interval; at: string };
+  /** Runs at the founding price, which a switch of interval and the monthly continuation after a year keep. */
+  founding?: boolean;
 };
 
 /** GET /api/billing (the signed-in user). 404 billing_not_configured when billing is off. */

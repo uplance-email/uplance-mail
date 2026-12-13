@@ -131,6 +131,9 @@ type SubscriptionDTO struct {
 	CancelAt          *time.Time    `json:"cancelAt"`
 	PendingUpdate     bool          `json:"pendingUpdate"` // an upgrade waits for its payment
 	Scheduled         *ScheduledDTO `json:"scheduled"`
+	// Founding: the subscription runs at the founding price, and so does the
+	// monthly continuation after a yearly period (ensureYearlyTail).
+	Founding bool `json:"founding"`
 }
 
 // ScheduledDTO is a change Stripe makes at the period end.
@@ -268,6 +271,9 @@ func (s *service) stateOf(ctx context.Context, uid int64) (*StateDTO, error) {
 		out.Subscription = &SubscriptionDTO{Plan: r.Plan, Status: r.Status, Interval: r.Interval, Amount: r.Amount, Currency: r.Currency,
 			CurrentPeriodEnd: msPtr(r.CurrentPeriodEnd), CancelAtPeriodEnd: r.CancelAtPeriodEnd, CancelAt: msPtr(r.CancelAt),
 			PendingUpdate: r.PendingUpdate}
+		if out.Subscription.Founding, err = isFoundingSub(ctx, s.st.Reader(), r.ID); err != nil {
+			return nil, err
+		}
 		if r.ScheduledAt > 0 && (r.ScheduledPlan != "" || r.ScheduledInterval != "") {
 			out.Subscription.Scheduled = &ScheduledDTO{Plan: r.ScheduledPlan, Interval: r.ScheduledInterval, At: time.UnixMilli(r.ScheduledAt).UTC()}
 		}

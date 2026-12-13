@@ -11,7 +11,7 @@ import { useLocale } from "@/i18n";
 import { isOnion } from "@/lib/env";
 import {
   STATUS_TONE, SUPPORT_MAX_EUR, SUPPORT_MIN_EUR, SUPPORT_PRESETS_EUR, billingError, changePaymentMethod, daysUntil, foundingPriceFor, intervalInline,
-  intervalWord, money, planName, priceFor, startCheckout, startSupport, statusWord, termText, useBillingPlans, useResetOnReturn, validSupportEuros,
+  intervalWord, money, planName, priceFor, pricesOfSub, startCheckout, startSupport, statusWord, termText, useBillingPlans, useResetOnReturn, validSupportEuros,
   yearlySaving,
 } from "./billing";
 import { useT } from "./i18n";
@@ -337,8 +337,9 @@ function YearlyTail({ sub }: { sub: Subscription }) {
   const t = useT();
   const plans = useBillingPlans();
   const at = sub.scheduled ? t.date(sub.scheduled.at, "longDate") : "";
-  const plan = plans.state === "ok" ? plans.data.plans.find(p => p.id === sub.plan) : undefined;
-  const monthly = plan ? priceFor(plan, "month") : undefined;
+  const data = plans.state === "ok" ? plans.data : null;
+  const plan = data?.plans.find(p => p.id === sub.plan);
+  const monthly = plan ? priceFor(pricesOfSub(data, plan, sub), "month") : undefined;
   return (
     <Alert tone="info" icon="calendar">
       {monthly ? t("settings.yearlyTail", { date: at, price: money(t, monthly.amount, monthly.currency) }) : t("settings.yearlyTailNoPrice", { date: at })}
