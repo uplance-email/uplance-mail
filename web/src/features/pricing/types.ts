@@ -112,6 +112,10 @@ export type BillingState = {
   grant?: PlanGrant | null;
   /** The 14-day Business trial; missing on older servers. */
   trial?: TrialInfo | null;
+  /** A Business checkout of this account would get the founding price now (the rule checkout applies). */
+  foundingPrice?: boolean;
+  /** Only the daily limit on unpaid founding checkouts keeps it from the founding price; lifted within 24 hours. */
+  foundingLater?: boolean;
 };
 
 /** A withdrawal or cancellation from the public forms that waits for the account holder. */

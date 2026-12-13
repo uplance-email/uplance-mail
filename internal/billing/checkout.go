@@ -174,6 +174,14 @@ type StateDTO struct {
 	Grant *GrantDTO `json:"grant"`
 	// Trial: whether the account can start the 14-day Business trial (trial.go).
 	Trial *TrialDTO `json:"trial"`
+	// FoundingPrice: a Business checkout of this account would get the
+	// founding price now (the founding prices exist and foundingBlock lets it,
+	// the rule reserveFounding applies).
+	FoundingPrice bool `json:"foundingPrice"`
+	// FoundingLater: only the daily rule (foundingUnpaidPerDay,
+	// foundingReservationsPerDay) keeps the founding price from it; that
+	// rule lifts within 24 hours.
+	FoundingLater bool `json:"foundingLater"`
 }
 
 func msPtr(v int64) *time.Time {
@@ -307,6 +315,13 @@ func (s *service) stateOf(ctx context.Context, uid int64) (*StateDTO, error) {
 	}
 	if out.Trial, err = s.trialState(ctx, u); err != nil {
 		return nil, err
+	}
+	if _, founding, ok := s.cat.getAll(ctx); ok && len(founding) > 0 {
+		block, err := foundingBlock(ctx, s.st.Reader(), uid, s.now())
+		if err != nil {
+			return nil, err
+		}
+		out.FoundingPrice, out.FoundingLater = block == foundingOpen, block == foundingDaily
 	}
 	return out, nil
 }

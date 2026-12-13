@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"uplancemail/internal/apptest"
 	"uplancemail/internal/billing"
 )
 
@@ -395,4 +396,46 @@ func TestFoundingDeclinedPaymentsDoNotCount(t *testing.T) {
 			t.Fatalf("declined %d: place not freed: %+v", i+1, n)
 		}
 	}
+}
+
+// TestFoundingStateFlag: the billing state says whether this account would
+// get the founding price now, by the rule checkout applies.
+func TestFoundingStateFlag(t *testing.T) {
+	defer billing.SetFoundingLimit(2)()
+	e0 := start(t)
+	if st := e0.state(e0.c); st.FoundingPrice || st.FoundingLater {
+		t.Fatal("no founding prices: the state offers the founding price")
+	}
+	e := start(t)
+	flag := func(c *apptest.Client, want, later bool) {
+		t.Helper()
+		if st := e.state(c); st.FoundingPrice != want || st.FoundingLater != later {
+			t.Fatalf("state: foundingPrice %v foundingLater %v, want %v %v", st.FoundingPrice, st.FoundingLater, want, later)
+		}
+	}
+	fm, _ := e.withFounding()
+	flag(e.c, true, false)
+	// Three reservations expired unpaid within a day: checkout gives the
+	// normal price, and so does the state.
+	for range 3 {
+		s := e.buy(e.c, "business", "month")
+		e.f.setSession(s.ID, func(fs *fakeSession) { fs.Status = "expired" })
+		if code := e.sessionEvent("checkout.session.expired", s); code != http.StatusOK {
+			t.Fatal(code)
+		}
+	}
+	flag(e.c, false, true)
+	if got := e.buy(e.c, "business", "month").Form.Get("line_items[0][price]"); got != e.bizMonth {
+		t.Fatalf("blocked account: price %s, want the normal price", got)
+	}
+	// Both places taken by others: no founding price, and not "later".
+	billing.Advance(e.App, 25*time.Hour)
+	flag(e.c, true, false)
+	for _, m := range []string{"bob@uplance.test", "carol@uplance.test"} {
+		e.User(m, pw)
+		if got := e.buy(e.Login(m, pw), "business", "month").Form.Get("line_items[0][price]"); got != fm {
+			t.Fatalf("%s: price %s, want the founding price", m, got)
+		}
+	}
+	flag(e.c, false, false)
 }

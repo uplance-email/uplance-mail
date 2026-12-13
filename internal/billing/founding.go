@@ -206,38 +206,58 @@ func (s *service) foundingOffer(ctx context.Context, founding map[string]planPri
 	return out, nil
 }
 
-// reserveFounding takes a founding slot for the checkout token, unless the
-// account ever had one (held, consumed, ended), let foundingUnpaidPerDay
-// reservations expire unpaid within 24 hours, or no place is left. One write
-// transaction: the count and the new row cannot interleave with another
-// checkout's.
+// Why an account would not get a founding place now (foundingBlock).
+const (
+	foundingOpen  = ""      // it would get one
+	foundingHad   = "had"   // it ever had a slot (held, consumed, ended)
+	foundingDaily = "daily" // foundingUnpaidPerDay expired or foundingReservationsPerDay reservations within 24 hours
+	foundingFull  = "full"  // no place is left
+)
+
+type rowQueryer interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// foundingBlock is the rule reserveFounding applies (and the plan page shows,
+// stateOf): foundingOpen when the account would get a founding place now,
+// otherwise the first reason it would not.
+func foundingBlock(ctx context.Context, q rowQueryer, uid int64, now time.Time) (string, error) {
+	var had int
+	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM billing_founding_slots WHERE user_id = ? AND state IN ('held', 'consumed', 'ended')`,
+		uid).Scan(&had); err != nil {
+		return "", err
+	}
+	if had > 0 {
+		return foundingHad, nil
+	}
+	var expired, unpaid int
+	if err := q.QueryRowContext(ctx, `SELECT coalesce(sum(reason = 'expired'), 0), count(*) FROM billing_founding_slots
+		WHERE user_id = ? AND state = 'released' AND reason <> 'no_session' AND created_at > ?`,
+		uid, now.Add(-24*time.Hour).UnixMilli()).Scan(&expired, &unpaid); err != nil {
+		return "", err
+	}
+	if expired >= foundingUnpaidPerDay || unpaid >= foundingReservationsPerDay {
+		return foundingDaily, nil
+	}
+	var used int
+	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM billing_founding_slots WHERE state <> 'released'`).Scan(&used); err != nil {
+		return "", err
+	}
+	if used >= foundingLimit {
+		return foundingFull, nil
+	}
+	return foundingOpen, nil
+}
+
+// reserveFounding takes a founding slot for the checkout token, unless
+// foundingBlock says the account would not get one. One write transaction:
+// the count and the new row cannot interleave with another checkout's.
 func (s *service) reserveFounding(ctx context.Context, uid int64, token, interval string, until time.Time) (bool, error) {
 	ok := false
 	err := s.st.Write(ctx, func(tx *store.Tx) error {
 		ok = false
-		var had int
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM billing_founding_slots WHERE user_id = ? AND state IN ('held', 'consumed', 'ended')`,
-			uid).Scan(&had); err != nil {
+		if block, err := foundingBlock(ctx, tx, uid, s.now()); err != nil || block != foundingOpen {
 			return err
-		}
-		if had > 0 {
-			return nil
-		}
-		var expired, unpaid int
-		if err := tx.QueryRowContext(ctx, `SELECT coalesce(sum(reason = 'expired'), 0), count(*) FROM billing_founding_slots
-			WHERE user_id = ? AND state = 'released' AND reason <> 'no_session' AND created_at > ?`,
-			uid, s.now().Add(-24*time.Hour).UnixMilli()).Scan(&expired, &unpaid); err != nil {
-			return err
-		}
-		if expired >= foundingUnpaidPerDay || unpaid >= foundingReservationsPerDay {
-			return nil
-		}
-		var used int
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM billing_founding_slots WHERE state <> 'released'`).Scan(&used); err != nil {
-			return err
-		}
-		if used >= foundingLimit {
-			return nil
 		}
 		now := tx.Now()
 		if _, err := tx.ExecContext(ctx, `INSERT INTO billing_founding_slots (user_id, state, checkout_token, interval, reserved_until, created_at, updated_at)

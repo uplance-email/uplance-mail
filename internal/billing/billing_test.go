@@ -298,12 +298,14 @@ func (e *tenv) upgrade(plan, product string) (customer, sub string) {
 }
 
 type stateDTO struct {
-	Plan         string `json:"plan"`
-	Managed      bool   `json:"managed"`
-	TeamSet      bool   `json:"teamSet"`
-	HasCustomer  bool   `json:"hasCustomer"`
-	CanCheckout  bool   `json:"canCheckout"`
-	Subscription *struct {
+	Plan          string `json:"plan"`
+	FoundingPrice bool   `json:"foundingPrice"`
+	FoundingLater bool   `json:"foundingLater"`
+	Managed       bool   `json:"managed"`
+	TeamSet       bool   `json:"teamSet"`
+	HasCustomer   bool   `json:"hasCustomer"`
+	CanCheckout   bool   `json:"canCheckout"`
+	Subscription  *struct {
 		Plan              string     `json:"plan"`
 		Status            string     `json:"status"`
 		Interval          string     `json:"interval"`
@@ -1503,9 +1505,11 @@ func TestSetupCatalogFindsExistingCatalog(t *testing.T) {
 }
 
 type fullState struct {
-	Plan         string `json:"plan"`
-	PayOrigin    string `json:"payOrigin"`
-	Subscription *struct {
+	Plan          string `json:"plan"`
+	FoundingPrice bool   `json:"foundingPrice"`
+	FoundingLater bool   `json:"foundingLater"`
+	PayOrigin     string `json:"payOrigin"`
+	Subscription  *struct {
 		Plan              string `json:"plan"`
 		Interval          string `json:"interval"`
 		Amount            int64  `json:"amount"`

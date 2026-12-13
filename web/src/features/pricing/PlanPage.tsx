@@ -145,7 +145,7 @@ export function PlanPage() {
       {!billing.grant && billing.trial?.enabled && billing.trial.eligible && <TrialSection days={billing.trial.days} onState={onState} />}
       {running(sub) && <WithdrawalSection sub={sub} />}
       {running(sub) && <ChangePlanSection sub={sub} onState={onState} />}
-      {!running(sub) && !billing.teamSet && billing.canCheckout && billing.payOrigin && <Upgrade payOrigin={billing.payOrigin} />}
+      {!running(sub) && !billing.teamSet && billing.canCheckout && billing.payOrigin && <Upgrade payOrigin={billing.payOrigin} foundingPrice={billing.foundingPrice === true} foundingLater={billing.foundingLater === true} />}
       {billing.hasCustomer && <PaymentMethodSection payOrigin={billing.payOrigin} updated={pmUpdated} />}
       {billing.hasCustomer && <InvoicesSection />}
       {billing.hasCustomer && <BillingDetailsSection />}
@@ -239,7 +239,7 @@ function CurrentPlan({ billing, onState, readOnly = false }: { billing: BillingS
       </div>
       {sub ? (
         <Facts items={[
-          ...(sub.amount > 0 ? [{ label: t("settings.price"), value: `${money(t, sub.amount, sub.currency)} ${per}`.trim() }] : []),
+          ...(sub.amount > 0 ? [{ label: t("settings.price"), value: `${money(t, sub.amount, sub.currency)} ${per}${sub.founding ? ` · ${t("founding.title")}` : ""}`.trim() }] : []),
           ...(sub.interval && !(sub.amount > 0) ? [{ label: t("settings.interval"), value: intervalWord(sub.interval) }] : []),
           ...(renews && sub.status !== "past_due" ? [{ label: t("settings.renews"), value: t.date(renews, "longDate") }] : []),
           ...(ends ? [{ label: t("settings.ends"), value: t.date(ends, "longDate") }] : []),
@@ -387,7 +387,7 @@ function WithdrawalSection({ sub }: { sub: Subscription }) {
 }
 
 /** No subscription yet: choose a plan and period, then pay on the payment page. */
-function Upgrade({ payOrigin }: { payOrigin: string }) {
+function Upgrade({ payOrigin, foundingPrice, foundingLater }: { payOrigin: string; foundingPrice: boolean; foundingLater: boolean }) {
   const t = useT();
   const plans = useBillingPlans();
   const [planId, setPlanId] = useState<string | null>(null);
@@ -400,8 +400,9 @@ function Upgrade({ payOrigin }: { payOrigin: string }) {
   const plan = paid.find(p => p.id === planId) ?? paid[0];
   const intervals = plan ? (["month", "year"] as const).filter(i => priceFor(plan, i)) : [];
   const chosen: Interval = intervals.includes(period) ? period : intervals[0] ?? "month";
-  // While founding places are left, Business is bought at the founding price.
-  const founding = plan && data?.pricesAvailable ? foundingPriceFor(data, plan.id, chosen) : undefined;
+  // While founding places are left, Business is bought at the founding price,
+  // unless this account would not get it now (foundingPrice, from the server).
+  const founding = plan && data?.pricesAvailable && foundingPrice ? foundingPriceFor(data, plan.id, chosen) : undefined;
   const price = founding ?? (plan && data?.pricesAvailable ? priceFor(plan, chosen) : undefined);
   const saving = plan && chosen === "year" && !founding ? yearlySaving(plan) : null;
 
@@ -439,6 +440,7 @@ function Upgrade({ payOrigin }: { payOrigin: string }) {
           {founding && data?.founding && (
             <p className="pl-term"><b>{t("founding.card", { left: data.founding.left, limit: data.founding.limit })}</b> {t("founding.checkout")}</p>
           )}
+          {!founding && foundingLater && plan && foundingPriceFor(data, plan.id, chosen) && <p className="pl-term faint">{t("founding.later")}</p>}
           {error && <Alert tone="error">{error}</Alert>}
           <ButtonRow>
             <Button variant="primary" icon="external" disabled={!price} loading={busy === "checkout"}
