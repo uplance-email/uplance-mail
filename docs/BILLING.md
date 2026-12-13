@@ -855,6 +855,15 @@ normal price.
   setup-catalog again with another amount (the lookup key moves to a new
   Price) or archiving a founding price does not end existing places. A
   later interval switch uses the current founding price.
+
+  No backfill of `price_id` is needed: founding places (billing migration
+  0006) and `price_id` (0010) both arrive with v1.14.0, and no earlier
+  release has migration 0006 (v1.13.3 ships billing migrations 0001 to
+  0005 only), so no production place can exist without its price. A place
+  of a test or development database made between the two migrations
+  records its price at its next sync while that price is still a current
+  founding price; on such a database, let one sync run before running
+  setup-catalog with a new amount.
   - `released`: the checkout never completed. The place is free again.
 - **Holding places with throwaway accounts.** A place is reserved when
   the payment page makes the Checkout Session, not only when the buyer
@@ -984,7 +993,15 @@ for a plan, both sides get one month of Business.
   so a reversal never makes a customer pay more (terms §12 (13)). The
   amount is stored in
   `reversed_amount` (billing migration 0007) before the Stripe call, so a
-  retry posts the same amount under the same idempotency key. Every grant,
+  retry posts the same amount under the same idempotency key. Stripe keeps
+  an idempotency key for 24 hours while `reversed_amount` is kept for
+  good: a reversal whose Stripe call went through but whose local write
+  failed, retried more than a day later, would post again (the row is
+  marked revoked right after the call, so this needs a failed database
+  write; check the customer's balance transactions in that case). A key
+  reused with another amount (an attempt by a build from before
+  `reversed_amount`) cannot happen in production: no such build was
+  released. Every grant,
   credit and revocation is audited (`billing.referral_reward`,
   `billing.referral_reward_revoked` with `reversed`).
 - **Terms.** Section 12, paragraph 13.
