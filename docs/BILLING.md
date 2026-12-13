@@ -1035,7 +1035,7 @@ route, rate-limited). It starts a plan grant with `source=trial`.
 ## v1.14.0 deploy steps
 
 1. Deploy the release as usual. The migrations run on start (core 0018,
-   billing 0006).
+   billing 0006-0010).
 2. Run `UPLANCEMAIL_STRIPE_SETUP_KEY=rk_live_… uplancemail billing setup-catalog`
    once with the live key. It creates the two founding prices and reports
    the rest as "exists".
