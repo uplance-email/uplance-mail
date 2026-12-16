@@ -610,7 +610,7 @@ func (s *service) dkimMaintain(ctx context.Context) {
 		// often as the banner's reminder: every remindEvery per key).
 		for _, o := range owners {
 			if _, err := notices.Add(ctx, tx, notices.Notice{UserID: o.userID, Kind: notices.KindDKIMRotationDue,
-				Ref: "dkim:" + strconv.FormatInt(o.keyID, 10),
+				Ref:   "dkim:" + strconv.FormatInt(o.keyID, 10),
 				Facts: notices.Facts{Domain: o.domain, Since: o.since, MaxAgeDays: data.MaxAgeDays}}); err != nil {
 				return err
 			}
