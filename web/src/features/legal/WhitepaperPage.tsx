@@ -70,7 +70,7 @@ const STAND = { de: "Stand: November 2026 · v1.10.4", en: "Last updated: Novemb
 //                    (backups before November 2026 may hold IP addresses).
 //  10 Roadmap        docs/E2EE.md stage D "Later" (sealed contacts/calendars,
 //                    .onion live since 2026-11-27, section 5); docs/RAMOS.md 13a;
-//                    SMTPUTF8 receiving (internal/*/eai_test.go, v1.6.0; sending to EAI refused);
+//                    SMTPUTF8 left it once sending went live (internal/*/eai_test.go);
 //                    MTA-STS enforce. Move an item up only once it is live.
 //   Payments (4, 7, 8) docs/BILLING.md (pay origin pay.uplance.email, Stripe.js
 //                    only there, single-use 15-minute token in the URL fragment,
@@ -809,13 +809,6 @@ function Paper({ lang, info, tr }: { lang: Lang; info: LegalInfo; tr: Transparen
             <><b>Sealed contacts and calendars.</b> Today they are stored readable; they will be sealed with your account's key, like mail, and the web app will encrypt and decrypt them itself. The technology is built but not switched on yet.</>,
           )}</span>
         </li>}
-        <li>
-          <span className="wp-chip">{L("In Arbeit", "In progress")}</span>
-          <span>{L(
-            <><b>Senden an internationale Adressen (SMTPUTF8).</b> E-Mails von Adressen mit Umlauten oder anderen Schriftzeichen vor dem @ kommen seit v1.6.0 an; an solche Adressen senden kannst du noch nicht.</>,
-            <><b>Sending to international addresses (SMTPUTF8).</b> Mail from addresses with accented letters or other scripts before the @ arrives since v1.6.0; sending to such addresses is not possible yet.</>,
-          )}</span>
-        </li>
         <li>
           <span className="wp-chip">{L("Geplant", "Planned")}</span>
           <span>{L(

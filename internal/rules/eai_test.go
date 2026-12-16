@@ -10,10 +10,12 @@ import (
 	"uplancemail/internal/store"
 )
 
-// TestInternationalSender: outbound cannot send for a sender with a UTF-8
-// local part (RFC 6531) yet. Mail from one is filed even under a
-// forward-only rule (not deferred for days, not lost), and gets no
-// vacation reply; mail from everyone else is forwarded as before.
+// TestInternationalSender: a forward of mail from a sender with a UTF-8
+// local part (RFC 6531) would carry a UTF-8 SRS address no bounce can
+// reach, so such mail is filed even under a forward-only rule (not
+// deferred for days, not lost); mail from everyone else is forwarded as
+// before. The vacation reply goes out (null sender, raw UTF-8 To field;
+// the queue sends it with SMTPUTF8).
 func TestInternationalSender(t *testing.T) {
 	e := start(t)
 	ctx := context.Background()
@@ -31,8 +33,10 @@ func TestInternationalSender(t *testing.T) {
 	if err := e.SMTPSendUTF8(sender, to, msg("Jörg <"+sender+">", "grüße", "")); err != nil {
 		t.Fatalf("forward-only, internationalized sender: %v", err)
 	}
-	if subs := e.out.take(); len(subs) != 0 {
-		t.Errorf("forward or reply for an internationalized sender: %+v", subs)
+	subs := e.out.take()
+	if len(subs) != 1 || subs[0].Source != "vacation" || !slices.Equal(subs[0].Rcpts, []string{sender}) ||
+		!strings.Contains(subs[0].Raw, "\r\nTo: <"+sender+">\r\n") {
+		t.Errorf("internationalized sender: want the vacation reply only: %+v", subs)
 	}
 	if n := len(e.mailbox(t, store.SpecialInbox)); n != 1 {
 		t.Errorf("not filed: inbox %d", n)
@@ -42,7 +46,7 @@ func TestInternationalSender(t *testing.T) {
 	if err := e.SMTPSendUTF8("info@bücher.example", to, msg("Info <info@bücher.example>", "idn", "")); err != nil {
 		t.Fatal(err)
 	}
-	subs := e.out.take()
+	subs = e.out.take()
 	if len(subs) != 2 {
 		t.Fatalf("IDN-domain sender: %+v", subs)
 	}

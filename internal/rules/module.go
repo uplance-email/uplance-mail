@@ -296,9 +296,11 @@ func (e *engine) Plan(ctx context.Context, in delivery.RuleInput) (*delivery.Pla
 		forwardTo = nil // never forward spam: it would burn our IP's reputation
 	}
 	if len(forwardTo) > 0 && store.UTF8LocalPart(in.MailFrom) {
-		// Outbound cannot send for an internationalized sender (RFC 6531)
-		// yet: neither it nor its SRS form is ASCII. The copy stays here,
-		// even under a forward-only rule, instead of the delivery failing.
+		// A forward keeps the sender in its SRS form, which for an
+		// internationalized sender (RFC 6531) has a UTF-8 local part at our
+		// domain: smtpin refuses those, so a bounce could not come back.
+		// The copy stays here, even under a forward-only rule, instead of
+		// the delivery failing.
 		e.log.Info("forward skipped: internationalized sender", "user", u.ID)
 		forwardTo = nil
 	}

@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -42,5 +43,21 @@ func TestInternationalAddresses(t *testing.T) {
 	// SplitAddress (delivery, lookups) compares by the A-label as well.
 	if l, d, err := SplitAddress("Jörg@Bücher.Example"); err != nil || l != "jörg" || d != "xn--bcher-kva.example" {
 		t.Errorf("SplitAddress: %q %q %v", l, d, err)
+	}
+}
+
+// SendableLocalPart: printable ASCII without specials, or valid UTF-8
+// without controls, spaces or invisible formatting; at most 64 octets.
+func TestSendableLocalPart(t *testing.T) {
+	for _, ok := range []string{"anna", "o'brien+tag", "jörg", "用户", "a\u200db", strings.Repeat("ö", 32), strings.Repeat("a", 64)} {
+		if !SendableLocalPart(ok) {
+			t.Errorf("SendableLocalPart(%q) = false", ok)
+		}
+	}
+	for _, bad := range []string{"", "a b", "a\tb", "a\"b", "a@b", "a<b", "a,b", "j\u00a0rg", "a\u202eb", "a\u2066b", "a\u0085b",
+		"a\x7fb", "\xff", "a\ufeffb", strings.Repeat("ö", 33), strings.Repeat("a", 65)} {
+		if SendableLocalPart(bad) {
+			t.Errorf("SendableLocalPart(%q) = true", bad)
+		}
 	}
 }

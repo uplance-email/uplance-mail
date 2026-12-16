@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/net/idna"
 
@@ -50,10 +52,10 @@ func MaskRecipient(addr string) string {
 }
 
 // UTF8LocalPart reports whether the local part of addr has non-ASCII
-// characters: an internationalized address (RFC 6531). Mail from such an
-// address is accepted (and a U-label domain is fine everywhere: it has an
-// A-label form), but nothing can be sent to it while outbound speaks no
-// SMTPUTF8, and no address on this server has one.
+// characters: an internationalized address (RFC 6531). Mail from and to
+// such an address travels only with SMTPUTF8 (a U-label domain alone is
+// fine everywhere: it has an A-label form), and no address on this server
+// has one.
 func UTF8LocalPart(addr string) bool {
 	at := strings.LastIndexByte(addr, '@')
 	if at < 0 {
@@ -65,6 +67,30 @@ func UTF8LocalPart(addr string) bool {
 		}
 	}
 	return false
+}
+
+// SendableLocalPart reports whether local is a local part mail can be sent
+// to: at most 64 octets (RFC 5321 4.5.3.1.1), printable ASCII without the
+// characters that would need a quoted string, or, for an internationalized
+// address (RFC 6531), valid UTF-8 without control, space or invisible
+// formatting characters. The last keep a name from looking like another
+// one (a right-to-left override, say); the zero-width (non-)joiners that
+// some scripts need are allowed. Quoted local parts are never sent to.
+func SendableLocalPart(local string) bool {
+	if local == "" || len(local) > 64 || !utf8.ValidString(local) {
+		return false
+	}
+	for _, r := range local {
+		switch {
+		case r <= ' ' || r == 0x7f || strings.ContainsRune("<>()[],;:\\\"@", r):
+			return false
+		case r < 0x80:
+		case r == 0x200c || r == 0x200d: // ZWNJ, ZWJ
+		case unicode.IsControl(r) || unicode.IsSpace(r) || unicode.Is(unicode.Cf, r) || r == utf8.RuneError:
+			return false
+		}
+	}
+	return true
 }
 
 // ASCIIDomainAddress returns addr with its domain as lower-case A-label

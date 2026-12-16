@@ -17,7 +17,6 @@ import { blobType } from "../src/features/mail/attachtype.ts";
 import { declaredWidth, fitCss, MIN_FIT_SCALE } from "../src/features/mail/fitwidth.ts";
 import { fromLocalInput, laterPresets, laterProblem, toLocalInput } from "../src/features/mail/later.ts";
 import { composeHref, parsePrefill } from "../src/features/mail/prefill.ts";
-import { firstInternational, isInternational } from "../src/features/mail/eai.ts";
 import { baseAddress, defaultFrom, lostAlias, pickIdentity, reachedAlias, revealsAlias, withoutAddress } from "../src/features/mail/fromIdentity.ts";
 import { HOME_PATH, nextPath } from "../src/api/nextPath.ts";
 import { checkPassword } from "../src/lib/passwordPolicy.ts";
@@ -570,20 +569,10 @@ await check("prefill: composeHref round-trips", () => {
   assert.equal(p.subject, "Grüße & mehr");
 });
 
-// ── eai.ts: international addresses (RFC 6531) ──────────────────────────────
+// ── international addresses (RFC 6531) ─────────────────────────────────────
 
-await check("eai: a non-ASCII local part cannot be sent to yet, an IDN domain can", () => {
-  for (const e of ["jörg@bücher.example", "用户@例子.广告", "ñandú@example.test", "a b@example.test"]) {
-    assert.ok(isInternational(e), e);
-  }
-  for (const e of ["anna@bücher.example", "anna@example.test", "Anna+tag@xn--bcher-kva.example", "no-at-sign-ü", "@ü.example", ""]) {
-    assert.ok(!isInternational(e), e);
-  }
-  // A reply to such a sender: the address is valid syntax (the chip is
-  // marked, not dropped) and compose names it before anything is sent.
-  const replyAll = [{ email: "anna@bücher.example" }, { name: "Jörg", email: "jörg@bücher.example" }, { email: "用户@例子.广告" }];
-  assert.equal(firstInternational(replyAll)?.email, "jörg@bücher.example");
-  assert.equal(firstInternational([{ email: "anna@bücher.example" }]), undefined);
+await check("eai: an international address survives a prefill", () => {
+  // The server sends to it with SMTPUTF8; compose treats it like any other.
   assert.deepEqual(parsePrefill(new URLSearchParams("to=j%C3%B6rg%40b%C3%BCcher.example")).to.map(a => a.email), ["jörg@bücher.example"]);
 });
 

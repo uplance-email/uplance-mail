@@ -55,6 +55,11 @@ func newSubmissionServer(q *Queue, st *store.Store, as *auth.Service, out submit
 	srv.WriteTimeout = 10 * time.Minute
 	srv.TLSConfig = tlsCfg
 	srv.AllowInsecureAuth = false // AUTH only once the connection is encrypted
+	// Mail clients may send to internationalized addresses (RFC 6531) and
+	// with UTF-8 address fields (RFC 6532); the queue sends such mail with
+	// SMTPUTF8 (eai.go). The sender stays one of the account's (ASCII)
+	// addresses: CanSendAs decides as before.
+	srv.EnableSMTPUTF8 = true
 	srv.ErrorLog = smtpLog{log}
 	s.srv = srv
 	return s
@@ -147,6 +152,7 @@ type subSession struct {
 	from      string
 	rcpts     []string
 	maxRcpts  int
+	utf8      bool // MAIL FROM had SMTPUTF8 (only the Received field tells)
 }
 
 func (s *submissionServer) newSession(c *smtp.Conn) (smtp.Session, error) {
@@ -249,7 +255,7 @@ func (ss *subSession) checkAuth(data io.Reader) error {
 }
 
 func (ss *subSession) Reset() {
-	ss.from, ss.rcpts = "", nil
+	ss.from, ss.rcpts, ss.utf8 = "", nil, false
 }
 
 func (ss *subSession) Logout() error { return nil }
@@ -288,6 +294,7 @@ func (ss *subSession) Mail(from string, opts *smtp.MailOptions) error {
 		ss.maxRcpts = int(lim.MaxRcpts)
 	}
 	ss.from = addr
+	ss.utf8 = opts != nil && opts.UTF8
 	return nil
 }
 
@@ -319,7 +326,7 @@ func (ss *subSession) Data(r io.Reader) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	prep, err := ss.s.st.PrepareMessage(ctx, io.MultiReader(strings.NewReader(submissionReceived(ss.s.q.opts.Hostname, ss.s.q.now())), r))
+	prep, err := ss.s.st.PrepareMessage(ctx, io.MultiReader(strings.NewReader(submissionReceived(ss.s.q.opts.Hostname, ss.s.q.now(), ss.utf8)), r))
 	if errors.Is(err, store.ErrTooLarge) {
 		return errSizeExceeded
 	} else if err != nil {
@@ -349,14 +356,19 @@ func (ss *subSession) Data(r io.Reader) error {
 // submissionReceived is the trace field of an authenticated submission
 // (RFC 5321 4.4, RFC 6409). It deliberately has no "from" clause: neither
 // the client's address nor its host name or HELO goes into a message the
-// user sends (privacy). The id is random and tied to nothing stored.
-func submissionReceived(hostname string, now time.Time) string {
+// user sends (privacy). The id is random and tied to nothing stored. An
+// SMTPUTF8 session is "UTF8SMTPSA" (RFC 6531 3.7.3).
+func submissionReceived(hostname string, now time.Time, utf8 bool) string {
 	var id [6]byte
 	_, _ = rand.Read(id[:])
 	if hostname == "" {
 		hostname = "localhost"
 	}
-	return "Received: by " + hostname + " (Uplance Mail) with ESMTPSA id " + hex.EncodeToString(id[:]) + ";\r\n\t" +
+	proto := "ESMTPSA"
+	if utf8 {
+		proto = "UTF8SMTPSA"
+	}
+	return "Received: by " + hostname + " (Uplance Mail) with " + proto + " id " + hex.EncodeToString(id[:]) + ";\r\n\t" +
 		now.Format(time.RFC1123Z) + "\r\n"
 }
 

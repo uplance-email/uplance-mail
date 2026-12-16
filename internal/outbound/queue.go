@@ -386,7 +386,10 @@ func (q *Queue) forwardSender(ctx context.Context, mailFrom, forwardedFor string
 	}
 	if codec := q.srsCodec(ctx); codec != nil {
 		if s, err := codec.Forward(mailFrom, domainOf(forwardedFor)); err == nil {
-			if n, err := normalizeAddr(s); err == nil {
+			// The SRS form of an internationalized sender would have a UTF-8
+			// local part here, which smtpin refuses (no address on this
+			// server has one): its bounces could not come back.
+			if n, err := normalizeAddr(s); err == nil && !store.UTF8LocalPart(n) {
 				return n
 			}
 		}
@@ -496,9 +499,10 @@ func (q *Queue) checkUser(ctx context.Context, tx *store.Tx, userID, billTo int6
 		return err
 	}
 	// Unknown local recipients are refused up front: the user sees the
-	// error right away instead of a bounce.
+	// error right away instead of a bounce. A UTF-8 local part is unknown
+	// here even under a catch-all (no address on this server has one).
 	for _, r := range rcpts {
-		if _, err := q.dl.Resolve(ctx, r); errors.Is(err, delivery.ErrNoSuchUser) {
+		if _, err := q.dl.Resolve(ctx, r); errors.Is(err, delivery.ErrNoSuchUser) || (err == nil && store.UTF8LocalPart(r)) {
 			return &submit.RecipientError{Rcpt: r, Reason: "no such user here"}
 		}
 	}
@@ -580,12 +584,7 @@ func normalizeRcpts(in []string) ([]string, error) {
 		}
 		n, err := normalizeAddr(r)
 		if err != nil {
-			reason := "malformed address"
-			if store.UTF8LocalPart(r) {
-				// Valid (RFC 6531), but we cannot send it yet: say so.
-				reason = "sending to international addresses (non-ASCII before the @) is not supported yet"
-			}
-			return nil, &submit.RecipientError{Rcpt: truncate(r, 100), Reason: reason}
+			return nil, &submit.RecipientError{Rcpt: truncate(r, 100), Reason: "malformed address"}
 		}
 		if k := strings.ToLower(n); !seen[k] {
 			seen[k] = true
@@ -598,26 +597,26 @@ func normalizeRcpts(in []string) ([]string, error) {
 	return out, nil
 }
 
-// normalizeAddr checks an envelope address and lowercases its domain. The
-// local part keeps its case (it is significant to the remote system).
+// normalizeAddr checks an envelope address and lowercases its domain
+// (A-labels for an IDN: DNS and the remote server get the ASCII form). The
+// local part keeps its case (it is significant to the remote system); a
+// UTF-8 one (RFC 6531) is sent with SMTPUTF8 (remote.go).
 func normalizeAddr(addr string) (string, error) {
 	if len(addr) > 254 || strings.ContainsAny(addr, " \t\r\n<>()[],;:\\\"") {
 		return "", errors.New("malformed address")
 	}
 	i := strings.LastIndexByte(addr, '@')
-	if i <= 0 || i == len(addr)-1 || i > 64 {
+	if i <= 0 || i == len(addr)-1 || !store.SendableLocalPart(addr[:i]) {
 		return "", errors.New("malformed address")
-	}
-	for _, c := range []byte(addr[:i]) {
-		if c <= 32 || c >= 127 { // no SMTPUTF8: local parts must be ASCII
-			return "", errors.New("malformed address")
-		}
 	}
 	dom, err := store.NormalizeDomain(addr[i+1:])
 	if err != nil {
 		return "", err
 	}
-	return addr[:i] + "@" + dom, nil
+	if out := addr[:i] + "@" + dom; len(out) <= 254 {
+		return out, nil
+	}
+	return "", errors.New("malformed address") // the A-labels made it too long
 }
 
 func domainOf(addr string) string {

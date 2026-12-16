@@ -255,8 +255,9 @@ func (in *BookInput) normalize(pageTZ string) map[string]string {
 	return f
 }
 
-// validEmail accepts a plain address we can send to: ASCII local part (no
-// SMTPUTF8 outbound), no spaces, quotes or brackets.
+// validEmail accepts a plain address for a booking: ASCII local part (the
+// booking pages take no internationalized addresses), no spaces, quotes or
+// brackets.
 func validEmail(a string) bool {
 	if len(a) > MaxEmail || strings.ContainsAny(a, "<>\"(),;:[]\\") || strings.Count(a, "@") != 1 {
 		return false

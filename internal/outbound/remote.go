@@ -74,6 +74,9 @@ type outcome struct {
 	// until: not attempted, held back by the pool's warm-up cap until then
 	// (pools.go). No attempt is counted and it never bounces.
 	until time.Time
+	// eai: refused by us because the receiver lacks SMTPUTF8 (eai.go); it
+	// does not count toward the account's bounce flag.
+	eai bool
 }
 
 func (o outcome) diag() string {
@@ -164,6 +167,9 @@ type remoteJob struct {
 	src  net.IP
 	helo string
 	ipv4 bool
+	// eai: the transaction needs SMTPUTF8 (eai.go); eaiNone sends exactly
+	// as before.
+	eai eaiNeed
 }
 
 // heloName is the EHLO name of the job's connection.
@@ -565,7 +571,14 @@ func (q *Queue) attempt(ctx context.Context, n netDeps, job remoteJob, host stri
 	if max, ok := c.MaxMessageSize(); ok && max > 0 && job.size > int64(max) {
 		return allRes(outcome{perm: true, status: "5.3.4", text: fmt.Sprintf("Message too large for %s (limit %d bytes)", host, max), remoteMTA: mta})
 	}
-	if err := c.Mail(job.mailFrom, &smtp.MailOptions{Size: job.size}); err != nil {
+	if job.eai != eaiNone {
+		// RFC 6531 3.4: without SMTPUTF8 at the server the message cannot
+		// go there; another MX of the same domain is not tried.
+		if ok, _ := c.Extension("SMTPUTF8"); !ok {
+			return allRes(eaiRefused(job.eai, mta))
+		}
+	}
+	if err := c.Mail(job.mailFrom, &smtp.MailOptions{Size: job.size, UTF8: job.eai != eaiNone}); err != nil {
 		o := fromSMTPError(err, mta)
 		if o.code == 0 {
 			return attemptResult{conn: o}, false

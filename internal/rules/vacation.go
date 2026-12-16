@@ -75,9 +75,6 @@ func vacationEligible(in delivery.RuleInput, v *messageView) bool {
 	if in.MailFrom == "" || isRobotSender(in.MailFrom) || !senderAligned(in, v) {
 		return false
 	}
-	if store.UTF8LocalPart(in.MailFrom) {
-		return false // internationalized sender: outbound cannot reply to it yet (no SMTPUTF8)
-	}
 	own := ownAddresses(in)
 	if own[baseAddress(in.MailFrom)] {
 		return false // our own mail (or our own auto-reply) coming back

@@ -473,8 +473,9 @@ type Result struct {
 	Taken       []string    // recipients taken by the Intake
 	Unforwarded []string    // external addresses dropped because outbound is unavailable
 	// NotForwardedEAI: external addresses skipped because the envelope sender
-	// is internationalized (UTF-8 local part, RFC 6531) and outbound cannot
-	// send for it yet. The local copies are delivered as usual.
+	// is internationalized (UTF-8 local part, RFC 6531): its SRS form would
+	// have a UTF-8 local part at our domain, which no bounce can reach. The
+	// local copies are delivered as usual.
 	NotForwardedEAI []string
 	// NotForwardedJunk: external addresses skipped because the message is
 	// junk (Envelope.Junk); junk is never forwarded.
@@ -508,10 +509,12 @@ func (s *Service) Deliver(ctx context.Context, env Envelope, msg *store.Prepared
 	var forwards []forward
 	var taken, notEAI, notJunk []string
 	seenExt := map[string]bool{}
-	// Outbound speaks no SMTPUTF8 and would refuse the sender (or its SRS
-	// form): skipped here rather than failing the whole delivery, which would
-	// make the sender retry for days. smtpin refuses forward-only recipients
-	// of such a sender at RCPT already.
+	// A forward goes out with the sender's SRS form, which for an
+	// internationalized sender has a UTF-8 local part at our domain: smtpin
+	// refuses those (no address here has one), so the forward's bounces
+	// could never come back. Skipped here rather than failing the whole
+	// delivery, which would make the sender retry for days. smtpin refuses
+	// forward-only recipients of such a sender at RCPT already.
 	eaiSender := store.UTF8LocalPart(env.MailFrom)
 	// One copy per user, however many of their addresses the envelope lists:
 	// gather them all first, so neither the stored address nor the rules

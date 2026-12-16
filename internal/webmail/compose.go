@@ -183,16 +183,13 @@ func cleanAddresses(field string, in []mailmsg.Address, strict bool, bad map[str
 			continue
 		}
 		if strict && !isASCII(p.Address) {
-			// Mail goes out without SMTPUTF8 (RFC 6531): an international
-			// address cannot be sent to yet (mail from one is received); an
-			// IDN domain is written as A-labels (RFC 5890), so the header
-			// stays ASCII.
-			if store.UTF8LocalPart(p.Address) {
-				bad[field] = "Sending to international addresses like “" + p.Address + "” (non-Latin letters before the @) is not supported yet."
-				continue
-			}
+			// An IDN domain is written as A-labels (RFC 5890), so an ASCII
+			// local part keeps the header ASCII. An international address
+			// (UTF-8 local part, RFC 6531) stays raw UTF-8 in the header
+			// (RFC 6532: never an encoded-word) and the queue sends the
+			// message with SMTPUTF8; it must be one we can send to.
 			a, err := store.ASCIIDomainAddress(p.Address)
-			if err != nil {
+			if err != nil || !store.SendableLocalPart(a[:strings.LastIndexByte(a, '@')]) {
 				bad[field] = "“" + email + "” is not a valid address."
 				continue
 			}

@@ -25,7 +25,6 @@ import { UndoSendToast, type PendingSend } from "./UndoSend";
 import { composeText, signatureSlotHtml, swapTextSignature } from "./signature";
 import type { Address, AttachmentRef, ComposeBody, Identity, SendResult } from "./types";
 import { formatAddress, formatSize, htmlToText, isEmail, textToHtml } from "./util";
-import { firstInternational } from "./eai";
 
 /**
  * A file in the message: uploading, uploaded, or a part of an existing
@@ -568,9 +567,6 @@ export function Compose({ init, onClose, handle }: { init: ComposeInit; onClose:
     if (all.length === 0) { setFields({ to: t("error.no_recipients") }); return null; }
     const bad = all.find(a => !isEmail(a.email));
     if (bad) { setFields({ to: t("compose.badAddress", { email: bad.email }) }); return null; }
-    // No SMTPUTF8 on the server's way out yet (eai.ts): say so, not a generic refusal.
-    const intl = firstInternational(all);
-    if (intl) { setFields({ to: t("compose.intlAddress", { email: intl.email }) }); return null; }
     if (uploading) { setError(t("compose.waitUploads")); return null; }
     if (!from && lost) { setFields({ from: t("compose.noFrom") }); return null; }
     const sec = securityOf(all, keyStates);

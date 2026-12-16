@@ -52,6 +52,17 @@ func renderDSN(host string, m *qmessage, rcpts []dsnRcpt, origHeader []byte, now
 	rand.Read(rb[:])
 	boundary := "=_dsn_" + hex.EncodeToString(rb[:])
 	delayed := rcpts[0].Action == "delayed"
+	// RFC 6533: a report about an internationalized recipient is a
+	// message/global-delivery-status, which may name it raw ("utf-8"
+	// address type); one about ASCII recipients stays as it was.
+	global := false
+	for _, r := range rcpts {
+		global = global || store.UTF8LocalPart(r.Rcpt)
+	}
+	reportType := "delivery-status"
+	if global {
+		reportType = "global-delivery-status"
+	}
 
 	var b bytes.Buffer
 	w := func(format string, args ...any) { fmt.Fprintf(&b, format, args...); b.WriteString("\r\n") }
@@ -75,7 +86,7 @@ func renderDSN(host string, m *qmessage, rcpts []dsnRcpt, origHeader []byte, now
 	}
 	w("Auto-Submitted: auto-replied")
 	w("MIME-Version: 1.0")
-	w("Content-Type: multipart/report; report-type=delivery-status;\r\n\tboundary=\"%s\"", boundary)
+	w("Content-Type: multipart/report; report-type=%s;\r\n\tboundary=\"%s\"", reportType, boundary)
 	w("")
 	w("This is a MIME-encapsulated message.")
 	w("")
@@ -108,7 +119,7 @@ func renderDSN(host string, m *qmessage, rcpts []dsnRcpt, origHeader []byte, now
 
 	// Part 2: machine-readable status (RFC 3464).
 	w("--%s", boundary)
-	w("Content-Type: message/delivery-status")
+	w("Content-Type: message/%s", reportType)
 	w("Content-Description: Delivery report")
 	w("")
 	w("Reporting-MTA: dns; %s", host)
@@ -116,7 +127,11 @@ func renderDSN(host string, m *qmessage, rcpts []dsnRcpt, origHeader []byte, now
 	w("Arrival-Date: %s", m.CreatedAt.Format(time.RFC1123Z))
 	for _, r := range rcpts {
 		w("")
-		w("Final-Recipient: rfc822; %s", r.Rcpt)
+		addrType := "rfc822"
+		if store.UTF8LocalPart(r.Rcpt) {
+			addrType = "utf-8"
+		}
+		w("Final-Recipient: %s; %s", addrType, r.Rcpt)
 		w("Action: %s", r.Action)
 		w("Status: %s", r.Status)
 		if r.RemoteMTA != "" {
@@ -137,7 +152,11 @@ func renderDSN(host string, m *qmessage, rcpts []dsnRcpt, origHeader []byte, now
 	// Part 3: the original header (not the body: privacy and size).
 	if len(origHeader) > 0 {
 		w("--%s", boundary)
-		w("Content-Type: text/rfc822-headers")
+		if global && !isASCII(string(origHeader)) {
+			w("Content-Type: message/global-headers") // RFC 6533 6.3: raw UTF-8 fields
+		} else {
+			w("Content-Type: text/rfc822-headers")
+		}
 		w("Content-Description: Undelivered Message Headers")
 		w("")
 		b.Write(origHeader)

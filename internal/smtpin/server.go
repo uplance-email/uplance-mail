@@ -125,8 +125,7 @@ func New(st *store.Store, dl *delivery.Service, pipeline *Pipeline, opts Options
 	srv.MaxRecipients = opts.MaxRecipients
 	// Mail from internationalized addresses (RFC 6531) and with UTF-8 header
 	// fields (RFC 6532) is stored as received; every parser on the way in
-	// reads UTF-8. Sending to such addresses is another matter (outbound,
-	// submission): they do not offer SMTPUTF8.
+	// reads UTF-8. Outbound sends to such addresses with SMTPUTF8.
 	srv.EnableSMTPUTF8 = true
 	srv.ReadTimeout = 5 * time.Minute
 	srv.WriteTimeout = 5 * time.Minute
@@ -222,10 +221,12 @@ var (
 	// the same line on every retry: refused for good, not 451.
 	errLongLine = &smtp.SMTPError{Code: 554, EnhancedCode: smtp.EnhancedCode{5, 6, 0}, Message: "Message has a line longer than 2000 characters"}
 	// A recipient that only forwards elsewhere cannot take mail from an
-	// internationalized sender: outbound would have to send for it, without
-	// SMTPUTF8. Refused for good, so the sender learns now (RFC 6531 X.6.7).
+	// internationalized sender: the forward would carry the sender's SRS
+	// form, a UTF-8 local part at our domain that no bounce can reach
+	// (delivery.Service.Deliver). Refused for good, so the sender learns
+	// now (RFC 6531 X.6.7).
 	errNoEAIForward = &smtp.SMTPError{Code: 553, EnhancedCode: smtp.EnhancedCode{5, 6, 7},
-		Message: "This recipient cannot receive mail from internationalized (non-ASCII) addresses yet"}
+		Message: "This recipient forwards mail elsewhere and cannot do so for internationalized (non-ASCII) addresses"}
 )
 
 const maxReceivedHeaders = 50

@@ -96,17 +96,25 @@ alias targets → events. All or nothing; over-quota recipients are skipped whil
 **Out:** webmail / submission / rules → `a.Outbound.Submit[Tx]` → queue row (`tx.RetainBlob`) → remote MX, or
 `Delivery.Deliver` for local recipients → DSN on permanent failure. `KindUser` must pass `Store.CanSendAs` and `Store.UserLimits`.
 
-**International addresses (EAI, RFC 6531/6532/6855): received, not sent yet.** The MX (port 25 only) offers
+**International addresses (EAI, RFC 6531/6532/6855): received and sent.** The MX (port 25 only) offers
 SMTPUTF8: a sender with a UTF-8 local part and/or a U-label domain is taken (it must be valid UTF-8; it goes into
 `Return-Path` as sent, `Received` says `with UTF8SMTP[S]`), and header fields in raw UTF-8 are stored and parsed as
 they are, sealed or not. Lookups and comparisons use the A-label (`store.SplitAddress`, `store.ASCIIDomainAddress`:
 SPF sender, DMARC From domain, DKIM key name and `d=` alignment, greylist triplet). No local part on this server is
-UTF-8: such an RCPT for our domains is `550 5.1.1`, also under a catch-all. Outbound and submission speak no SMTPUTF8,
-so nothing goes *to* such an address (`store.UTF8LocalPart`): a forward-only recipient refuses an internationalized
-sender at RCPT (`553 5.6.7`), an alias that also files a copy skips the forward (`Result.NotForwardedEAI`), rule
-forwards and vacation replies are skipped (the copy is kept), and webmail/outbound refuse the recipient with an
-explicit message (the web app marks the chip first, `web/src/features/mail/eai.ts`). An IDN domain with an ASCII
-local part is sent as A-labels, in the envelope and in webmail's header. IMAP: `ENABLE UTF8=ACCEPT` (or IMAP4rev2)
+UTF-8: such an RCPT for our domains is `550 5.1.1`, also under a catch-all (the queue answers a local one the same).
+**Sending** (`internal/outbound/eai.go`): webmail, submission (587/465 offer SMTPUTF8; `Received` says
+`with UTF8SMTPSA`) and vacation replies take a recipient with a UTF-8 local part (`store.SendableLocalPart`: valid
+UTF-8, at most 64 octets, no controls, spaces or invisible formatting). Webmail writes it raw in `To`/`Cc` (RFC 6532,
+never an encoded-word; the domain as A-labels). A transaction whose envelope has such an address, or whose message has
+one in an address field, goes out with `MAIL FROM:<…> SMTPUTF8`; such recipients get their own transaction, so ASCII
+recipients of the same domain never depend on it. An MX without SMTPUTF8 gets nothing (no downgrade): the recipients
+fail for good with `5.6.7` (envelope) or `5.6.9` (address field only), which does not count toward the bounce flag,
+and the DSN is a `message/global-delivery-status` with `Final-Recipient: utf-8; …` (RFC 6533). Mail without such an
+address goes out exactly as before, without the parameter. Forwards are the exception: the SRS form of an
+internationalized sender would be a UTF-8 local part at our domain, which smtpin refuses, so no bounce could come
+back. A forward-only recipient therefore refuses such a sender at RCPT (`553 5.6.7`), an alias that also files a
+copy skips the forward (`Result.NotForwardedEAI`) and rule forwards are skipped (the copy is kept). An IDN domain with
+an ASCII local part is sent as A-labels, in the envelope and in webmail's header. IMAP: `ENABLE UTF8=ACCEPT` (or IMAP4rev2)
 gets UTF-8 strings; any other client gets an all-ASCII ENVELOPE (subject and names RFC 2047-encoded, IDN hosts as
 A-labels, an address with a UTF-8 local part as `invalid@internationalized-address.invalid` with the original in the
 display name, RFC 6858 2.1). `BODY[]` and header sections are served as stored to every client (8-bit octets inside

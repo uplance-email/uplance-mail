@@ -3,6 +3,7 @@ package webmail_test
 import (
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -11,10 +12,10 @@ import (
 )
 
 // TestInternationalSender: mail from an internationalized address (RFC
-// 6531/6532) shows as sent in the list and the reader. A reply to it can be
-// drafted, but sending it is refused with a message that says why (no
-// SMTPUTF8 on the way out yet); an IDN domain with an ASCII local part is
-// sent, as A-labels in the header.
+// 6531/6532) shows as sent in the list and the reader. A reply to it is
+// drafted and sent: the address stays raw UTF-8 in the header (RFC 6532,
+// never an encoded-word), its domain as A-labels, as in the envelope. An
+// IDN domain with an ASCII local part keeps the header ASCII.
 func TestInternationalSender(t *testing.T) {
 	f := setup(t)
 	msg := "From: Jörg Müller <jörg@bücher.example>\r\nTo: alice@example.test\r\nCc: Anna <anna@bücher.example>\r\n" +
@@ -46,34 +47,53 @@ func TestInternationalSender(t *testing.T) {
 	if st := f.c.Post("/api/drafts", reply, &draft); st != 200 || len(draft.To) != 1 || draft.To[0].Email != "jörg@bücher.example" {
 		t.Fatalf("draft of the reply: %d %+v", st, draft)
 	}
-	var apiErr apptest.APIError
-	if st := f.c.Do(http.MethodPost, "/api/send", reply, nil, &apiErr); st != http.StatusUnprocessableEntity ||
-		!strings.Contains(apiErr.Error.Fields["to"], "international addresses") || !strings.Contains(apiErr.Error.Fields["to"], "jörg@bücher.example") {
-		t.Fatalf("send to an international address: %d %+v", st, apiErr)
+	var res webmail.SendResultDTO
+	if st := f.c.Post("/api/send", reply, &res); st != 200 || res.SentID == 0 {
+		t.Fatalf("send to an international address: %d %+v", st, res)
 	}
-	if len(f.out.subs) != 0 {
-		t.Fatalf("submitted: %+v", f.out.subs)
+	if len(f.out.subs) != 1 || !slices.Equal(f.out.subs[0].Rcpts, []string{"jörg@xn--bcher-kva.example", "anna@xn--bcher-kva.example"}) {
+		t.Fatalf("submission: %+v", f.out.subs)
+	}
+	head, _, _ := strings.Cut(f.out.raw[0], "\r\n\r\n")
+	if !strings.Contains(head, "\r\nTo: =?utf-8?q?J=C3=B6rg_M=C3=BCller?= <jörg@xn--bcher-kva.example>\r\n") ||
+		!strings.Contains(head, "\r\nCc: \"Anna\" <anna@xn--bcher-kva.example>\r\n") {
+		t.Errorf("To/Cc header:\n%s", head)
+	}
+	// The sent copy reads back with the same address.
+	var sent webmail.MessageDetailDTO
+	if st := f.c.Get(fmt.Sprintf("/api/messages/%d", res.SentID), &sent); st != 200 || len(sent.To) != 1 ||
+		sent.To[0].Email != "jörg@xn--bcher-kva.example" || sent.To[0].Name != "Jörg Müller" {
+		t.Errorf("sent copy: %d %+v", st, sent.To)
 	}
 
 	// Reply-all without the international address: the IDN domain goes out
-	// as A-labels, in the envelope and in the header.
+	// as A-labels, in the envelope and in the header, which stays ASCII.
 	reply["to"] = []map[string]string{{"email": "anna@bücher.example", "name": "Anna"}}
 	delete(reply, "cc")
-	var res webmail.SendResultDTO
 	if st := f.c.Post("/api/send", reply, &res); st != 200 || res.SentID == 0 {
 		t.Fatalf("send to an IDN domain: %d %+v", st, res)
 	}
-	if len(f.out.subs) != 1 || len(f.out.subs[0].Rcpts) != 1 || f.out.subs[0].Rcpts[0] != "anna@xn--bcher-kva.example" {
+	if len(f.out.subs) != 2 || len(f.out.subs[1].Rcpts) != 1 || f.out.subs[1].Rcpts[0] != "anna@xn--bcher-kva.example" {
 		t.Fatalf("submission: %+v", f.out.subs)
 	}
-	raw := f.out.raw[0]
-	head, _, _ := strings.Cut(raw, "\r\n\r\n")
+	head, _, _ = strings.Cut(f.out.raw[1], "\r\n\r\n")
 	if !strings.Contains(head, "\r\nTo: \"Anna\" <anna@xn--bcher-kva.example>\r\n") {
 		t.Errorf("To header:\n%s", head)
 	}
 	for i := 0; i < len(head); i++ {
 		if head[i] >= 0x80 {
-			t.Fatalf("8-bit header sent without SMTPUTF8:\n%s", head)
+			t.Fatalf("8-bit header for an ASCII address:\n%s", head)
 		}
+	}
+
+	// A local part that is not one we can send to is refused as invalid.
+	reply["to"] = []map[string]string{{"email": "j\u202eg@bücher.example"}}
+	var apiErr apptest.APIError
+	if st := f.c.Do(http.MethodPost, "/api/send", reply, nil, &apiErr); st != http.StatusUnprocessableEntity ||
+		!strings.Contains(apiErr.Error.Fields["to"], "is not a valid address") {
+		t.Fatalf("bidi override in the local part: %d %+v", st, apiErr)
+	}
+	if len(f.out.subs) != 2 {
+		t.Fatalf("submitted: %+v", f.out.subs)
 	}
 }

@@ -4,7 +4,6 @@ import { mailApi } from "./api";
 import { useT } from "./i18n";
 import type { Address } from "./types";
 import { addressName, formatAddress, isEmail, parseAddress } from "./util";
-import { isInternational } from "./eai";
 
 /** Recipients as chips, with autocomplete from people the user has mailed with. */
 export function RecipientInput({ id, value, onChange, label, autoFocus }: {
@@ -84,17 +83,12 @@ export function RecipientInput({ id, value, onChange, label, autoFocus }: {
 
   return (
     <div className="mc-chips" onClick={() => input.current?.focus()}>
-      {value.map(a => {
-        // An international address is valid but cannot be sent to yet (eai.ts).
-        const intl = isEmail(a.email) && isInternational(a.email);
-        return (
-          <span key={a.email} className={"mc-chip" + (isEmail(a.email) && !intl ? "" : " is-bad")}
-            title={intl ? `${formatAddress(a)} – ${t("compose.intlChip")}` : formatAddress(a)}>
-            <span>{addressName(a)}</span>
-            <button type="button" aria-label={t("compose.remove", { name: a.email })} onClick={() => onChange(value.filter(x => x !== a))}><Icon name="x" /></button>
-          </span>
-        );
-      })}
+      {value.map(a => (
+        <span key={a.email} className={"mc-chip" + (isEmail(a.email) ? "" : " is-bad")} title={formatAddress(a)}>
+          <span>{addressName(a)}</span>
+          <button type="button" aria-label={t("compose.remove", { name: a.email })} onClick={() => onChange(value.filter(x => x !== a))}><Icon name="x" /></button>
+        </span>
+      ))}
       <input
         ref={input}
         id={id}

@@ -386,6 +386,11 @@ func (q *Queue) attemptGroup(ctx context.Context, msgID int64, domain string, ba
 		case err != nil:
 			outcomes[i] = tempFail("4.3.0", "Address lookup failed")
 			outcomes[i].local = true
+		case store.UTF8LocalPart(r.Rcpt):
+			// Our local parts are ASCII (as smtpin answers at RCPT): a
+			// UTF-8 one is unknown here, even under a catch-all.
+			outcomes[i] = permFail("5.1.1", "No such user here")
+			outcomes[i].local = true
 		default:
 			local[i] = route
 		}
@@ -405,20 +410,36 @@ func (q *Queue) attemptGroup(ctx context.Context, msgID int64, domain string, ba
 			job.src, job.helo, job.ipv4 = net.IP(pool.Addr.AsSlice()), pool.Host, true
 		}
 		// One transaction for all, or one per recipient when each copy
-		// carries its own unsubscribe link.
+		// carries its own unsubscribe link. Internationalized recipients
+		// get their own: they need SMTPUTF8 (eai.go), and a server without
+		// it must not cost the others their copy.
 		sets := [][]int{remote}
 		if m.Unsub {
 			sets = sets[:0]
 			for _, i := range remote {
 				sets = append(sets, []int{i})
 			}
+		} else if !store.UTF8LocalPart(m.MailFrom) {
+			var plain, intl []int
+			for _, i := range remote {
+				if store.UTF8LocalPart(batch[i].Rcpt) {
+					intl = append(intl, i)
+				} else {
+					plain = append(plain, i)
+				}
+			}
+			if len(plain) > 0 && len(intl) > 0 {
+				sets = [][]int{plain, intl}
+			}
 		}
+		hdrEAI := q.messageEAINeed(jctx, m)
 		for _, set := range sets {
 			j := job
 			j.rcpts = nil
 			for _, i := range set {
 				j.rcpts = append(j.rcpts, batch[i].Rcpt)
 			}
+			j.eai = eaiEnvelopeNeed(j.mailFrom, j.rcpts, hdrEAI)
 			extra := ""
 			if m.Unsub && len(set) == 1 {
 				extra = q.unsubHeaders(jctx, m.BillTo, batch[set[0]].Rcpt)
@@ -724,7 +745,7 @@ func (q *Queue) record(ctx context.Context, m *qmessage, batch []qrcpt, outcomes
 			case o.perm:
 				counts["failed"]++
 				finished++
-				if (m.Kind == submit.KindUser || onBehalf) && m.UserID > 0 {
+				if (m.Kind == submit.KindUser || onBehalf) && m.UserID > 0 && !o.eai {
 					bounces++
 				}
 				// Pool mail to an address that does not exist (hardBounce):

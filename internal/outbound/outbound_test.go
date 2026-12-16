@@ -38,6 +38,7 @@ type fakeMsg struct {
 	data  []byte
 	tls   bool
 	helo  string
+	utf8  bool // MAIL FROM had SMTPUTF8
 }
 
 // fakeMX is a remote mail server. Recipients starting with "perm" are
@@ -51,11 +52,18 @@ type fakeMX struct {
 
 func startFakeMX(t *testing.T, tlsCfg *tls.Config) *fakeMX {
 	t.Helper()
+	return startFakeMXWith(t, tlsCfg, false)
+}
+
+// startFakeMXWith is startFakeMX; utf8 makes it offer SMTPUTF8.
+func startFakeMXWith(t *testing.T, tlsCfg *tls.Config, utf8 bool) *fakeMX {
+	t.Helper()
 	mx := &fakeMX{}
 	srv := smtp.NewServer(smtp.BackendFunc(func(c *smtp.Conn) (smtp.Session, error) { return &fakeSess{mx: mx, c: c}, nil }))
 	srv.Domain = "mx.remote.test"
 	srv.AllowInsecureAuth = true
 	srv.TLSConfig = tlsCfg
+	srv.EnableSMTPUTF8 = utf8
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -80,8 +88,9 @@ type fakeSess struct {
 
 func (s *fakeSess) Reset()        { s.m = fakeMsg{} }
 func (s *fakeSess) Logout() error { return nil }
-func (s *fakeSess) Mail(from string, _ *smtp.MailOptions) error {
+func (s *fakeSess) Mail(from string, opts *smtp.MailOptions) error {
 	s.m.from = from
+	s.m.utf8 = opts != nil && opts.UTF8
 	return nil
 }
 func (s *fakeSess) Rcpt(to string, _ *smtp.RcptOptions) error {
