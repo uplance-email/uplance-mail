@@ -325,6 +325,74 @@ func TestBlocklistsRunHistoryAndEvent(t *testing.T) {
 	}
 }
 
+// A user's own domain newly found on a domain blocklist gets its owner a
+// notice with the list, what it means and how to get removed; at most one
+// a week per domain, and never for platform domains.
+func TestBlocklistedUserDomainTellsOwner(t *testing.T) {
+	s := start(t)
+	ctx := context.Background()
+	st := s.env.App.Store
+	s.env.Domain("uplance.test")
+	owner := s.env.User("owner@uplance.test", pw)
+	if _, err := st.CreateDomain(ctx, store.CreateDomainParams{Name: "shop.example", Kind: store.DomainUser, OwnerUserID: owner.ID, Verified: true}); err != nil {
+		t.Fatal(err)
+	}
+	z := s.fn.dns
+	z.A("shop.example.dbl.spamhaus.org", "127.0.1.2")
+	z.TXT("shop.example.dbl.spamhaus.org", "https://check.spamhaus.org/listed/?searchterm=shop.example")
+	z.A("uplance.test.dbl.spamhaus.org", "127.0.1.2")
+	s.refreshNet()
+
+	count := func() (n int, kind, title, body string) {
+		t.Helper()
+		if err := st.Reader().QueryRowContext(ctx, `SELECT COUNT(*) FROM notices_items WHERE user_id = ?`, owner.ID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n > 0 {
+			if err := st.Reader().QueryRowContext(ctx, `SELECT kind, title, body FROM notices_items WHERE user_id = ? ORDER BY id DESC LIMIT 1`, owner.ID).Scan(&kind, &title, &body); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return
+	}
+	if _, err := s.svc.RunBlocklists(ctx); err != nil {
+		t.Fatal(err)
+	}
+	n, kind, title, body := count()
+	if n != 1 || kind != "domain_blocklisted" || !strings.Contains(title, "shop.example") {
+		t.Fatalf("notices %d %q %q", n, kind, title)
+	}
+	for _, want := range []string{"dbl.spamhaus.org", "Spamhaus DBL spam domain", "https://check.spamhaus.org/results/?query=shop.example", "{base}/domains"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("body lacks %q:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, "127.0.1.2") || strings.Contains(body, "searchterm") {
+		t.Errorf("body carries the raw answer or TXT:\n%s", body)
+	}
+	var platform int
+	if err := st.Reader().QueryRowContext(ctx, `SELECT COUNT(*) FROM notices_items WHERE kind = 'domain_blocklisted' AND user_id <> ?`, owner.ID).Scan(&platform); err != nil || platform != 0 {
+		t.Errorf("notices to others: %d %v", platform, err)
+	}
+
+	// Still listed, then delisted and listed again within the week: no
+	// second notice.
+	if _, err := s.svc.RunBlocklists(ctx); err != nil {
+		t.Fatal(err)
+	}
+	z.Set("shop.example.dbl.spamhaus.org", TypeA)
+	if _, err := s.svc.RunBlocklists(ctx); err != nil {
+		t.Fatal(err)
+	}
+	z.A("shop.example.dbl.spamhaus.org", "127.0.1.2")
+	if _, err := s.svc.RunBlocklists(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n, _, _, _ := count(); n != 1 {
+		t.Errorf("%d notices after relisting within a week, want 1", n)
+	}
+}
+
 func mustAddr(s string) netip.Addr { return netip.MustParseAddr(s) }
 
 func serverFixture(t *testing.T, s setup, notAfter time.Time) {

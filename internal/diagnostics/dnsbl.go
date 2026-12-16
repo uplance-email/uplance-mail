@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"uplancemail/internal/events"
+	"uplancemail/internal/notices"
 	"uplancemail/internal/store"
 )
 
@@ -223,22 +224,27 @@ func (s *service) blocklistSettings(ctx context.Context) BlocklistSettings {
 	return set
 }
 
-// blocklistDomains are the platform domains and verified user domains.
-func (s *service) blocklistDomains(ctx context.Context) []string {
+// blocklistDomains are the platform domains and verified user domains,
+// with the owning account of each user domain (0 for platform domains).
+func (s *service) blocklistDomains(ctx context.Context) ([]string, map[string]int64) {
 	ds, err := s.st.ListDomains(ctx, 0)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	var out []string
+	owners := map[string]int64{}
 	for _, d := range ds {
 		if d.Kind == store.DomainPlatform || d.Verified() {
 			out = append(out, d.Name)
+			if d.Kind != store.DomainPlatform && d.OwnerUserID > 0 {
+				owners[d.Name] = d.OwnerUserID
+			}
 		}
 		if len(out) >= 200 {
 			break
 		}
 	}
-	return out
+	return out, owners
 }
 
 // RunBlocklists checks all targets, stores the run and the listing history,
@@ -258,7 +264,8 @@ func (s *service) RunBlocklists(ctx context.Context) (*BlocklistRun, error) {
 			jobs = append(jobs, job{ip.String(), "ip", z})
 		}
 	}
-	for _, d := range s.blocklistDomains(ctx) {
+	domains, owners := s.blocklistDomains(ctx)
+	for _, d := range domains {
 		run.Targets = append(run.Targets, d)
 		for _, z := range set.DomainLists {
 			jobs = append(jobs, job{d, "domain", z})
@@ -294,8 +301,60 @@ func (s *service) RunBlocklists(ctx context.Context) (*BlocklistRun, error) {
 	}
 	if len(fresh) > 0 {
 		s.notifyAdmins(ctx, fresh)
+		s.notifyOwners(ctx, fresh, owners)
 	}
 	return run, nil
+}
+
+// ownerNoticeEvery is how often the owner of a domain is told about new
+// listings of it at most: a domain that drops off a list and comes back,
+// or is found on a second list a day later, does not flood the account.
+const ownerNoticeEvery = 7 * 24 * time.Hour
+
+// notifyOwners tells the owner of each newly listed user domain, with a
+// notice in the app and a copy in the mailbox: which lists, what it means
+// and how to get the domain removed (notices.KindDomainBlocklisted).
+func (s *service) notifyOwners(ctx context.Context, fresh []ListResult, owners map[string]int64) {
+	byDomain := map[string][]notices.Listing{}
+	var order []string
+	for _, f := range fresh {
+		if f.Kind != "domain" || owners[f.Target] == 0 {
+			continue
+		}
+		if _, ok := byDomain[f.Target]; !ok {
+			order = append(order, f.Target)
+		}
+		byDomain[f.Target] = append(byDomain[f.Target], notices.Listing{Zone: f.Zone, Meaning: ownerMeaning(f.Reason), DelistURL: f.DelistURL})
+	}
+	now := s.net.Now()
+	for _, d := range order {
+		uid, ref := owners[d], "blocklist:"+d
+		err := s.st.Write(ctx, func(tx *store.Tx) error {
+			if seen, err := notices.Recent(ctx, tx, uid, notices.KindDomainBlocklisted, ref, now.Add(-ownerNoticeEvery)); err != nil || seen {
+				return err
+			}
+			_, err := notices.Add(ctx, tx, notices.Notice{UserID: uid, Kind: notices.KindDomainBlocklisted, Ref: ref,
+				Facts: notices.Facts{At: now, Domain: d, Listings: byDomain[d]}})
+			return err
+		})
+		if err != nil && ctx.Err() == nil {
+			s.log.Warn("cannot tell the domain owner about a blocklist listing", "domain", d, "err", err)
+		}
+	}
+}
+
+// ownerMeaning is the part of a listing's reason meant for the owner: the
+// list's own category ("Spamhaus DBL spam domain"), without the answer code
+// and without the list's TXT text.
+func ownerMeaning(reason string) string {
+	reason, _, _ = strings.Cut(reason, " — ")
+	if _, m, ok := strings.Cut(reason, ": "); ok {
+		reason = m
+	}
+	if reason == "listed" {
+		return ""
+	}
+	return strings.TrimSpace(reason)
 }
 
 // notifyAdmins publishes EventBlocklisted to every admin user.

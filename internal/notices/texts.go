@@ -44,12 +44,13 @@ type statement struct {
 // texts renders each kind in a language; held is not a statement but the
 // sender's choice (renderHeld).
 var texts = map[string]func(lang, ref string, f Facts) statement{
-	KindHeldRejected:     heldRejected,
-	KindSendingSuspended: sendingSuspended,
-	KindAliasBlocked:     aliasBlocked,
-	KindAccountSuspended: accountSuspended,
-	KindHeld:             nil,
-	KindPlanEnding:       nil,
+	KindHeldRejected:      heldRejected,
+	KindSendingSuspended:  sendingSuspended,
+	KindAliasBlocked:      aliasBlocked,
+	KindAccountSuspended:  accountSuspended,
+	KindHeld:              nil,
+	KindPlanEnding:        nil,
+	KindDomainBlocklisted: nil,
 }
 
 // render returns the title and body of a notice.
@@ -59,6 +60,9 @@ func render(lang, kind, ref string, f Facts) (title, body string) {
 	}
 	if kind == KindPlanEnding {
 		return renderPlanEnding(lang, ref, f)
+	}
+	if kind == KindDomainBlocklisted {
+		return renderDomainBlocklisted(lang, ref, f)
 	}
 	return renderStatement(lang, ref, texts[kind](lang, ref, f))
 }
@@ -434,4 +438,81 @@ func renderPlanEnding(lang, ref string, f Facts) (string, string) {
 	b.WriteString("Business behalten: buche es unter Einstellungen > Plan & Abrechnung: {base}/settings/plan\n\n")
 	fmt.Fprintf(&b, "Mitteilung %s\n-- Uplance Mail\n", ref)
 	return title, b.String()
+}
+
+// renderDomainBlocklisted tells the owner of a domain that it is on a
+// public blocklist, what that means for their mail and how to get it
+// removed. It is information: we restrict nothing because of it.
+func renderDomainBlocklisted(lang, ref string, f Facts) (string, string) {
+	var b strings.Builder
+	if lang == "en" {
+		title := fmt.Sprintf("Your domain %s is on a spam blocklist", f.Domain)
+		fmt.Fprintf(&b, "Our hourly check found your domain %s on %s:\n\n", f.Domain, listsPhrase(lang, len(f.Listings)))
+		for _, l := range f.Listings {
+			fmt.Fprintf(&b, "- %s", l.Zone)
+			if l.Meaning != "" {
+				fmt.Fprintf(&b, " (%s)", l.Meaning)
+			}
+			if l.DelistURL != "" {
+				fmt.Fprintf(&b, "\n  Check and request removal: %s", l.DelistURL)
+			}
+			b.WriteString("\n")
+		}
+		b.WriteString("\nWhat this means: many mail servers and spam filters use these lists. Mail sent from this domain, " +
+			"or mail that links to it, may be rejected or end up in spam at other providers. Your account and your mailboxes keep working; " +
+			"we do not restrict anything because of this.\n\n")
+		b.WriteString("How to get the domain off the list:\n\n" +
+			"1. Find the cause first. Common ones: a hacked website on this domain (injected spam or phishing pages, redirects), " +
+			"a mailbox or app password that someone else uses to send spam, a newsletter or other service that sends in the domain's name, " +
+			"or spam elsewhere that links to the domain.\n" +
+			"2. Fix it: clean or update the website, change the passwords of the domain's mailboxes, delete app passwords you do not recognise " +
+			"({base}/settings/security), and stop services that send in the domain's name without your knowledge.\n" +
+			"3. Then ask for removal on the page of each list above. For the Spamhaus DBL: open the link and follow the steps; " +
+			"listings often end by themselves within a few days once the cause is gone. Asking before the cause is fixed usually leads to a new listing.\n" +
+			"4. Check that the domain's SPF, DKIM and DMARC records are correct: {base}/domains\n\n")
+		b.WriteString("If you need help, reply to this message.\n\n")
+		fmt.Fprintf(&b, "Notice %s\n-- Uplance Mail\n", ref)
+		return title, b.String()
+	}
+	title := fmt.Sprintf("Deine Domain %s steht auf einer Spam-Sperrliste", f.Domain)
+	fmt.Fprintf(&b, "Unsere stündliche Prüfung hat deine Domain %s auf %s gefunden:\n\n", f.Domain, listsPhrase(lang, len(f.Listings)))
+	for _, l := range f.Listings {
+		fmt.Fprintf(&b, "- %s", l.Zone)
+		if l.Meaning != "" {
+			fmt.Fprintf(&b, " (%s)", l.Meaning)
+		}
+		if l.DelistURL != "" {
+			fmt.Fprintf(&b, "\n  Prüfen und Entfernung beantragen: %s", l.DelistURL)
+		}
+		b.WriteString("\n")
+	}
+	b.WriteString("\nWas das bedeutet: Viele Mailserver und Spamfilter nutzen diese Listen. Mails, die von dieser Domain kommen " +
+		"oder auf sie verlinken, können bei anderen Anbietern abgelehnt werden oder im Spam landen. Dein Konto und deine Postfächer " +
+		"funktionieren weiter; wir schränken deswegen nichts ein.\n\n")
+	b.WriteString("So kommt die Domain wieder von der Liste:\n\n" +
+		"1. Zuerst die Ursache finden. Häufig sind: eine gehackte Website auf dieser Domain (eingeschleuste Spam- oder Phishing-Seiten, " +
+		"Weiterleitungen), ein Postfach oder App-Passwort, mit dem jemand anderes Spam verschickt, ein Newsletter- oder anderer Dienst, " +
+		"der im Namen der Domain sendet, oder Spam anderswo, der auf die Domain verlinkt.\n" +
+		"2. Die Ursache beheben: Website bereinigen oder aktualisieren, die Passwörter der Postfächer dieser Domain ändern, " +
+		"unbekannte App-Passwörter löschen ({base}/settings/security) und Dienste stoppen, die ohne dein Wissen im Namen der Domain senden.\n" +
+		"3. Danach auf der Seite jeder oben genannten Liste die Entfernung beantragen. Für die Spamhaus DBL: Link öffnen " +
+		"und den Schritten folgen; oft endet der Eintrag nach einigen Tagen von selbst, sobald die Ursache weg ist. Wer die Entfernung " +
+		"beantragt, bevor die Ursache behoben ist, landet meist bald wieder auf der Liste.\n" +
+		"4. Prüfen, ob SPF, DKIM und DMARC der Domain stimmen: {base}/domains\n\n")
+	b.WriteString("Wenn du Hilfe brauchst, antworte einfach auf diese Nachricht.\n\n")
+	fmt.Fprintf(&b, "Mitteilung %s\n-- Uplance Mail\n", ref)
+	return title, b.String()
+}
+
+func listsPhrase(lang string, n int) string {
+	if lang == "en" {
+		if n == 1 {
+			return "a public spam blocklist"
+		}
+		return fmt.Sprintf("%d public spam blocklists", n)
+	}
+	if n == 1 {
+		return "einer öffentlichen Spam-Sperrliste"
+	}
+	return fmt.Sprintf("%d öffentlichen Spam-Sperrlisten", n)
 }

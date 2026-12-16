@@ -34,6 +34,11 @@ const (
 	// month for a paid referral; store/grants.go) ends in a few days
 	// (Facts.Deadline, Facts.Grant). Information, not a decision: no appeal.
 	KindPlanEnding = "plan_ending"
+	// KindDomainBlocklisted: one of the account's own verified domains
+	// newly appeared on a public domain blocklist such as the Spamhaus DBL
+	// (internal/diagnostics; Facts.Domain, Facts.Listings). Information
+	// and help to get it removed, not a decision of ours: no appeal.
+	KindDomainBlocklisted = "domain_blocklisted"
 )
 
 // EventAdded is published to the account when a notice is added (the web
@@ -84,6 +89,17 @@ type Facts struct {
 	// Grant is the source of the plan that ends (KindPlanEnding): "trial"
 	// or "referral".
 	Grant string
+	// Domain and Listings: the account's domain and the blocklists it was
+	// found on (KindDomainBlocklisted).
+	Domain   string
+	Listings []Listing
+}
+
+// Listing is one blocklist a domain was found on.
+type Listing struct {
+	Zone      string // e.g. dbl.spamhaus.org
+	Meaning   string // what the list's answer means, e.g. "Spamhaus DBL spam domain"
+	DelistURL string // where to look it up and ask for removal
 }
 
 // Notice is one notice to add.
@@ -140,6 +156,16 @@ func Add(ctx context.Context, tx *store.Tx, n Notice) (int64, error) {
 	}
 	tx.Emit(events.Event{Type: EventAdded, UserID: n.UserID, Data: map[string]any{"id": id, "kind": n.Kind}})
 	return id, nil
+}
+
+// Recent reports whether the account already got a notice of this kind
+// about ref since the given time (to keep repeated findings, such as a
+// domain that drops off a blocklist and comes back, from flooding it).
+func Recent(ctx context.Context, tx *store.Tx, userID int64, kind, ref string, since time.Time) (bool, error) {
+	var n int
+	err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM notices_items WHERE user_id = ? AND kind = ? AND ref = ? AND created_at >= ?`,
+		userID, kind, clip(ref, 100), since.UnixMilli()).Scan(&n)
+	return n > 0, err
 }
 
 // refOf is the reference people quote in an appeal.
