@@ -3,8 +3,9 @@ package main
 import (
 	"bytes"
 	"context"
-	"net"
+	"errors"
 	"net/http"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -264,15 +265,15 @@ func TestServeRefusesUnsetEnv(t *testing.T) {
 
 // serve starts, answers HTTP, and exits cleanly when its context is
 // cancelled (what SIGTERM does in production).
+//
+// The HTTP listener binds port 0 and the test reads the port from the
+// "listening" log line. Picking a free port first and handing it to serve
+// raced every other process of a parallel test run: between the probe's
+// Close and serve's bind another test's server could take the port, and
+// serve failed to bind or the health check reached the wrong server.
 func TestServeStartsAndStops(t *testing.T) {
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	httpAddr := l.Addr().String()
-	l.Close()
 	dir := t.TempDir()
-	env := map[string]string{"UPLANCEMAIL_DATA_DIR": dir, "UPLANCEMAIL_HTTP_ADDR": httpAddr, "UPLANCEMAIL_SMTP_ADDR": "127.0.0.1:0",
+	env := map[string]string{"UPLANCEMAIL_DATA_DIR": dir, "UPLANCEMAIL_HTTP_ADDR": "127.0.0.1:0", "UPLANCEMAIL_SMTP_ADDR": "127.0.0.1:0",
 		"UPLANCEMAIL_SUBMISSION_ADDR": "off", "UPLANCEMAIL_SUBMISSIONS_ADDR": "off", "UPLANCEMAIL_IMAP_ADDR": "off", "UPLANCEMAIL_IMAPS_ADDR": "off",
 		"UPLANCEMAIL_OFFLINE": "1", "UPLANCEMAIL_ENV": "dev"}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -282,9 +283,17 @@ func TestServeStartsAndStops(t *testing.T) {
 	go func() {
 		done <- run(ctx, []string{"serve", "-log-level", "info"}, strings.NewReader(""), &out, &errOut, func(k string) string { return env[k] })
 	}()
+	// The log masks the address but keeps the port (internal/logip).
+	listening := regexp.MustCompile(`msg=listening proto=http addr=\S*:(\d+)`)
 	deadline := time.Now().Add(15 * time.Second)
 	for {
-		resp, err := http.Get("http://" + httpAddr + "/api/health")
+		var err error
+		var resp *http.Response
+		if m := listening.FindStringSubmatch(errOut.String()); m == nil {
+			err = errors.New("not listening yet")
+		} else {
+			resp, err = http.Get("http://127.0.0.1:" + m[1] + "/api/health")
+		}
 		if err == nil {
 			resp.Body.Close()
 			if resp.StatusCode == 200 {

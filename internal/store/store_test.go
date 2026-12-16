@@ -403,8 +403,9 @@ func TestQuota(t *testing.T) {
 	if _, err := f.s.AppendRaw(ctx, AppendParams{MailboxID: inbox.ID, IgnoreQuota: true}, strings.NewReader(rawMsg("q3@x", "", "S", "three"))); err != nil {
 		t.Fatalf("IgnoreQuota: %v", err)
 	}
-	// Size limit.
-	s2, err := Open(ctx, Options{Dir: t.TempDir(), MaxMessageBytes: 10})
+	// Size limit. A spool of its own like newFixture's: the default one is
+	// shared with every other test process.
+	s2, err := Open(ctx, Options{Dir: t.TempDir(), SpoolDir: t.TempDir(), MaxMessageBytes: 10})
 	if err != nil {
 		t.Fatal(err)
 	}

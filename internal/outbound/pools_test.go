@@ -548,18 +548,25 @@ func TestPoolWaitExtendsDeadline(t *testing.T) {
 	p.setPool(p.alice.ID, "bulk")
 	ctx := context.Background()
 	old := time.Now().Add(-3 * time.Hour).UnixMilli()
+	// The rows are queued and backdated in one transaction. Backdating after
+	// Submit raced the queue: an attempt could read wait_ms while it was
+	// still 0 (scan) and created_at once it was already old (loadMessage),
+	// and give up on a recipient whose wait would have extended its deadline.
 	send := func(rcpt string, wait time.Duration) int64 {
 		t.Helper()
-		rec, err := p.submit(submit.Submission{Kind: submit.KindUser, UserID: p.alice.ID, MailFrom: "letter@news.example",
-			Rcpts: []string{rcpt}, Source: "test"}, newsMsg("letter@news.example", rcpt))
-		if err != nil {
-			t.Fatal(err)
-		}
-		err = p.st.Write(ctx, func(tx *store.Tx) error {
+		msg := p.prepare(newsMsg("letter@news.example", rcpt))
+		var rec submit.Receipt
+		err := p.st.Write(ctx, func(tx *store.Tx) error {
+			var err error
+			rec, err = p.q.SubmitTx(ctx, tx, submit.Submission{Kind: submit.KindUser, UserID: p.alice.ID, MailFrom: "letter@news.example",
+				Rcpts: []string{rcpt}, Source: "test", Message: msg})
+			if err != nil {
+				return err
+			}
 			if _, err := tx.ExecContext(ctx, `UPDATE outbound_messages SET created_at = ? WHERE id = ?`, old, rec.ID); err != nil {
 				return err
 			}
-			_, err := tx.ExecContext(ctx, `UPDATE outbound_rcpts SET wait_ms = ? WHERE message_id = ?`, wait.Milliseconds(), rec.ID)
+			_, err = tx.ExecContext(ctx, `UPDATE outbound_rcpts SET wait_ms = ? WHERE message_id = ?`, wait.Milliseconds(), rec.ID)
 			return err
 		})
 		if err != nil {
