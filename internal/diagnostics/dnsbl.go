@@ -2,6 +2,7 @@ package diagnostics
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/netip"
@@ -301,24 +302,27 @@ func (s *service) RunBlocklists(ctx context.Context) (*BlocklistRun, error) {
 	}
 	if len(fresh) > 0 {
 		s.notifyAdmins(ctx, fresh)
-		s.notifyOwners(ctx, fresh, owners)
 	}
+	s.notifyOwners(ctx, run.Results, owners)
 	return run, nil
 }
 
-// ownerNoticeEvery is how often the owner of a domain is told about new
+// ownerNoticeEvery is how often the owner of a domain is told about
 // listings of it at most: a domain that drops off a list and comes back,
 // or is found on a second list a day later, does not flood the account.
 const ownerNoticeEvery = 7 * 24 * time.Hour
 
-// notifyOwners tells the owner of each newly listed user domain, with a
-// notice in the app and a copy in the mailbox: which lists, what it means
-// and how to get the domain removed (notices.KindDomainBlocklisted).
-func (s *service) notifyOwners(ctx context.Context, fresh []ListResult, owners map[string]int64) {
+// notifyOwners tells the owner of each listed user domain, with a notice in
+// the app and a copy in the mailbox: which lists, what it means and how to
+// get the domain removed (notices.KindDomainBlocklisted). Once per listing
+// episode (since the earliest open listing of the domain was first seen,
+// so a listing older than this feature is told too) and at most once per
+// ownerNoticeEvery.
+func (s *service) notifyOwners(ctx context.Context, results []ListResult, owners map[string]int64) {
 	byDomain := map[string][]notices.Listing{}
 	var order []string
-	for _, f := range fresh {
-		if f.Kind != "domain" || owners[f.Target] == 0 {
+	for _, f := range results {
+		if f.Status != Listed || f.Kind != "domain" || owners[f.Target] == 0 {
 			continue
 		}
 		if _, ok := byDomain[f.Target]; !ok {
@@ -330,7 +334,15 @@ func (s *service) notifyOwners(ctx context.Context, fresh []ListResult, owners m
 	for _, d := range order {
 		uid, ref := owners[d], "blocklist:"+d
 		err := s.st.Write(ctx, func(tx *store.Tx) error {
-			if seen, err := notices.Recent(ctx, tx, uid, notices.KindDomainBlocklisted, ref, now.Add(-ownerNoticeEvery)); err != nil || seen {
+			since := now.Add(-ownerNoticeEvery)
+			var first sql.NullInt64
+			if err := tx.QueryRowContext(ctx, `SELECT MIN(first_seen) FROM diagnostics_dnsbl_listings WHERE target = ? AND kind = 'domain' AND cleared_at = 0`, d).Scan(&first); err != nil {
+				return err
+			}
+			if first.Valid && time.UnixMilli(first.Int64).Before(since) {
+				since = time.UnixMilli(first.Int64)
+			}
+			if seen, err := notices.Recent(ctx, tx, uid, notices.KindDomainBlocklisted, ref, since); err != nil || seen {
 				return err
 			}
 			_, err := notices.Add(ctx, tx, notices.Notice{UserID: uid, Kind: notices.KindDomainBlocklisted, Ref: ref,

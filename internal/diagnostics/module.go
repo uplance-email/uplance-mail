@@ -5,7 +5,8 @@
 // keys, queue, disk, clamd, resolver, clock) and the server's IPs and
 // domains against DNS blocklists (hourly in the background + on demand,
 // with history and a "diagnostics.blocklisted" bus event to every admin when
-// a new listing appears). Owner: the diagnostics feature, together with
+// a new listing appears; the owner of a listed user domain gets a notice
+// with how to get it removed, notices.KindDomainBlocklisted). Owner: the diagnostics feature, together with
 // web/src/features/admin/diagnostics.
 //
 // Every check reports ok / warn / fail / unknown, what was found, what it

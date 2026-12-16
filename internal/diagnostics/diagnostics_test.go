@@ -325,9 +325,9 @@ func TestBlocklistsRunHistoryAndEvent(t *testing.T) {
 	}
 }
 
-// A user's own domain newly found on a domain blocklist gets its owner a
-// notice with the list, what it means and how to get removed; at most one
-// a week per domain, and never for platform domains.
+// A user's own domain found on a domain blocklist gets its owner a notice
+// with the list, what it means and how to get removed; once per listing
+// episode, at most one a week per domain, never for platform domains.
 func TestBlocklistedUserDomainTellsOwner(t *testing.T) {
 	s := start(t)
 	ctx := context.Background()
@@ -390,6 +390,26 @@ func TestBlocklistedUserDomainTellsOwner(t *testing.T) {
 	}
 	if n, _, _, _ := count(); n != 1 {
 		t.Errorf("%d notices after relisting within a week, want 1", n)
+	}
+
+	// A listing older than the last notice and the week (an episode that
+	// started before this feature): told once, then not again.
+	if err := st.Write(ctx, func(tx *store.Tx) error {
+		_, err := tx.ExecContext(ctx, `DELETE FROM notices_items WHERE user_id = ?`, owner.ID)
+		if err == nil {
+			_, err = tx.ExecContext(ctx, `UPDATE diagnostics_dnsbl_listings SET first_seen = ? WHERE target = 'shop.example'`, time.Now().Add(-30*24*time.Hour).UnixMilli())
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if _, err := s.svc.RunBlocklists(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n, _, _, _ := count(); n != 1 {
+		t.Errorf("%d notices for an old open listing, want 1", n)
 	}
 }
 
