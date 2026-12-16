@@ -246,6 +246,18 @@ func TestSealJobAlertsAdmins(t *testing.T) {
 			if d["userId"] != s.ann.ID || d["limit"] != int64(2500) || d["bytes"].(int64) <= 3750 || len(d) != 3 {
 				t.Fatalf("event data: %v", d)
 			}
+			// The account is told too, with what to do.
+			for end := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+				var n int
+				s.env.App.Store.Reader().QueryRowContext(context.Background(),
+					`SELECT count(*) FROM notices_items WHERE user_id = ? AND kind = 'contacts_over_limit'`, s.ann.ID).Scan(&n)
+				if n == 1 {
+					break
+				}
+				if time.Now().After(end) {
+					t.Fatalf("contacts notices = %d", n)
+				}
+			}
 			return
 		case <-deadline:
 			t.Fatal("no over-limit event for the admin")

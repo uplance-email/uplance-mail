@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
-import { api, ApiError, errorMessage, withAccount } from "@/api";
+import { api, ApiError, errorMessage, useCan, withAccount } from "@/api";
 import { useToast } from "@/components/providers";
 import {
   Alert, Button, ButtonLink, Checkbox, Dialog, Field, Icon, Input, Panel, PanelHead, Select, Spinner, Status, Tabs, Textarea,
@@ -8,6 +8,8 @@ import {
 import { formatBytes } from "@/features/domains/util";
 import { SandboxedFrame } from "@/features/mail/SandboxedFrame";
 import { useT } from "./i18n";
+import { TakedownDialog } from "../TakedownDialog";
+import { useT as useNoticeT } from "../i18nNotices";
 import { DeskFrame, NoAccess, ticketTone } from "./SupportPage";
 import type { Message, Person, Snippet, TicketDetail, TicketStatus } from "./types";
 import "./support.css";
@@ -39,6 +41,9 @@ export function TicketPage() {
   const [team, setTeam] = useState<Person[]>([]);
   const [snippets, setSnippets] = useState<Snippet[]>([]);
   const [deciding, setDeciding] = useState(false);
+  const [takedown, setTakedown] = useState(false);
+  const tn = useNoticeT();
+  const moderate = useCan()("moderate");
 
   useEffect(() => {
     const c = new AbortController();
@@ -102,6 +107,7 @@ export function TicketPage() {
                 {tk.category === "illegal_content" && (tk.requesterEmail
                   ? <Button size="sm" icon="send" onClick={() => setDeciding(true)}>{t("dec.action")}</Button>
                   : <small className="faint">{t("dec.anonymous")}</small>)}
+                {moderate && <Button size="sm" icon="alert" onClick={() => setTakedown(true)}>{tn("takedown.action")}</Button>}
               </div>
             </Panel>
             <Panel>
@@ -123,6 +129,12 @@ export function TicketPage() {
           </aside>
         </div>
       )}
+      {takedown && tk && <TakedownDialog ticketId={tk.id} onClose={() => setTakedown(false)}
+        onSent={(r, target, measure) => {
+          // An internal note keeps the ticket's history complete.
+          void api.post<TicketDetail>(`/api/admin/support/tickets/${tk.id}/notes`, { message: tn("takedown.ticketNote", { number: r.number, target, measure }) })
+            .then(setD, () => {});
+        }} />}
       {deciding && tk && <DecisionDialog id={tk.id} onClose={() => setDeciding(false)} onDone={x => { setD(x); setDeciding(false); }} />}
     </DeskFrame>
   );

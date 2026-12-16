@@ -1,5 +1,6 @@
-// Words of the account suspension dialog (statement of reasons, DSA Art. 17)
-// and the accepted terms on the user page.
+// Words of the account suspension dialog and the takedown notice
+// (statements of reasons, DSA Art. 17) and the accepted terms on the user
+// page.
 
 import { defineMessages, type Translation } from "@/i18n";
 
@@ -13,6 +14,35 @@ const en = {
   "terms.label": "Terms accepted",
   "terms.value": "Version {version}, {date}",
   "terms.none": "Not recorded (made by staff, import or before v1.8)",
+  "takedown.action": "Tell the affected account",
+  "takedown.title": "Takedown notice",
+  "takedown.text": "After you acted on a report (removed or blocked an address, a domain, a page), tell the account that owns it. It gets a statement of reasons in the app and its mailbox: what you did, why, for how long, what to fix and how to appeal. The person who reported it is never named.",
+  "takedown.target": "What was acted on",
+  "takedown.targetHint": "An address (mailbox, alias, forward), a sign-in address or a domain. The notice goes to its owner; a hide-my-email alias is told through the alias, without showing you its account.",
+  "takedown.measure": "What we did",
+  "takedown.measureHint": "Plain words, e.g. \"We disabled the address shop@example.com for sending and receiving.\" Sent as typed; the rest of the notice comes in the account's language.",
+  "takedown.note": "Our assessment (optional)",
+  "takedown.noteHint": "Why the report is well founded. No content of anyone's mail, no details of the notifier.",
+  "takedown.category": "Reported as",
+  "takedown.cat.none": "Not stated",
+  "takedown.cat.csam": "Child sexual abuse material",
+  "takedown.cat.terrorism": "Terrorist content",
+  "takedown.cat.hate_violence": "Hate speech, violence or threats",
+  "takedown.cat.fraud_phishing": "Fraud or phishing",
+  "takedown.cat.malware_spam": "Malware or spam",
+  "takedown.cat.ip_infringement": "Intellectual property infringement",
+  "takedown.cat.privacy_personal": "Privacy or personal data",
+  "takedown.cat.other": "Other illegal content",
+  "takedown.cat.abuse": "Abuse (spam, phishing) reported from outside",
+  "takedown.duration": "Duration",
+  "takedown.until_lifted": "Until we lift it (after the cause is fixed)",
+  "takedown.permanent": "Permanent",
+  "takedown.automated": "Automated checks helped to detect it",
+  "takedown.send": "Send notice",
+  "takedown.sent": "Notice {number} sent to the account.",
+  "takedown.notFound": "No account, address or domain found for this.",
+  "takedown.platform": "A platform domain has no owner. Name the address instead.",
+  "takedown.ticketNote": "Takedown notice {number} sent for {target}: {measure}",
 } as const;
 
 const de: Translation<typeof en> = {
@@ -25,6 +55,35 @@ const de: Translation<typeof en> = {
   "terms.label": "Nutzungsbedingungen akzeptiert",
   "terms.value": "Version {version}, {date}",
   "terms.none": "Nicht erfasst (vom Team angelegt, importiert oder vor v1.8)",
+  "takedown.action": "Betroffenes Konto informieren",
+  "takedown.title": "Mitteilung über eine Maßnahme",
+  "takedown.text": "Nachdem du auf eine Meldung reagiert hast (eine Adresse, Domain oder Seite entfernt oder gesperrt), informiere das Konto, dem sie gehört. Es bekommt eine Begründung in der App und ins Postfach: was ihr getan habt, warum, wie lange, was es beheben kann und wie es Einspruch einlegt. Die meldende Person wird nie genannt.",
+  "takedown.target": "Betroffen ist",
+  "takedown.targetHint": "Eine Adresse (Postfach, Alias, Weiterleitung), eine Anmeldeadresse oder eine Domain. Die Mitteilung geht an den Inhaber; bei einem Hide-my-email-Alias über den Alias, ohne dass du das Konto siehst.",
+  "takedown.measure": "Was wir getan haben",
+  "takedown.measureHint": "In klaren Worten, z. B. „Wir haben die Adresse shop@example.com für Versand und Empfang deaktiviert.“ Geht so raus, wie du es schreibst; der Rest der Mitteilung kommt in der Sprache des Kontos.",
+  "takedown.note": "Unsere Bewertung (optional)",
+  "takedown.noteHint": "Warum die Meldung begründet ist. Keine Inhalte aus E-Mails, nichts über die meldende Person.",
+  "takedown.category": "Gemeldet als",
+  "takedown.cat.none": "Keine Angabe",
+  "takedown.cat.csam": "Darstellungen sexuellen Missbrauchs von Kindern",
+  "takedown.cat.terrorism": "Terroristische Inhalte",
+  "takedown.cat.hate_violence": "Hassrede, Gewalt oder Drohungen",
+  "takedown.cat.fraud_phishing": "Betrug oder Phishing",
+  "takedown.cat.malware_spam": "Schadsoftware oder Spam",
+  "takedown.cat.ip_infringement": "Verletzung geistigen Eigentums",
+  "takedown.cat.privacy_personal": "Privatsphäre oder personenbezogene Daten",
+  "takedown.cat.other": "Sonstige rechtswidrige Inhalte",
+  "takedown.cat.abuse": "Missbrauch (Spam, Phishing), von außen gemeldet",
+  "takedown.duration": "Dauer",
+  "takedown.until_lifted": "Bis wir sie aufheben (nach Behebung der Ursache)",
+  "takedown.permanent": "Dauerhaft",
+  "takedown.automated": "Automatische Prüfungen haben zur Erkennung beigetragen",
+  "takedown.send": "Mitteilung senden",
+  "takedown.sent": "Mitteilung {number} an das Konto gesendet.",
+  "takedown.notFound": "Dazu gibt es kein Konto, keine Adresse und keine Domain.",
+  "takedown.platform": "Eine Plattform-Domain hat keinen Inhaber. Nenn stattdessen die Adresse.",
+  "takedown.ticketNote": "Mitteilung {number} zu {target} gesendet: {measure}",
 };
 
 export const { useT, t } = defineMessages(en, de);

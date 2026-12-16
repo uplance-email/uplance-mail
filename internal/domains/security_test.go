@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"strconv"
+	"strings"
 	"testing"
 
 	"uplancemail/internal/apptest"
@@ -303,6 +304,19 @@ func TestParallelClaims(t *testing.T) {
 	if code := carl.Do(http.MethodPost, "/api/domains", map[string]string{"name": "contested.example"}, nil, &e); code != http.StatusConflict ||
 		e.Error.Code != "domain_taken" {
 		t.Fatalf("claim after verified: HTTP %d %+v", code, e)
+	}
+	// Both losers are told that the domain left their account; the winner is not.
+	var told []string
+	rows, _ := s.env.App.Store.Reader().QueryContext(ctx, `SELECT u.email FROM notices_items n JOIN users u ON u.id = n.user_id
+		WHERE n.kind = 'domain_released' AND n.ref = 'domain:contested.example' ORDER BY u.email`)
+	for rows.Next() {
+		var e string
+		rows.Scan(&e)
+		told = append(told, e)
+	}
+	rows.Close()
+	if strings.Join(told, ",") != "ann@uplance.test,carl@uplance.test" {
+		t.Fatalf("release notices went to %v", told)
 	}
 
 	// The other way round: the first claimant verifies, parallel claims go.

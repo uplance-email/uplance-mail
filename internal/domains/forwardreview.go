@@ -8,6 +8,7 @@ import (
 
 	"uplancemail/internal/aliases"
 	"uplancemail/internal/httpapi"
+	"uplancemail/internal/notices"
 	"uplancemail/internal/store"
 )
 
@@ -187,7 +188,21 @@ func (s *service) removeForwardReview(w http.ResponseWriter, r *http.Request) er
 		}
 	}
 	deleted := a.Kind != "mailbox" && a.UserID == 0 && len(rest) == 0
+	// Whose forward it was: the address's account, else the domain's owner
+	// (platform addresses without an account have nobody to tell).
+	tell := a.UserID
+	if tell == 0 {
+		if d, err := s.st.DomainByID(ctx, a.DomainID); err == nil && d.Kind == store.DomainUser {
+			tell = d.OwnerUserID
+		}
+	}
 	if err := s.st.Write(ctx, func(tx *store.Tx) error {
+		if tell > 0 {
+			if _, err := notices.Add(ctx, tx, notices.Notice{UserID: tell, Kind: notices.KindForwardRemoved, Ref: "forward:" + a.Email(),
+				Facts: notices.Facts{Target: a.Email(), Email: target}}); err != nil {
+				return err
+			}
+		}
 		if deleted {
 			return tx.DeleteAddress(ctx, a.ID) // the approval goes with it
 		}

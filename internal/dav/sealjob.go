@@ -61,6 +61,7 @@ import (
 	"uplancemail/internal/crypt"
 	"uplancemail/internal/dav/davcore"
 	"uplancemail/internal/events"
+	"uplancemail/internal/notices"
 	"uplancemail/internal/store"
 )
 
@@ -331,6 +332,18 @@ func (j *sealJob) sealUser(ctx context.Context, userID int64) (c SealCounts, err
 	if bytes*2 > limit*3 {
 		if err := j.alertAdmins(ctx, userID, bytes, limit); err != nil {
 			j.log.Warn("cannot alert the admins", "user", userID, "err", err)
+		}
+	}
+	if bytes > limit {
+		// The account learns it too, with what to do (once: this runs
+		// when the user's last plaintext object was sealed).
+		err := j.m.st.Write(ctx, func(tx *store.Tx) error {
+			_, err := notices.Add(ctx, tx, notices.Notice{UserID: userID, Kind: notices.KindContactsOverLimit,
+				Ref: "dav:" + strconv.FormatInt(userID, 10), Facts: notices.Facts{Bytes: bytes, Limit: limit}})
+			return err
+		})
+		if err != nil {
+			j.log.Warn("cannot tell the user about the storage limit", "user", userID, "err", err)
 		}
 	}
 	return c, nil

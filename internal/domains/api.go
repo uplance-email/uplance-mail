@@ -13,6 +13,7 @@ import (
 
 	"uplancemail/internal/dkimkeys"
 	"uplancemail/internal/httpapi"
+	"uplancemail/internal/notices"
 	"uplancemail/internal/store"
 )
 
@@ -390,6 +391,7 @@ func (s *service) add(w http.ResponseWriter, r *http.Request) error {
 				return err
 			}
 			s.audit(r, "domain.claim_expired", name, map[string]any{"previousOwner": old.OwnerUserID})
+			s.releasedNotice(ctx, old.OwnerUserID, name, notices.CauseClaimExpired)
 		}
 	} else if !errors.Is(err, store.ErrNotFound) {
 		return err
@@ -488,8 +490,9 @@ func (s *service) tryVerify(ctx context.Context, d *store.Domain, actorID int64,
 		}
 		_ = s.st.Audit(ctx, store.AuditEntry{UserID: actorID, Actor: actor, Action: "domain.verify", Target: d.Name})
 	}
-	// The name is taken now: every other pending claim for it goes.
-	if err := s.deleteClaims(ctx, `name = ?`, d.Name); err != nil {
+	// The name is taken now: every other pending claim for it goes, and
+	// each claimant is told.
+	if err := s.dropLostClaims(ctx, d.Name, cur.OwnerUserID); err != nil {
 		return false, "", err
 	}
 	return true, "", nil

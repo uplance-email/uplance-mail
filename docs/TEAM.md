@@ -269,6 +269,18 @@ offered, courts remain open.
 | hide-my-email alias blocked for sending | `alias_blocked` (mailed to the alias) | the outbound scan | detection and decision |
 | held message rejected | `held_rejected` | a moderator | detection only |
 | account suspended | `account_suspended` (also to the confirmed recovery address) | a moderator, with a reason (required: the API answers 422 without one) | as the moderator states |
+| takedown after a report (an address, alias, domain or page taken down or restricted) | `takedown` (an alias is told through the alias) | a moderator: "Tell the affected account" on a support ticket or the user page (`POST /api/admin/notices/takedown`, moderate) with what was done, the assessment, the reported category and the duration; the notifier is never named | as the moderator states |
+| outside forward removed in the forward review | `forward_removed` (to the address's account, else the domain's owner) | a moderator | no |
+
+Information with steps to fix it, nothing to appeal (no "Appeal" button;
+`appealable: false` in `GET /api/notices`): `domain_blocklisted` (an own
+domain on a domain blocklist, internal/diagnostics), `bounce_flagged` (the
+bounce threshold, together with the moderators' alert), `restored` (account
+or sending suspension lifted), `dkim_rotation_due` (an own domain's DKIM key
+reached the rotation age, every 30 days per key), `domain_released` (an
+unverified domain or claim lost to another account) and
+`contacts_over_limit` (contacts and calendars over their storage limit after
+sealing).
 
 The short SMTP and HTTP error texts of a suspended account or alias point to
 the notice in the mailbox. Notices are kept 400 days.

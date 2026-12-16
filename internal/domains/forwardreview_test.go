@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 
 	"uplancemail/internal/apptest"
@@ -175,6 +176,12 @@ func TestForwardReviewAfterUpgrade(t *testing.T) {
 	}
 	if _, err := st.AddressByID(ctx, leftover.ID); err != store.ErrNotFound {
 		t.Fatalf("billing@ after removing its only destination: %v", err)
+	}
+	// The domain's owner gets the statement of reasons.
+	var body string
+	st.Reader().QueryRowContext(ctx, `SELECT body FROM notices_items WHERE user_id = ? AND kind = 'forward_removed'`, owner.ID).Scan(&body)
+	if !strings.Contains(body, "billing@shop.test") || !strings.Contains(body, "attacker@evil.test") || !strings.Contains(body, "Einspruch") {
+		t.Fatalf("forward notice:\n%s", body)
 	}
 	// Remove one of several: the others stay.
 	if code := decide("remove", mixed, "another@remote.test"); code != http.StatusNoContent {

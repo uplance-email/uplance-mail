@@ -16,6 +16,7 @@ import (
 	"uplancemail/internal/domains"
 	"uplancemail/internal/domains/mailsec"
 	"uplancemail/internal/events"
+	"uplancemail/internal/store"
 )
 
 type dkimKeyDTO struct {
@@ -308,6 +309,27 @@ func TestDKIMRotationReminder(t *testing.T) {
 	}
 	if d, _ := st.DomainByID(ctx, plat.ID); d.DKIMPrivateKey != key {
 		t.Fatal("reminder switched the key")
+	}
+	// A user domain's owner gets a notice with the steps, once per reminder.
+	ann, _ := st.UserByEmail(ctx, "ann@uplance.test")
+	own, err := st.CreateDomain(ctx, store.CreateDomainParams{Name: "own.example", Kind: store.DomainUser, OwnerUserID: ann.ID, Verified: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownKey, _ := dkimkeys.Generate()
+	if err := st.SetDomainDKIM(ctx, own.ID, "own1", ownKey); err != nil {
+		t.Fatal(err)
+	}
+	domains.SetNow(time.Now)
+	domains.DKIMMaintainNow(ctx) // adopts the key
+	domains.SetNow(func() time.Time { return time.Now().Add(400 * 24 * time.Hour) })
+	domains.DKIMMaintainNow(ctx)
+	domains.DKIMMaintainNow(ctx)
+	var n int
+	var title string
+	st.Reader().QueryRowContext(ctx, `SELECT count(*), COALESCE(max(title), '') FROM notices_items WHERE user_id = ? AND kind = 'dkim_rotation_due'`, ann.ID).Scan(&n, &title)
+	if n != 1 || !strings.Contains(title, "own.example") {
+		t.Fatalf("owner notices: %d %q", n, title)
 	}
 	adminC := s.env.Login("root@uplance.test", pw)
 	var ds dkimStatus

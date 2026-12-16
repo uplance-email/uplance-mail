@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"uplancemail/internal/notices"
 	"uplancemail/internal/store"
 )
 
@@ -103,6 +104,34 @@ func (s *service) createClaim(ctx context.Context, name string, userID int64) (*
 	return s.claimByID(ctx, id)
 }
 
+// dropLostClaims deletes every pending claim for name once winner holds
+// the verified domain, and tells the other claimants (releasedNotice).
+func (s *service) dropLostClaims(ctx context.Context, name string, winner int64) error {
+	var losers []int64
+	rows, err := s.st.Reader().QueryContext(ctx, `SELECT DISTINCT user_id FROM domains_claims WHERE name = ? AND user_id <> ?`, name, winner)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		losers = append(losers, id)
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	if err := s.deleteClaims(ctx, `name = ?`, name); err != nil {
+		return err
+	}
+	for _, id := range losers {
+		s.releasedNotice(ctx, id, name, notices.CauseClaimLost)
+	}
+	return nil
+}
+
 func (s *service) deleteClaims(ctx context.Context, where string, args ...any) error {
 	return s.st.Write(ctx, func(tx *store.Tx) error {
 		_, err := tx.ExecContext(ctx, `DELETE FROM domains_claims WHERE `+where, args...)
@@ -157,6 +186,7 @@ func (s *service) verifyClaim(ctx context.Context, c *claim, actorID int64, acto
 		}
 		_ = s.st.Audit(ctx, store.AuditEntry{UserID: actorID, Actor: actor, Action: "domain.claim_lost", Target: old.Name,
 			Detail: map[string]any{"previousOwner": old.OwnerUserID}})
+		s.releasedNotice(ctx, old.OwnerUserID, old.Name, notices.CauseClaimLost)
 	case !errors.Is(err, store.ErrNotFound):
 		return nil, "", err
 	}
@@ -167,11 +197,28 @@ func (s *service) verifyClaim(ctx context.Context, c *claim, actorID int64, acto
 	if err := s.ensureDKIM(ctx, d); err != nil {
 		return nil, "", err
 	}
-	if err := s.deleteClaims(ctx, `name = ?`, c.Name); err != nil {
+	if err := s.dropLostClaims(ctx, c.Name, c.UserID); err != nil {
 		return nil, "", err
 	}
 	_ = s.st.Audit(ctx, store.AuditEntry{UserID: actorID, Actor: actor, Action: "domain.verify", Target: d.Name,
 		Detail: map[string]any{"claim": true}})
 	d, err = s.st.DomainByID(ctx, d.ID)
 	return d, "", err
+}
+
+// releasedNotice tells the account whose unverified domain was removed for
+// another account's claim (internal/notices KindDomainReleased). A failure
+// is logged: the domain is gone either way.
+func (s *service) releasedNotice(ctx context.Context, userID int64, domain, cause string) {
+	if userID <= 0 {
+		return
+	}
+	err := s.st.Write(ctx, func(tx *store.Tx) error {
+		_, err := notices.Add(ctx, tx, notices.Notice{UserID: userID, Kind: notices.KindDomainReleased, Ref: "domain:" + domain,
+			Facts: notices.Facts{Domain: domain, Cause: cause}})
+		return err
+	})
+	if err != nil && !errors.Is(err, store.ErrInvalid) {
+		s.a.Log.Warn("domains: release notice not stored", "user", userID, "domain", domain, "err", err)
+	}
 }

@@ -39,6 +39,7 @@ type statement struct {
 	facts     string
 	automated string // detection and decision by automated means
 	section   string // terms.Section*
+	help      string // optional: what the account can do now, before the redress
 }
 
 // texts renders each kind in a language; held is not a statement but the
@@ -51,6 +52,13 @@ var texts = map[string]func(lang, ref string, f Facts) statement{
 	KindHeld:              nil,
 	KindPlanEnding:        nil,
 	KindDomainBlocklisted: nil,
+	KindTakedown:          takedown,
+	KindForwardRemoved:    forwardRemoved,
+	KindBounceFlagged:     nil,
+	KindRestored:          nil,
+	KindDKIMRotationDue:   nil,
+	KindDomainReleased:    nil,
+	KindContactsOverLimit: nil,
 }
 
 // render returns the title and body of a notice.
@@ -63,6 +71,9 @@ func render(lang, kind, ref string, f Facts) (title, body string) {
 	}
 	if kind == KindDomainBlocklisted {
 		return renderDomainBlocklisted(lang, ref, f)
+	}
+	if r, ok := infoRenderers[kind]; ok {
+		return r(lang, ref, f)
 	}
 	return renderStatement(lang, ref, texts[kind](lang, ref, f))
 }
@@ -85,6 +96,9 @@ func renderStatement(lang, ref string, s statement) (string, string) {
 		fmt.Fprintf(&b, "Facts: %s\n\n", s.facts)
 		fmt.Fprintf(&b, "Automated means: %s\n\n", s.automated)
 		fmt.Fprintf(&b, "Ground: our terms of use, section \"%s\": %s\n\n", name[1], link)
+		if s.help != "" {
+			fmt.Fprintf(&b, "What you can do: %s\n\n", s.help)
+		}
 		fmt.Fprintf(&b, "Complaint: if you think this decision is wrong, reply to this message or write to us in the app "+
 			"({base}/notices, \"Appeal\") and quote the number %s. A person on our team reviews your complaint and answers you. "+
 			"We do not offer out-of-court dispute settlement; you may take the matter to court.\n\n", ref)
@@ -98,6 +112,9 @@ func renderStatement(lang, ref string, s statement) (string, string) {
 	fmt.Fprintf(&b, "Sachverhalt: %s\n\n", s.facts)
 	fmt.Fprintf(&b, "Automatisierte Mittel: %s\n\n", s.automated)
 	fmt.Fprintf(&b, "Grundlage: unsere Nutzungsbedingungen, Abschnitt „%s“: %s\n\n", name[0], link)
+	if s.help != "" {
+		fmt.Fprintf(&b, "Was du tun kannst: %s\n\n", s.help)
+	}
 	fmt.Fprintf(&b, "Einspruch: Wenn du die Entscheidung für falsch hältst, antworte auf diese Nachricht oder schreib uns in der App "+
 		"({base}/notices, „Einspruch einlegen“) und nenn die Nummer %s. Ein Mensch aus unserem Team prüft deinen Einspruch und antwortet dir. "+
 		"Eine außergerichtliche Streitbeilegung bieten wir nicht an; der Weg zu den Gerichten steht dir offen.\n\n", ref)

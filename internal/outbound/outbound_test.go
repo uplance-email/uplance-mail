@@ -763,6 +763,15 @@ func TestAdminAPIAndFlags(t *testing.T) {
 	waitFor(t, "flag", func() bool {
 		return h.count(`SELECT count(*) FROM outbound_flags WHERE user_id = ? AND cleared_at = 0`, h.alice.ID) == 1
 	})
+	// The account is told too, once, with the numbers and that its mail is held.
+	if n := h.count(`SELECT count(*) FROM notices_items WHERE user_id = ? AND kind = 'bounce_flagged'`, h.alice.ID); n != 1 {
+		t.Errorf("bounce notices = %d, want 1", n)
+	}
+	var body string
+	h.env.App.Store.Reader().QueryRowContext(context.Background(), `SELECT body FROM notices_items WHERE user_id = ? AND kind = 'bounce_flagged'`, h.alice.ID).Scan(&body)
+	if !strings.Contains(body, "Prüfung") || !strings.Contains(body, "{base}/settings/security") {
+		t.Errorf("bounce notice body: %s", body)
+	}
 	var le *submit.LimitError
 	if _, err := h.userSubmit("alice@example.test", []string{"z@remote.test"}, simpleMsg("alice@example.test", "z@remote.test", "x")); !errors.As(err, &le) {
 		t.Errorf("flagged user must be held: %v", err)

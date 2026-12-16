@@ -1,7 +1,8 @@
 // Mirrors internal/notices (GET /api/notices) and internal/outbound/heldconsent.go
 // (GET /api/outbound/held).
 
-export type NoticeKind = "held" | "held_rejected" | "sending_suspended" | "alias_blocked" | "account_suspended" | "plan_ending" | "domain_blocklisted";
+export type NoticeKind = "held" | "held_rejected" | "sending_suspended" | "alias_blocked" | "account_suspended" | "plan_ending" | "domain_blocklisted"
+  | "takedown" | "forward_removed" | "bounce_flagged" | "restored" | "dkim_rotation_due" | "domain_released" | "contacts_over_limit";
 
 export type Notice = {
   id: number;
@@ -15,6 +16,8 @@ export type Notice = {
   body: string;
   createdAt: string;
   read: boolean;
+  /** A decision of ours that can be contested; false for information (a blocklist, bounces, a plan ending ...). */
+  appealable?: boolean;
 };
 
 export type NoticeList = { items: Notice[]; unread: number };

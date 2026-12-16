@@ -27,6 +27,7 @@ import type { AdminUser, Tier, UserDetail } from "./types";
 import { UserTwoFactor, useUserTwoFactor } from "./UserTwoFactor";
 import { useT as useNoticeT } from "./i18nNotices";
 import { SuspendDialog } from "./SuspendDialog";
+import { TakedownDialog } from "./TakedownDialog";
 
 const GB = 1024 ** 3;
 const lim = (n: number) => (n < 0 ? liveT("word.unlimited") : liveT.number(n));
@@ -42,7 +43,7 @@ export function UserPage() {
   const { data, error, reload } = useLoad(signal => api.get<UserDetail>(`/api/admin/users/${id}`, { signal }), [id]);
   const tfa = useUserTwoFactor(Number(id));
   const billing = useUserBilling(Number(id));
-  const [dialog, setDialog] = useState<"edit" | "password" | "suspend" | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "password" | "suspend" | "takedown" | null>(null);
   // A new setup link (an account still without a password), shown once.
   const [setupUrl, setSetupUrl] = useState<string | null>(null);
   const tn = useNoticeT();
@@ -169,6 +170,10 @@ export function UserPage() {
                       : <Button onClick={() => void patch({ status: "active" }, t("user.activeToast"))}>{t("user.unsuspend")}</Button>}
                   </ButtonRow>
                 </Section>}
+                {may.suspend && <Section title={tn("takedown.action")} icon="alert" text={tn("takedown.text")}>
+                  <ButtonRow><Button onClick={() => setDialog("takedown")}>{tn("takedown.action")}</Button></ButtonRow>
+                </Section>}
+                {dialog === "takedown" && <TakedownDialog target={u.email} onClose={() => setDialog(null)} onSent={() => void reload()} />}
                 {dialog === "suspend" && <SuspendDialog email={u.email} onClose={() => setDialog(null)}
                   onSuspend={async (statusReason, automatedDetection) => {
                     await patch({ status: "suspended", statusReason, automatedDetection }, t("user.suspendedToast"));

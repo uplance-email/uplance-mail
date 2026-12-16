@@ -23,6 +23,7 @@ import (
 	"uplancemail/internal/httpapi"
 	"uplancemail/internal/inbound"
 	"uplancemail/internal/mailmsg"
+	"uplancemail/internal/notices"
 	"uplancemail/internal/store"
 )
 
@@ -569,6 +570,9 @@ func (q *Queue) handleUnsuspend(w http.ResponseWriter, r *http.Request) error {
 		if n, _ := res.RowsAffected(); n == 0 {
 			return httpapi.ErrNotFound
 		}
+		if err := restoredNotice(ctx, tx, uid, notices.RestoredSending); err != nil {
+			return err
+		}
 		return tx.Audit(ctx, store.AuditEntry{UserID: admin.ID, Actor: "web", Action: "outbound.unsuspend", Target: fmt.Sprint(uid)})
 	})
 	if err != nil {
@@ -576,4 +580,20 @@ func (q *Queue) handleUnsuspend(w http.ResponseWriter, r *http.Request) error {
 	}
 	httpapi.NoContent(w)
 	return nil
+}
+
+// restoredNotice tells an account that still exists that a restriction was
+// lifted (internal/notices KindRestored).
+func restoredNotice(ctx context.Context, tx *store.Tx, userID int64, what string) error {
+	var one int
+	err := tx.QueryRowContext(ctx, `SELECT 1 FROM users WHERE id = ?`, userID).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	_, err = notices.Add(ctx, tx, notices.Notice{UserID: userID, Kind: notices.KindRestored, Ref: fmt.Sprintf("user:%d", userID),
+		Facts: notices.Facts{Restored: what}})
+	return err
 }

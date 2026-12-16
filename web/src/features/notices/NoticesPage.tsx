@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { api, useServerEvents } from "@/api";
 import { AppPage } from "@/app/AppPage";
 import { useConfirm, useToast } from "@/components/providers";
-import { Alert, Button, ButtonRow, Chip, Dialog, EmptyState, Field, Panel, PanelHead, Spinner, Textarea } from "@/components/ui";
+import { Alert, Button, ButtonRow, Chip, Dialog, EmptyState, Field, Panel, PanelHead, Spinner, Textarea, type IconAlias, type IconName } from "@/components/ui";
 import { useLoad } from "@/features/domains/util";
 import { useT } from "./i18n";
 import type { MyHeld, Notice, NoticeList } from "./types";
@@ -38,12 +38,12 @@ export function NoticesPage() {
           <EmptyState icon="circle-check" title={t("empty")}>{t("emptyText")}</EmptyState>
         ) : list.data.items.map(n => (
           <Panel key={n.id}>
-            <PanelHead title={n.title} icon={n.kind === "held" || n.kind === "plan_ending" ? "clock" : n.kind === "domain_blocklisted" ? "alert-triangle" : "alert-octagon"}
+            <PanelHead title={n.title} icon={noticeIcon(n.kind)}
               aside={<span className="faint">{t.date(n.createdAt, { dateStyle: "medium", timeStyle: "short" })}</span>} />
             {!n.read && <Chip tone="pending">{t("unread")}</Chip>}
             <div className="notice-body">{n.body}</div>
-            {/* A plan running out or a domain on a blocklist is information, nothing to appeal. */}
-            {n.kind !== "held" && n.kind !== "plan_ending" && n.kind !== "domain_blocklisted" && (
+            {/* Information (a plan running out, a domain on a blocklist, bounces ...) has nothing to appeal. */}
+            {(n.appealable ?? !INFO_KINDS.has(n.kind)) && (
               <ButtonRow>
                 <Button icon="message" onClick={() => setAppeal(n)}>{t("appeal")}</Button>
               </ButtonRow>
@@ -144,4 +144,21 @@ function AppealDialog({ notice, onClose }: { notice: Notice; onClose: () => void
       </div>
     </Dialog>
   );
+}
+
+/** Kinds that state no decision of ours (internal/notices Informational), for servers that do not send appealable yet. */
+const INFO_KINDS = new Set<string>(["held", "plan_ending", "domain_blocklisted", "bounce_flagged", "restored", "dkim_rotation_due",
+  "domain_released", "contacts_over_limit"]);
+
+function noticeIcon(kind: string): IconName | IconAlias {
+  switch (kind) {
+    case "held": case "plan_ending": return "clock";
+    case "restored": return "circle-check";
+    case "dkim_rotation_due": return "key";
+    case "domain_released": return "globe";
+    case "contacts_over_limit": return "users";
+    case "forward_removed": return "forward";
+    case "domain_blocklisted": case "bounce_flagged": return "alert-triangle";
+  }
+  return "alert-octagon";
 }

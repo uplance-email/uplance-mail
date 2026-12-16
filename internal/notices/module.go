@@ -1,6 +1,9 @@
 // Package notices tells account holders about decisions that concern them:
 // statements of reasons (DSA Art. 17: sending suspended, an alias blocked,
-// a held message rejected, the account suspended) and the notice that an
+// a held message rejected, the account suspended, a takedown after a
+// report, a forward removed), information with steps to fix it (a domain
+// on a blocklist, many bounces, a DKIM key due, contacts over their limit,
+// a domain released, a restriction lifted; info.go) and the notice that an
 // outgoing message is held, with the sender's choice to allow a review of
 // its content or withdraw it (docs/TEAM.md "Held mail"). Owner: the notices
 // feature, together with web/src/features/notices.
@@ -21,6 +24,7 @@
 //	GET  /api/notices               user: {items: [...newest first, at most 100], unread}
 //	POST /api/notices/{id}/read     user: mark one read
 //	POST /api/notices/read-all      user: mark all read
+//	POST /api/admin/notices/takedown  moderate: tell an account about a takedown (takedown.go)
 //
 // Table notices_items (migrations/0001); rows older than Retention go.
 // Environment: UPLANCEMAIL_NOTICES_INTERVAL (worker pause, default 15s).
@@ -78,6 +82,7 @@ func init() {
 			a.API.User("GET /api/notices", s.list)
 			a.API.User("POST /api/notices/{id}/read", s.read)
 			a.API.User("POST /api/notices/read-all", s.readAll)
+			a.API.Staff(store.PermModerate, "POST /api/admin/notices/takedown", s.takedown)
 			return nil
 		},
 		Start: func(ctx context.Context, a *app.App) error {
@@ -298,6 +303,9 @@ type NoticeDTO struct {
 	Body      string `json:"body"`
 	CreatedAt string `json:"createdAt"`
 	Read      bool   `json:"read"`
+	// Appealable: the notice states a decision of ours that can be
+	// contested (the app shows "Appeal"); false for information.
+	Appealable bool `json:"appealable"`
 }
 
 // GET /api/notices
@@ -320,6 +328,7 @@ func (s *service) list(w http.ResponseWriter, r *http.Request) error {
 		}
 		d.Number, d.Title, d.Body = refOf(d.ID), s.fill(d.Title), s.fill(d.Body)
 		d.CreatedAt, d.Read = time.UnixMilli(at).UTC().Format(time.RFC3339), read > 0
+		d.Appealable = !Informational(d.Kind)
 		if !d.Read {
 			unread++
 		}

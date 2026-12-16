@@ -14,8 +14,8 @@ import (
 
 // Suspending an account sends it a statement of reasons with the
 // moderator's reason (also to the recovery address: it cannot sign in);
-// unsuspending and saving other fields send none. The user page shows the
-// accepted terms version.
+// unsuspending tells it that it is active again, and saving other fields
+// sends nothing. The user page shows the accepted terms version.
 func TestSuspensionStatementAndTerms(t *testing.T) {
 	env, root, _ := start(t)
 	ctx := context.Background()
@@ -39,9 +39,13 @@ func TestSuspensionStatementAndTerms(t *testing.T) {
 	}
 	root.Patch(path, map[string]any{"status": "suspended"}, nil) // already suspended: no second one
 	root.Patch(path, map[string]any{"status": "active"}, nil)
+	root.Patch(path, map[string]any{"status": "active"}, nil) // already active: no second one
+	root.Patch(path, map[string]any{"displayName": "Ann"}, nil)
 	env.App.Store.Reader().QueryRowContext(ctx, `SELECT count(*) FROM notices_items WHERE user_id = ?`, ann.ID).Scan(&n)
-	if n != 1 {
-		t.Errorf("notices after unsuspend: %d", n)
+	var restored string
+	env.App.Store.Reader().QueryRowContext(ctx, `SELECT COALESCE(max(title), '') FROM notices_items WHERE user_id = ? AND kind = 'restored'`, ann.ID).Scan(&restored)
+	if n != 2 || restored != "Dein Konto ist wieder aktiv" {
+		t.Errorf("notices after unsuspend: %d, restored %q", n, restored)
 	}
 
 	var d struct {

@@ -39,6 +39,54 @@ const (
 	// (internal/diagnostics; Facts.Domain, Facts.Listings). Information
 	// and help to get it removed, not a decision of ours: no appeal.
 	KindDomainBlocklisted = "domain_blocklisted"
+	// KindTakedown: a moderator acted on a report of illegal content or
+	// abuse (a DSA notice, a takedown request from outside) and took down
+	// or restricted something of the account: an address, a domain, a
+	// page (statement of reasons; Facts.Target, Measure, Note, Duration,
+	// Category, Section, AutomatedDetection).
+	KindTakedown = "takedown"
+	// KindForwardRemoved: a moderator removed an outside forward that was
+	// kept for review (internal/domains forward review; statement of
+	// reasons; Facts.Target = the address, Facts.Email = the forward).
+	KindForwardRemoved = "forward_removed"
+	// KindBounceFlagged: too many of the account's recipients bounced
+	// within a day (internal/outbound; Facts.Bounces, Sent, Held). Help to
+	// fix it, not a decision: no appeal.
+	KindBounceFlagged = "bounce_flagged"
+	// KindRestored: a moderator lifted a restriction (Facts.Restored:
+	// RestoredAccount or RestoredSending). Information: no appeal.
+	KindRestored = "restored"
+	// KindDKIMRotationDue: the active DKIM key of one of the account's own
+	// domains reached the rotation age (internal/domains; Facts.Domain,
+	// Since, MaxAgeDays). Information and steps: no appeal.
+	KindDKIMRotationDue = "dkim_rotation_due"
+	// KindDomainReleased: an unverified domain the account had added was
+	// removed because another account verified it first, or claimed it
+	// after the claim time ran out (internal/domains; Facts.Domain,
+	// Facts.Cause = CauseClaimLost or CauseClaimExpired). Information: no
+	// appeal.
+	KindDomainReleased = "domain_released"
+	// KindContactsOverLimit: the account's contacts and calendars are far
+	// over their storage limit (internal/dav; Facts.Bytes, Limit).
+	// Information and steps: no appeal.
+	KindContactsOverLimit = "contacts_over_limit"
+)
+
+// Informational reports whether a notice of kind states no decision of
+// ours, so there is nothing to appeal (the web app shows no Appeal button).
+func Informational(kind string) bool {
+	switch kind {
+	case KindHeld, KindPlanEnding, KindDomainBlocklisted, KindBounceFlagged, KindRestored,
+		KindDKIMRotationDue, KindDomainReleased, KindContactsOverLimit:
+		return true
+	}
+	return false
+}
+
+// What a KindRestored notice lifted (Facts.Restored).
+const (
+	RestoredAccount = "account"
+	RestoredSending = "sending"
 )
 
 // EventAdded is published to the account when a notice is added (the web
@@ -62,6 +110,18 @@ const (
 const (
 	CauseSpam    = "spam"
 	CauseBounces = "bounces"
+)
+
+// Domain release causes (KindDomainReleased, Facts.Cause).
+const (
+	CauseClaimLost    = "claim_lost"    // another account verified the domain first
+	CauseClaimExpired = "claim_expired" // the claim time ran out and another account added it
+)
+
+// Durations of a takedown (Facts.Duration).
+const (
+	DurationUntilLifted = "until_lifted" // until a moderator lifts it (e.g. after the cause is fixed)
+	DurationPermanent   = "permanent"
 )
 
 // Facts are what a notice states. Each kind uses some of them (texts.go).
@@ -93,6 +153,28 @@ type Facts struct {
 	// found on (KindDomainBlocklisted).
 	Domain   string
 	Listings []Listing
+	// Bounces and Sent: recipients that bounced and recipients mailed in
+	// the last 24 hours; Held: new outgoing mail waits for review until a
+	// moderator clears the flag (KindBounceFlagged).
+	Bounces, Sent int
+	Held          bool
+	// Restored: what a moderator lifted (KindRestored, Restored*).
+	Restored string
+	// Since and MaxAgeDays: when the DKIM key went active and the rotation
+	// age (KindDKIMRotationDue).
+	Since      time.Time
+	MaxAgeDays int
+	// Bytes and Limit: storage used and allowed (KindContactsOverLimit).
+	Bytes, Limit int64
+	// Takedown (KindTakedown): what was acted on (an address, a domain, a
+	// page), what we did, for how long (Duration*), the report's category
+	// (ReportCategories of internal/support, "" = none) and the clause of
+	// the terms (terms.Section*). KindForwardRemoved uses Target too.
+	Target   string
+	Measure  string
+	Duration string
+	Category string
+	Section  string
 }
 
 // Listing is one blocklist a domain was found on.
@@ -138,6 +220,8 @@ func Add(ctx context.Context, tx *store.Tx, n Notice) (int64, error) {
 		n.Facts.At = time.Now()
 	}
 	n.Facts.Note = clip(strings.TrimSpace(n.Facts.Note), maxNote)
+	n.Facts.Measure = clip(strings.TrimSpace(n.Facts.Measure), maxNote)
+	n.Facts.Target = clip(strings.TrimSpace(n.Facts.Target), 300)
 	now := time.Now().UnixMilli()
 	res, err := tx.ExecContext(ctx, `INSERT INTO notices_items (user_id, kind, ref, lang, title, body, created_at, mail_to, mail_recovery)
 		VALUES (?, ?, ?, ?, '', '', ?, ?, ?)`, n.UserID, n.Kind, clip(n.Ref, 100), lang, now, strings.ToLower(strings.TrimSpace(n.MailTo)), n.MailRecovery)

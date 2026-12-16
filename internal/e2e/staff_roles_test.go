@@ -64,6 +64,7 @@ var staffRoutePerms = map[string]string{
 	"GET /api/admin/logs/delivery":                         "moderate",
 	"GET /api/admin/logs/delivery/{id}":                    "moderate",
 	"GET /api/admin/inbound/stats":                         "moderate",
+	"POST /api/admin/notices/takedown":                     "moderate",
 	// The bookkeeping of the whole Stripe account: the owner's alone (internal/books).
 	"GET /api/admin/books":             "owner",
 	"GET /api/admin/books/report":      "owner",

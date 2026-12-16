@@ -494,6 +494,9 @@ func TestSpamRejectAndAutoSuspend(t *testing.T) {
 	if s := admin.Delete(fmt.Sprintf("/api/admin/outbound/spam/suspensions/%d", h.alice.ID)); s != 204 {
 		t.Fatalf("unsuspend: %d", s)
 	}
+	if n := h.count(`SELECT count(*) FROM notices_items WHERE user_id = ? AND kind = 'restored'`, h.alice.ID); n != 1 {
+		t.Errorf("restored notices = %d, want 1", n)
+	}
 	if _, err := h.userSubmit("alice@example.test", []string{"x@remote.test"}, simpleMsg("alice@example.test", "x@remote.test", "hi")); err != nil {
 		t.Errorf("after unsuspend: %v", err)
 	}

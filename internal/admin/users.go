@@ -708,6 +708,9 @@ func (h *handlers) updateUser(w http.ResponseWriter, r *http.Request) error {
 				h.suspensionNotice(ctx, target, in.StatusReason, in.AutomatedDetection)
 			}
 		}
+		if *in.Status == store.UserActive && target.Status == store.UserSuspended {
+			h.restoredNotice(ctx, target)
+		}
 	}
 	if in.QuotaBytes != nil {
 		detail["quotaBytes"] = *in.QuotaBytes
@@ -854,6 +857,20 @@ func (h *handlers) deleteUser(w http.ResponseWriter, r *http.Request) error {
 	h.audit(r, "admin.user.delete", u.Email, nil)
 	httpapi.NoContent(w)
 	return nil
+}
+
+// restoredNotice tells an account whose suspension was lifted (internal/
+// notices KindRestored). A failure is logged: the account is active either
+// way.
+func (h *handlers) restoredNotice(ctx context.Context, target *store.User) {
+	err := h.st.Write(ctx, func(tx *store.Tx) error {
+		_, err := notices.Add(ctx, tx, notices.Notice{UserID: target.ID, Kind: notices.KindRestored, Ref: "user:" + strconv.FormatInt(target.ID, 10),
+			Facts: notices.Facts{Restored: notices.RestoredAccount}})
+		return err
+	})
+	if err != nil {
+		h.a.Log.Warn("restored notice not stored", "user", target.ID, "err", err)
+	}
 }
 
 // suspensionNotice sends the suspended account its statement of reasons

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"uplancemail/internal/events"
+	"uplancemail/internal/notices"
 	"uplancemail/internal/store"
 )
 
@@ -64,6 +65,12 @@ func (q *Queue) checkBounceRate(ctx context.Context, userID int64) {
 		}
 		for _, id := range mods {
 			tx.Emit(events.Event{Type: EventFlagged, UserID: id, Data: map[string]any{"userId": userID, "reason": reason}})
+		}
+		// The account learns it too, with what to fix (once per flag:
+		// the row above stays until an admin clears it).
+		if _, err := notices.Add(ctx, tx, notices.Notice{UserID: userID, Kind: notices.KindBounceFlagged, Ref: fmt.Sprintf("bounces:%d", userID),
+			Facts: notices.Facts{At: now, Bounces: int(bounces), Sent: int(sent), Held: q.opts.HoldFlagged}}); err != nil {
+			return err
 		}
 		flagged = true
 		return nil

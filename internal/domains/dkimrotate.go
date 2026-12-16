@@ -10,12 +10,14 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
 	"uplancemail/internal/dkimkeys"
 	"uplancemail/internal/events"
 	"uplancemail/internal/httpapi"
+	"uplancemail/internal/notices"
 	"uplancemail/internal/store"
 )
 
@@ -515,6 +517,13 @@ func (s *service) dkimLoop(ctx context.Context) {
 	}
 }
 
+// dkimOwnerDue is a user domain's key due for rotation, for its owner.
+type dkimOwnerDue struct {
+	userID, keyID int64
+	domain        string
+	since         time.Time
+}
+
 // dkimDue is one key in an EventDKIMRotationDue alert.
 type dkimDue struct {
 	DomainID int64     `json:"domainId"`
@@ -556,6 +565,7 @@ func (s *service) dkimMaintain(ctx context.Context) {
 	maxAge, _ := dkimTiming(ctx, s.st, s.a.Cfg)
 	data := dkimDueData{Domains: []dkimDue{}, MaxAgeDays: days(maxAge)}
 	var remind []int64
+	var owners []dkimOwnerDue // user domains: their owners get a notice
 	for _, d := range list {
 		if ctx.Err() != nil {
 			return
@@ -582,6 +592,9 @@ func (s *service) dkimMaintain(ctx context.Context) {
 			data.Domains = append(data.Domains, dkimDue{DomainID: d.ID, Domain: d.Name, Selector: active.Selector, Since: active.ActivatedAt})
 		} else {
 			data.UserDomains++
+			if d.OwnerUserID > 0 {
+				owners = append(owners, dkimOwnerDue{userID: d.OwnerUserID, keyID: active.ID, domain: d.Name, since: active.ActivatedAt})
+			}
 		}
 	}
 	if len(remind) == 0 {
@@ -590,6 +603,15 @@ func (s *service) dkimMaintain(ctx context.Context) {
 	err = s.st.Write(ctx, func(tx *store.Tx) error {
 		for _, id := range remind {
 			if _, err := tx.ExecContext(ctx, `UPDATE domains_dkim_keys SET reminded_at = ? WHERE id = ?`, now.UnixMilli(), id); err != nil {
+				return err
+			}
+		}
+		// The owner of a user domain gets a notice with the steps (as
+		// often as the banner's reminder: every remindEvery per key).
+		for _, o := range owners {
+			if _, err := notices.Add(ctx, tx, notices.Notice{UserID: o.userID, Kind: notices.KindDKIMRotationDue,
+				Ref: "dkim:" + strconv.FormatInt(o.keyID, 10),
+				Facts: notices.Facts{Domain: o.domain, Since: o.since, MaxAgeDays: data.MaxAgeDays}}); err != nil {
 				return err
 			}
 		}
