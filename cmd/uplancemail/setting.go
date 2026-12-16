@@ -194,6 +194,8 @@ var settingRules = func() map[string]settingRule {
 		}},
 		billing.SettingSalesBookingURL: {help: "https URL of the booking page for custom plan calls (empty = none)",
 			check: func(_ *cli, _ context.Context, v string) error { return billing.CheckSalesBookingURL(v) }},
+		billing.SettingTrialEnabled: {help: "1 = eligible free accounts may start the 14-day Business trial (no card), as on the admin billing page",
+			check: oneOf("0", "1")},
 		billing.SettingSalesEmail: {help: "address for custom plan requests (empty = sales@ or support@ the web app's domain)",
 			check: func(_ *cli, _ context.Context, v string) error { return billing.CheckSalesEmail(v) }},
 		auth.SettingRequireAdminMFA: {help: "1 = every team role needs two-factor sign-in", check: func(c *cli, ctx context.Context, v string) error {
