@@ -186,8 +186,9 @@ func TestAutocryptHeaderFolding(t *testing.T) {
 
 type fakeNames struct{ refreshed atomic.Int32 }
 
-func (f *fakeNames) AddNames(tlsprov.NameSource) {}
-func (f *fakeNames) Refresh()                    { f.refreshed.Add(1) }
+func (f *fakeNames) AddNames(tlsprov.NameSource)               {}
+func (f *fakeNames) AddPendingNames(tlsprov.NameSource) func() { return func() {} }
+func (f *fakeNames) Refresh()                                  { f.refreshed.Add(1) }
 
 func TestCertNames(t *testing.T) {
 	env := apptest.Start(t)

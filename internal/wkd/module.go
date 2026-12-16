@@ -58,8 +58,10 @@ func init() {
 			a.API.User("GET /api/account/key-publishing", s.getPrefs)
 			a.API.User("PUT /api/account/key-publishing", s.putPrefs)
 			if n, ok := a.TLS.(tlsprov.ExtraNames); ok {
+				// Pending: the names are only known after the first DNS check
+				// (loop), and the first certificate order waits for it.
 				s.certNames = n
-				n.AddNames(s.certHosts)
+				s.namesReady = n.AddPendingNames(s.certHosts)
 			}
 			services.Store(a, s)
 			return nil
@@ -67,7 +69,11 @@ func init() {
 		Start: func(ctx context.Context, a *app.App) error {
 			v, _ := services.Load(a)
 			s, _ := v.(*service)
-			if s == nil || s.certNames == nil || a.Cfg.Offline() {
+			if s == nil || s.certNames == nil {
+				return nil
+			}
+			if a.Cfg.Offline() {
+				s.namesReady() // no check will run: nothing to wait for
 				return nil
 			}
 			a.Go("wkd-dns", func() error { s.loop(ctx); return nil })
@@ -90,6 +96,7 @@ type service struct {
 	st         *store.Store
 	ownHosts   []string // our web host names (hostname, public URL host)
 	certNames  tlsprov.ExtraNames
+	namesReady func() // tells certNames the first check is done (whatever it found)
 	lookup     lookupIP
 	cname      lookupCNAME
 	localAddrs func() []netip.Addr // addresses of this machine's interfaces
@@ -321,6 +328,7 @@ func (s *service) loop(ctx context.Context) {
 		cctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		s.checkNames(cctx)
 		cancel()
+		s.namesReady()
 		t.Reset(6 * time.Hour)
 	}
 }

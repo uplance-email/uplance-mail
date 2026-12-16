@@ -54,8 +54,16 @@ type NameSource func(ctx context.Context) []string
 // must not endanger the main certificate: when an order that includes them
 // fails, the provider retries with the configured names only and tries the
 // extra names again a day later.
+//
+// A source that only knows its names after some work at start (wkd resolves
+// the openpgpkey hosts first) registers with AddPendingNames and calls the
+// returned ready once that first look is done, whatever it found. The
+// provider's first order waits for every pending source, for a bounded
+// time: otherwise it goes out without those names, and as orders that only
+// add names are spaced a day apart, they would be missing for that day.
 type ExtraNames interface {
 	AddNames(src NameSource)
+	AddPendingNames(src NameSource) (ready func())
 	Refresh()
 }
 

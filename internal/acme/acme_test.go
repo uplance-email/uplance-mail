@@ -463,69 +463,121 @@ func TestModuleServesChallenge(t *testing.T) {
 	}
 }
 
-// After a restart with a certificate, names that modules add while starting
-// (wkd after its DNS check) are in the first order: run waits briefly first.
-func TestStartSettleCollectsExtraNames(t *testing.T) {
-	dir := t.TempDir()
-	p := newTestProvider(t, dir, map[string]string{envDomains: "mail.casacloner.com"})
-	now := time.Now().Truncate(time.Second)
-	p.now = func() time.Time { return now }
-	day := 24 * time.Hour
-	var mu sync.Mutex
-	var ordered [][]string
-	fi := &fakeIssuer{make: func(d []string) ([]byte, []byte) {
-		mu.Lock()
-		ordered = append(ordered, append([]string(nil), d...))
-		mu.Unlock()
-		// Issued two days ago, like the certificate a real restart finds:
-		// extrasEvery does not hold the next order back.
-		return makeCert(t, d, now.Add(-2*day), now.Add(88*day))
-	}}
-	p.issuer = fi
-	p.step(context.Background()) // the certificate of the configured names
-	// A restart: one extra name is known at once (pay host), the other a
-	// moment later (wkd after its DNS check).
-	var extra []string
-	var extraMu sync.Mutex
-	add := func(n string) {
-		extraMu.Lock()
-		extra = append(extra, n)
-		extraMu.Unlock()
-		p.Refresh()
-	}
-	p.AddNames(func(context.Context) []string {
-		extraMu.Lock()
-		defer extraMu.Unlock()
-		return append([]string(nil), extra...)
-	})
-	defer func(old time.Duration) { startSettle = old }(startSettle)
-	startSettle = 300 * time.Millisecond
+// runUntil runs p.run until n orders were made (or 10 s passed) and returns
+// the names of each order.
+func runUntil(t *testing.T, p *Provider, fi *fakeIssuer, ordered func() [][]string, n int, during func()) [][]string {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	add("pay.example.org")
 	done := make(chan struct{})
 	go func() { p.run(ctx); close(done) }()
-	time.Sleep(50 * time.Millisecond)
-	add("openpgpkey.example.org")
-	deadline := time.Now().Add(5 * time.Second)
+	if during != nil {
+		during()
+	}
+	deadline := time.Now().Add(10 * time.Second)
 	for {
 		fi.mu.Lock()
 		calls := fi.calls
 		fi.mu.Unlock()
-		if calls >= 2 || time.Now().After(deadline) {
+		if calls >= n || time.Now().After(deadline) {
 			break
 		}
-		time.Sleep(20 * time.Millisecond)
+		time.Sleep(10 * time.Millisecond)
 	}
 	cancel()
 	<-done
-	mu.Lock()
-	defer mu.Unlock()
-	if len(ordered) != 2 {
-		t.Fatalf("orders %v", ordered)
+	return ordered()
+}
+
+// At start the first order waits for the sources that learn their names
+// asynchronously (wkd after its DNS check) and includes them: an order made
+// a moment too early would leave them off the certificate for a day
+// (extrasEvery). This holds on the very first start (no certificate yet) and
+// after a restart with one.
+func TestFirstOrderWaitsForPendingNames(t *testing.T) {
+	for _, restart := range []bool{false, true} {
+		t.Run(fmt.Sprint("restart=", restart), func(t *testing.T) {
+			p := newTestProvider(t, t.TempDir(), map[string]string{envDomains: "mail.casacloner.com"})
+			now := time.Now().Truncate(time.Second)
+			p.now = func() time.Time { return now }
+			day := 24 * time.Hour
+			var mu sync.Mutex
+			var orders [][]string
+			fi := &fakeIssuer{make: func(d []string) ([]byte, []byte) {
+				mu.Lock()
+				orders = append(orders, append([]string(nil), d...))
+				mu.Unlock()
+				// Issued two days ago, like the certificate a real restart
+				// finds: extrasEvery does not hold the next order back.
+				return makeCert(t, d, now.Add(-2*day), now.Add(88*day))
+			}}
+			ordered := func() [][]string {
+				mu.Lock()
+				defer mu.Unlock()
+				return append([][]string(nil), orders...)
+			}
+			p.issuer = fi
+			want := 1
+			if restart {
+				p.step(context.Background()) // the certificate of the configured names
+				want = 2
+			}
+			// Known at once (Init): the pay host. Known after a check: wkd.
+			p.AddNames(func(context.Context) []string { return []string{"pay.example.org"} })
+			var wkdMu sync.Mutex
+			var wkd []string
+			ready := p.AddPendingNames(func(context.Context) []string {
+				wkdMu.Lock()
+				defer wkdMu.Unlock()
+				return append([]string(nil), wkd...)
+			})
+			got := runUntil(t, p, fi, ordered, want, func() {
+				// Nothing is ordered while the check runs, however long.
+				time.Sleep(200 * time.Millisecond)
+				if n := len(ordered()); n != want-1 {
+					t.Errorf("ordered before the pending source was ready: %v", ordered())
+				}
+				wkdMu.Lock()
+				wkd = []string{"openpgpkey.example.org"}
+				wkdMu.Unlock()
+				ready()
+				ready() // harmless twice
+			})
+			if len(got) != want {
+				t.Fatalf("orders %v", got)
+			}
+			last := fmt.Sprint(got[want-1])
+			if !strings.Contains(last, "pay.example.org") || !strings.Contains(last, "openpgpkey.example.org") {
+				t.Errorf("the first order after start left a name out: %s", last)
+			}
+			if p.pendingSources() != 0 {
+				t.Errorf("pending %d", p.pendingSources())
+			}
+		})
 	}
-	got := fmt.Sprint(ordered[1])
-	if !strings.Contains(got, "pay.example.org") || !strings.Contains(got, "openpgpkey.example.org") {
-		t.Errorf("the first order after the restart left a name out: %s", got)
+}
+
+// A pending source that never reports ready holds the first order back for
+// startWait only: then the certificate is ordered with the names known.
+func TestPendingNamesWaitIsBounded(t *testing.T) {
+	defer func(old time.Duration) { startWait = old }(startWait)
+	startWait = 100 * time.Millisecond
+	p := newTestProvider(t, t.TempDir(), map[string]string{envDomains: "mail.casacloner.com"})
+	var mu sync.Mutex
+	var orders [][]string
+	fi := &fakeIssuer{make: func(d []string) ([]byte, []byte) {
+		mu.Lock()
+		orders = append(orders, append([]string(nil), d...))
+		mu.Unlock()
+		return makeCert(t, d, time.Now().Add(-time.Hour), time.Now().Add(90*24*time.Hour))
+	}}
+	p.issuer = fi
+	p.AddPendingNames(func(context.Context) []string { return nil }) // never ready
+	got := runUntil(t, p, fi, func() [][]string {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([][]string(nil), orders...)
+	}, 1, nil)
+	if len(got) != 1 || fmt.Sprint(got[0]) != "[mail.uplance.cloud mail.casacloner.com]" {
+		t.Fatalf("orders %v", got)
 	}
 }

@@ -50,6 +50,7 @@ type Provider struct {
 
 	srcMu   sync.Mutex
 	sources []tlsprov.NameSource // extra names (tlsprov.ExtraNames)
+	pending int                  // sources from AddPendingNames that are not ready yet
 	kick    chan struct{}        // Refresh: re-check now
 }
 
@@ -136,6 +137,32 @@ func (p *Provider) AddNames(src tlsprov.NameSource) {
 	p.Refresh()
 }
 
+// AddPendingNames implements tlsprov.ExtraNames: like AddNames, but the
+// first order waits (at most startWait) until ready is called. Calling ready
+// more than once is harmless.
+func (p *Provider) AddPendingNames(src tlsprov.NameSource) (ready func()) {
+	p.srcMu.Lock()
+	p.sources = append(p.sources, src)
+	p.pending++
+	p.srcMu.Unlock()
+	p.Refresh()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			p.srcMu.Lock()
+			p.pending--
+			p.srcMu.Unlock()
+			p.Refresh()
+		})
+	}
+}
+
+func (p *Provider) pendingSources() int {
+	p.srcMu.Lock()
+	defer p.srcMu.Unlock()
+	return p.pending
+}
+
 // Refresh implements tlsprov.ExtraNames: the renewal loop re-checks now.
 func (p *Provider) Refresh() {
 	select {
@@ -216,24 +243,18 @@ const maxSleep = 12 * time.Hour
 var backoffSteps = []time.Duration{2 * time.Minute, 10 * time.Minute, 30 * time.Minute, time.Hour,
 	3 * time.Hour, 6 * time.Hour, maxSleep}
 
-// startSettle: with a certificate already loaded, the first check after
-// start waits this long, so the names other modules add while starting are
-// in the first order (wkd adds the openpgpkey hosts after a DNS check,
-// billing the pay host). Otherwise an order made a moment too early leaves
-// them out, and extrasEvery keeps them off the certificate for a day.
-// Without a certificate (first start) the order goes out at once.
-var startSettle = 45 * time.Second
+// startWait bounds how long the first check after start waits for the
+// sources added with AddPendingNames (wkd resolves the openpgpkey hosts
+// first; that check gives up after 2 minutes itself). An order made before
+// they are known leaves their names out, and extrasEvery then keeps them off
+// the certificate for a day. A source that never reports ready must not
+// keep the server on its stored or self-signed certificate, hence the bound.
+var startWait = 3 * time.Minute
 
 // run checks and renews until ctx ends.
 func (p *Provider) run(ctx context.Context) {
-	if c := p.cert.Load(); c != nil && startSettle > 0 {
-		t := time.NewTimer(startSettle)
-		select {
-		case <-ctx.Done():
-			t.Stop()
-			return
-		case <-t.C:
-		}
+	if !p.awaitPending(ctx) {
+		return
 	}
 	for {
 		wait := p.step(ctx)
@@ -247,6 +268,29 @@ func (p *Provider) run(ctx context.Context) {
 			t.Stop()
 		}
 	}
+}
+
+// awaitPending waits until every source from AddPendingNames is ready, at
+// most startWait. It reports false when ctx ended meanwhile.
+func (p *Provider) awaitPending(ctx context.Context) bool {
+	n := p.pendingSources()
+	if n == 0 {
+		return ctx.Err() == nil
+	}
+	p.log.Info("acme: first check waits for names still being looked up", "sources", n, "atMost", startWait.String())
+	t := time.NewTimer(startWait)
+	defer t.Stop()
+	for p.pendingSources() > 0 {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-t.C:
+			p.log.Warn("acme: name sources not ready in time; checking without their names", "sources", p.pendingSources())
+			return true
+		case <-p.kick: // ready and AddNames kick; look again
+		}
+	}
+	return ctx.Err() == nil
 }
 
 // step makes at most one issuance attempt and returns how long to sleep.
